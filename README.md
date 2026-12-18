@@ -27,6 +27,10 @@ Set up beside the code:
 
     distrobox enter fomt-dev -- make -C fomt compare   # rebuild the matching base ROM
     python3 mod/gen_scripts.py && python3 mod/build.py # writes build/fomt-plus.gba
+    python3 mod/build.py --ds                          # the DS build: build/fomt-plus-ds.gba (branch ds)
+
+Harvest Moon DS content (branch ds, mod/ds/; needs roms/HMDS.nds): built only with --ds, and merged into main
+one addition at a time after it has been tested.
 
 ## Layout
 - fomt/ decompilation (StanHash/fomt); mod/ our changes; roms/ read-only originals

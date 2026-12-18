@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Build build/fomt-plus.gba: the matching FoMT ROM plus replacement event scripts.
+"""Build build/fomt-plus.gba (with --ds: build/fomt-plus-ds.gba, mod/ds added): the matching FoMT ROM plus replacement event scripts.
 
 Scripts in mod/scripts/NNNN_name.mary replace vanilla script NNNN. They are
 placed in expanded ROM space (0x800000+), and the script table is repointed.
 """
 import hashlib, pathlib, re, resource, struct, subprocess, sys, tempfile
-import basement, flashback, girl_text, goddess, husband, puppies, rings, romance, special, stone, title, translate, typos
+import ds, basement, flashback, girl_text, goddess, husband, puppies, rings, romance, special, stone, title, translate, typos
 assert special.KAPPA_ASLEEP == goddess.ASLEEP + 8
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+DS = "--ds" in sys.argv                                         # the DS build: build/fomt-plus-ds.gba
 MARY = ROOT / "tools/mary/target/release/mary"
 BASE_SHA1 = "a2fc3574f0a65a4fcf7682fb274b9d7eebdef963"
 SCRIPT_TABLE, SCRIPT_COUNT = 0xF89D4, 1328
@@ -532,8 +533,9 @@ def main():
     husband.add(rom, (ROOT / "roms/mfomt.gba").read_bytes(), place, FLASH_DATA, (read_pack, write_pack))
     add_gotz_project(rom, basement.add(rom, romance.BASEMENT, place))
     add_gender_page(rom)
+    if DS: ds.add(rom, place)                                     # Harvest Moon DS content: only in the DS build (mod/ds)
     check_scripts(rom)
-    out = ROOT / "build/fomt-plus.gba"
+    out = ROOT / ("build/fomt-plus-ds.gba" if DS else "build/fomt-plus.gba")
     out.write_bytes(rom)
     print(f"wrote {out} ({len(rom) >> 20} MB)")
 
