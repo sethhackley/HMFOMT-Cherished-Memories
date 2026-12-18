@@ -1,0 +1,32 @@
+# Nintendo/Marvelous game data: never published (patches only)
+*.gba
+*.nds
+*.sav
+*.sa1
+roms/
+build/
+# third-party projects: see README (cloned separately)
+fomt/
+tools/agbcc/
+tools/mary/
+reference/
+# dumped or generated from the ROMs
+mod/gen/
+analysis/scripts/
+analysis/shots/
+analysis/saves/
+analysis/ghidra/
+analysis/z2
+analysis/vr
+analysis/*.bin
+analysis/*.pkl
+analysis/*.log
+backups/
+# local clutter
+__pycache__/
+*.pyc
+*.png
+!docs/**/*.png
+analysis/iw
+analysis/oam
+analysis/pr
