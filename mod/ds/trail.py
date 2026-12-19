@@ -109,7 +109,7 @@ def add_trail(rom, b):
                 layers[1][i] = m.layers[1][s]; terrain[i] = sign << 17 | 1
         codes, index = codes_of(terrain)
         b.change(n, places.record(space, *m.raw[:3], layers, codes, index, m.w, m.h, 0))
-    b.place(*maps, 0)                                                     # the trail's music: Mother's Hill's
+    b.place(maps, 0)                                                      # the trail's music: Mother's Hill's
 
 
 def codes_of(terrain):

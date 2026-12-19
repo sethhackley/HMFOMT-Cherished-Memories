@@ -55,25 +55,35 @@ class Builder:
     def script(s, body=""):
         """a new script number (its body can be set later with s.scripts[n] = ...)"""
         n = romance.COUNT + len(s.scripts); s.scripts[n] = body; return n
-    def place(s, spring_to_fall, winter, like, anims=(None, None)):
-        """a new location (two map records); like: the game's location whose music it plays; anims: for each map,
-        None or an animation (first tile, tiles of the frames one after the other, tiles a frame, delay in frames)"""
-        s.maps += [spring_to_fall, winter]; s.like.append(like)
-        for a in anims:
-            if a is None: s.anims.append(0); continue
-            first, frames, n, delay = a; count = len(frames) // (32 * n); assert count * 32 * n == len(frames)
-            data = s.space.put(struct.pack("<HH", n, count) + frames)
-            s.anims.append(s.space.put(struct.pack("<III", first, data, delay)))
+    def place(s, records, like, anims=None):
+        """a new location: its map records, two (spring to fall, winter) or four (spring, summer, fall, winter);
+        like: the game's location whose music it plays; anims: for each record, its animations (at most 3, the
+        scene's slots), each (first tile, tiles of the frames one after the other, tiles a frame, delay in frames)"""
+        anims = list(anims or [()] * len(records)); assert len(anims) == len(records) in (2, 4)
+        if len(records) == 2: records, anims = [records[0]] * 3 + [records[1]], [anims[0]] * 3 + [anims[1]]
+        s.maps += records; s.like.append(like)
+        made = {}
+        for m in anims:
+            m = tuple(m or ()); assert len(m) <= 3
+            if not m: s.anims.append(0); continue
+            if m not in made:                    # the same animations (another season's map): put in once
+                entries = []
+                for first, frames, n, delay in m:
+                    count = len(frames) // (32 * n); assert count * 32 * n == len(frames)
+                    data = s.space.put(struct.pack("<HH", n, count) + frames)
+                    entries.append(s.space.put(struct.pack("<III", first, data, delay)))
+                made[m] = s.space.put(struct.pack(f"<{len(entries) + 1}I", *entries, 0))
+            s.anims.append(made[m])
         return FIRST_PLACE + len(s.like) - 1
     def change(s, n, record): s.changed[n] = record
     def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed, s.anims)
 
 
 def install(rom, space, maps, scripts, like, changed=None, anims=None):
-    """maps: [record] two per place (spring to fall, winter); like: for each place, the game's own location whose music
+    """maps: [record] four per place (spring, summer, fall, winter); like: for each place, the game's own location whose music
     it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT.
     The hooks, tables and data are put in place."""
-    assert len(like) == len(maps) // 2
+    assert len(like) == len(maps) // 4
     # the map table: what is there (the game's 66 and the basement's 4) and ours
     old = u32(rom, MAP_TABLE_REF) - 0x08000000
     table = bytearray(rom[old:old + 40 * FIRST_MAP])
@@ -99,7 +109,7 @@ def install(rom, space, maps, scripts, like, changed=None, anims=None):
     anims = anims or [0] * len(maps); assert len(anims) == len(maps)
     (d / "places_anims.inc").write_text("".join(f"    .word {a:#x}\n" for a in anims))
     code_at = BASE + ((len(space.data) + 15) & ~15)
-    defs = [f"--defsym={k}={v:#x}" for k, v in old.items()] + [f"--defsym=FIRST_PLACE={FIRST_PLACE}", f"--defsym=FIRST_MAP={FIRST_MAP}", f"--defsym=PLACES={len(maps) // 2}"]
+    defs = [f"--defsym={k}={v:#x}" for k, v in old.items()] + [f"--defsym=FIRST_PLACE={FIRST_PLACE}", f"--defsym=FIRST_MAP={FIRST_MAP}", f"--defsym=PLACES={len(maps) // 4}"]
     run("arm-none-eabi-as", "-mcpu=arm7tdmi", f"-I{d}", *defs, ROOT / "mod/ds/asm/places.s", "-o", d / "places.o")
     run("arm-none-eabi-ld", f"-Ttext={code_at:#x}", "-e", "0", d / "places.o", "-o", d / "places.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", "-j", ".text", d / "places.elf", d / "places.bin")

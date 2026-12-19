@@ -1,5 +1,6 @@
 """Harvest Moon DS's maps (map/map.bin): a header (size, then offsets), then sections - tiles (LZ77), palettes,
 a tile map of three layers (LZ77), attributes (LZ77, a byte a tile), and more."""
+import functools
 import struct
 from . import nds
 from .lz import lz10
@@ -17,6 +18,7 @@ def count():
     b = nds.files()["map/map.bin"]; return struct.unpack_from("<I", b, 0)[0] // 4
 
 
+@functools.lru_cache(maxsize=None)              # read-only: callers copy before changing (render)
 def sections(k):
     b, offs, h = raw(k)
     get = lambda o: (lz10(b, o) or (None,))[0]
