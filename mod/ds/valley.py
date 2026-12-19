@@ -192,17 +192,48 @@ def renumber(d, to):
     return bytes(f(b & 15) | f(b >> 4) << 4 for b in d)
 
 
+# FoMT's upper layer is drawn over the player, and FoMT's player is taller than HMDS's: standing just south of something
+# (a lamp's post, a flower box) her head reaches up into the last rows of its upper-layer tiles, which then cover it (Seth
+# saw the lamps and flowers through her head, 2026-12-19). So an upper-layer tile her head can reach from the open ground
+# just south of what it stands on is drawn under her (on layer 1, over what is there), the rest stays over her.
+REACH = 3                                         # rows above her feet her head reaches (32 pixels tall)
+
+
+def lowered(k, x, y, crops=False):
+    """whether DS map k's upper-layer tile at (x, y) goes under the player: something solid starts within REACH rows below
+    it, and the open ground just south of that is within REACH rows of it"""
+    H = height(k); r = y + 1
+    while r < H and r <= y + REACH and walkable(k, x, r, crops): r += 1
+    if r > y + REACH or r >= H: return False                      # nothing solid under it near enough
+    while r < H and not walkable(k, x, r, crops): r += 1
+    return r < H and r - y <= REACH
+
+
 def convert(k, x0, x1, season=None, y0=0, y1=None):
     """(tiles, day palettes, night palettes, three layers of GBA tile words, animations) of DS map k's columns
     x0..x1-1 (with Vesta's crops of a season, if given); animations: (first GBA tile, the frames' tiles one after the
     other, tiles a frame, delay), for places"""
     s = maps.sections(k); y1 = height(k) if y1 is None else y1
     over = stamped(s, season) if k in CROPS else {}
-    def entry(L, x, y):
+    def raw(L, x, y):
         v = over.get((L, x, y))
         if v is None: return maps.entry(s, L, x, y)
         if len(v) == 1: return v[0]
         return v                                 # tiles one over the other: drawn as one (below)
+    crops = bool(over)
+    def plain(e): return isinstance(e, int) and e & 1023
+    under = {}                                   # {(x, y): (layer 1's word or 0, layer 2's)}: upper tiles put under the player
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            e1, e2 = raw(1, x, y), raw(2, x, y)
+            if plain(e2) and (e1 == 0 or plain(e1) or not e1 & 1023) and isinstance(e1, int) and lowered(k, x, y, crops):
+                under[x, y] = (e1 if e1 & 1023 else 0, e2)
+    def entry(L, x, y):
+        if (x, y) in under:
+            e1, e2 = under[x, y]
+            if L == 2: return 0
+            if L == 1 and not e1: return e2      # nothing under it: the tile itself, a layer down
+        return raw(L, x, y)
     def pixels(L, e):                            # (tile key, 4bpp pixels) of a tile word, or of a stack of them
         if isinstance(e, tuple):
             d = bytearray(tile_pixels(s, L, e[0] & 1023))
@@ -226,6 +257,8 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
                 for c in range(w): spray.setdefault((sx + c, sy + r), []).append(words[r * w + c])
         spray = {xy: f for xy, f in spray.items() if any(f) and x0 <= xy[0] < x1 and y0 <= xy[1] < y1}
     def anim_of(L, n): return next((j for j, (kind, ts, _, _) in enumerate(anims) if kind == int(L > 0) and n in ts), None)
+    under = {xy: v for xy, v in under.items() if xy not in spray and all(anim_of(1, w & 1023) is None for w in v if w)}
+    merged = {xy: v for xy, v in under.items() if v[0]}                   # both: one tile, made in colours (below)
     # what is shown: each tile (layer kind, DS tile, DS palette) and the colours it uses; animated tiles: the DS
     # palettes each animation is shown in
     uses, anim_pals = {}, [set() for _ in anims]
@@ -239,7 +272,17 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
                 j = anim_of(L, n) if isinstance(n, int) else None
                 if j is not None: anim_pals[j].add(p); continue
                 if values(d): uses[int(L > 0), n, p] = d
+    def unflipped_(w):
+        d = tile_pixels(s, 1, w & 1023); px = [[d[4 * r + c // 2] >> 4 * (c & 1) & 15 for c in range(8)] for r in range(8)]
+        if w & 0x400: px = [row[::-1] for row in px]
+        if w & 0x800: px = px[::-1]
+        return [v for row in px for v in row]
+    merged_px = {}                               # {(x, y): 64 colours (None: clear)}: layer 2's over layer 1's
+    for xy, (w1, w2) in merged.items():
+        a, b = unflipped_(w1), unflipped_(w2)
+        merged_px[xy] = [colour(1, w2 >> 12)[q] if q else colour(1, w1 >> 12)[v] if v else None for v, q in zip(a, b)]
     need = {key: frozenset(colour(key[0], key[2])[v] for v in values(d)) for key, d in uses.items()}
+    for xy, px in merged_px.items(): need["merged", xy] = frozenset(c for c in px if c is not None)
     anim_values = []
     for j, (kind, ts, frames, _) in enumerate(anims):
         used = set().union(*(values(d) for f in frames for d in f)); anim_values.append(used)
@@ -300,6 +343,12 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
             for x in range(x0, x1):
                 if L == 2 and (x, y) in spray:
                     at, g = first["spray"]; layers[L].append(at + cells.index((x, y)) | g << 12); continue
+                if L == 1 and (x, y) in merged_px:
+                    g = gpal(("merged", (x, y))); px = merged_px[x, y]
+                    v = [0 if c is None else pals[g - 1].index(c) + 1 for c in px]
+                    t = bytes(v[i] | v[i + 1] << 4 for i in range(0, 64, 2))
+                    if t not in tile_at: tile_at[t] = len(tiles); tiles.append(t)
+                    layers[L].append(tile_at[t] | g << 12); continue
                 e = entry(L, x, y); w = e[-1] if isinstance(e, tuple) else e; p = w >> 12
                 n = pixels(L, e)[0]; e = w & 0xFC00 if isinstance(e, tuple) else e
                 if L and n == 0: layers[L].append(0x3FF); continue

@@ -69,17 +69,86 @@ def spot(location, x, y, facing):
     return (location, 8 * x, 8 * y, facing)
 
 
+# --- walking (Seth's wish, 2026-12-19): out of the front door to the garden and back, as FoMT's people walk: a path's
+# points say by which minute (from the entry's start) one has come to which x (axis 0) or y (axis 1); a walk off one
+# place's edge goes on in the next entry, from the next place's edge (FoMT's own days, e.g. 080F1A80). Indoors the
+# clock stands still (mansion.py's INDOORS), so their rooms are left as they were: one comes out of the door and goes in.
+SPEED = 24                                       # pixels a minute, as FoMT's townspeople (24-26)
+GROUNDS_SPLIT = 20                               # DS map 0: rows 0-19 the garden (valley piece 6), 20 on the courtyard (7)
+FRONT_DOOR = (32, 24)                            # mansion.FRONT_MAT's right half
+# the way between the door and the garden, clear of what stands in the courtyard (the right lamp's post: column 39, rows
+# 24-30; the fountain: columns 28-35, from row 28; the flower beds: columns 45-46, from row 28; the roof's east edge
+# reaches into column 43, and a person is wider than a tile (Seth saw Lumina walk through the house's side on 43,
+# 2026-12-19)): along row 25 to column 37, down it to row 31, along to column 44, up to row 26, along to column 46,
+# and up it into the garden
+WAY = [(32, 25), (37, 25), (37, 31), (44, 31), (44, 26), (46, 26)]
+GARDEN_COLUMN = 46
+
+
+def walk(t, cells, facing):
+    """entries [(time, (location, x, y, facing, points))] for a walk from t along DS map 0's cells (each step straight
+    along a row or column), then standing at the last cell facing; and the minute it ends"""
+    garden, courtyard = valley.LOCATION[6], valley.LOCATION[7]
+    edge = 8 * GROUNDS_SPLIT
+    px = [(8 * x, 8 * y) for x, y in cells]
+    moves = []                                   # (x, y) to go to, split where one crosses from one place to the other
+    for (x0, y0), (x1, y1) in zip(px, px[1:]):
+        assert x0 == x1 or y0 == y1, (x0, y0, x1, y1)
+        if x0 == x1 and (y0 < edge) != (y1 < edge) and y0 != edge and y1 != edge: moves.append((x0, edge))
+        moves.append((x1, y1))
+    where = lambda y, up: garden if y < edge or (y == edge and up) else courtyard
+    local = lambda loc, y: y if loc == garden else y - edge
+    out, now, (x, y) = [], t, px[0]
+    loc = where(y, moves[0][1] < y)
+    began, start, points = now, (loc, x, local(loc, y)), []
+    for nx, ny in moves:
+        up = ny < y
+        minutes = max(1, -(-(abs(nx - x) + abs(ny - y)) // SPEED))
+        if nx == x and where(y, up) != loc:       # over the edge: the walk goes on in the other place
+            out.append((began, start, points))
+            loc = where(y, up); began, start, points = now, (loc, x, local(loc, y)), []
+        points.append((now + minutes - began, nx if nx != x else local(loc, ny), 0 if nx != x else 1))
+        now += minutes; x, y = nx, ny
+    out.append((began, start, points))
+    entries = []
+    for t0, (l, sx, sy), pts in out:
+        first = pts[0]; f = (RIGHT if first[1] > sx else LEFT) if first[2] == 0 else (DOWN if first[1] > sy else UP)
+        entries.append((t0, (l, sx, sy, f, pts)))
+    entries.append((now, (loc, x, local(loc, y), facing, [])))
+    return entries, now
+
+
+def outside(t, cell, facing):
+    """from the front door to a cell of the garden: entries, and the minute one is there"""
+    x, y = cell
+    cells = [FRONT_DOOR, *WAY, (GARDEN_COLUMN, y), (x, y)]
+    return walk(t, [c for i, c in enumerate(cells) if i == 0 or c != cells[i - 1]], facing)
+
+
+def inside(t, cell):
+    """from a cell of the garden back in at the front door (after it, where one is indoors): entries, the minute"""
+    x, y = cell
+    cells = [(x, y), (GARDEN_COLUMN, y), *WAY[::-1], FRONT_DOOR]
+    entries, end = walk(t, [c for i, c in enumerate(cells) if i == 0 or c != cells[i - 1]], UP)
+    return entries[:-1], end                     # in at the door: what comes after says where
+
+
 # their days: (from, where); FoMT's routine 1 on dry days, 2 when it rains or snows (no walks in the garden)
 def days():
-    garden = valley.LOCATION[6]                  # in front of the house: further right, the cherry trees hide one
-    piano, lumina_garden = spot(LUMINA_ROOM, 19, 16, LEFT), spot(garden, 45, 17, DOWN)
-    desk, romana_garden = spot(ROMANA_ROOM, 10, 14, DOWN), spot(garden, 47, 13, DOWN)
-    kitchen, flowers, hall, bed = spot(KITCHEN, 10, 13, UP), spot(garden, 47, 17, RIGHT), spot(HALL, 30, 28, DOWN), spot(SEBASTIAN_ROOM, 20, 14, DOWN)
+    piano, desk = spot(LUMINA_ROOM, 19, 16, LEFT), spot(ROMANA_ROOM, 10, 14, DOWN)
+    kitchen, hall, bed = spot(KITCHEN, 10, 13, UP), spot(HALL, 30, 28, DOWN), spot(SEBASTIAN_ROOM, 20, 14, DOWN)
     night = (CLOCK(22), AWAY)                                      # in bed, as FoMT's people are: not to be seen
+    def visit(t_out, cell, facing, t_in, before, after):
+        """indoors (before), out to the garden at t_out, back in at t_in (then after)"""
+        out, _ = outside(t_out, cell, facing); back, end = inside(t_in, cell)
+        return out + back + [(end, after)]
+    lumina = visit(CLOCK(13), (45, 17), DOWN, CLOCK(15), piano, piano)        # in front of the house: further right,
+    romana = visit(CLOCK(10), (47, 13), DOWN, CLOCK(12), desk, desk)          # the cherry trees hide one
+    sebastian = visit(CLOCK(8), (47, 17), RIGHT, CLOCK(11), kitchen, hall)    # his flowers
     return {
-        "Lumina": ([(0, piano), (CLOCK(13), lumina_garden), (CLOCK(15), piano), night], [(0, piano), night]),
-        "Romana": ([(0, desk), (CLOCK(10), romana_garden), (CLOCK(12), desk), night], [(0, desk), night]),
-        "Sebastian": ([(0, kitchen), (CLOCK(8), flowers), (CLOCK(11), hall), (CLOCK(17), kitchen), (CLOCK(21), bed), night],
+        "Lumina": ([(0, piano)] + lumina + [night], [(0, piano), night]),
+        "Romana": ([(0, desk)] + romana + [night], [(0, desk), night]),
+        "Sebastian": ([(0, kitchen)] + sebastian + [(CLOCK(17), kitchen), (CLOCK(21), bed), night],
                       [(0, kitchen), (CLOCK(11), hall), (CLOCK(17), kitchen), (CLOCK(21), bed), night]),
     }
 
@@ -407,8 +476,11 @@ def routines_header(talks):
     for who, (name, place, _, _) in enumerate(PEOPLE):
         for r, day in enumerate(all_days[name], 1):
             paths = []
-            for i, (t, (loc, x, y, facing)) in enumerate(day):
-                out.append(f"static const Path path_{who}_{r}_{i} = {{ 0, 0, {x}, {y}, {loc | facing << 10} }};\n")
+            for i, (t, (loc, x, y, facing, *walking)) in enumerate(day):
+                pts = walking[0] if walking else []
+                if pts:
+                    out.append(f"static const short points_{who}_{r}_{i}[] = {{ " + ", ".join(f"{m}, {c}, {a}, 0" for m, c, a in pts) + " };\n")
+                out.append(f"static const Path path_{who}_{r}_{i} = {{ {f'points_{who}_{r}_{i}' if pts else 0}, {len(pts)}, {x}, {y}, {loc | facing << 10} }};\n")
                 paths.append(f"{{ {t}, &path_{who}_{r}_{i} }}")
             out.append(f"static const Entry entries_{who}_{r}[] = {{ {', '.join(paths)} }};\n")
             out.append(f"static const Day day_{who}_{r} = {{ {len(day)}, entries_{who}_{r} }};\n")

@@ -69,9 +69,13 @@ static void ds_update(void *e, int minutes) {
     if (minutes > 0 && minutes < 3 && k >= 0 && k < DS_PEOPLE) {
         const Day *day = ds_routines[k].days[ds_select(*(const u8 **)((u8 *)e + 0x34))];
         if (day) {
-            u32 t = clock_now(e), i = 0;
+            u32 t = clock_now(e), i = 0, now_at = *((u8 *)e + 0x3D);
             while (i + 1 < day->n && day->entries[i + 1].time <= t) i++;
-            if (*((u8 *)e + 0x3D) != i || *((u8 *)e + 0x3C) != ds_select(*(const u8 **)((u8 *)e + 0x34))) minutes = 3;
+            // not while still on a walk (+0x3E: the path's next point): one the farmer stood in the way of goes on
+            // when FoMT lets them past her, as its own people do, instead of being put where the clock says (Seth, 2026-12-19)
+            const Path *on = now_at < day->n ? day->entries[now_at].path : 0;
+            int walking = on && on->points && *((u8 *)e + 0x3E) < on->n && *((u8 *)e + 0x3C) == ds_select(*(const u8 **)((u8 *)e + 0x34));
+            if (!walking && (now_at != i || *((u8 *)e + 0x3C) != ds_select(*(const u8 **)((u8 *)e + 0x34)))) minutes = 3;
         }
     }
     F(void (*)(void *, int), 0x08034F00)(e, minutes);
