@@ -6,6 +6,7 @@ Seth has tested it in the DS build.
 """
 from . import mansion, people, places, trail, valley
 
+BASEMENT = people.BASEMENT                                      # basement.c's -D: STORE that Lumina, Romana and Sebastian keep
 CHANGES = [trail.remove_lake_stone]                             # each: change(rom, place), in this order
 PLACES = [trail.add_trail, valley.add_valley, mansion.add_mansion, people.add_people]                 # each: add(rom, builder): new places, in this order
 

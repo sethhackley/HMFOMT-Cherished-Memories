@@ -8,13 +8,19 @@ rule: none of HMDS's code, none of its bugs):
 - their pictures: 8 animations each (standing, walking; FoMT's facings) of one 32 x 32 part, from numbers no pack has, in
   front of hooks.s's anim_data_hook and frame_data_hook
 - their names over what they say: Proc02D 43-45, past the game's 42 (0809FE3C)
-For now they talk and keep to their days; friendship and presents are not theirs yet (no person records past 42).
+- friendship and presents (Seth's wish, 2026-12-19), as FoMT's townspeople have them: their records are FoMT's own
+  (friendship at +8, the day's talk and present at +9 and +10), which the game's record of 1-42 (080A06B0) now gives for
+  places 94-96 too, so the scripts' Func07F, Proc080, Proc083, Proc087, Func088 work on them; kept in STORE from
+  STORE_AT (the top bytes of the field's plots: basement.c clears them only below WIPE_END in this build), and each
+  night FoMT's own night for a person (0809E3E8: +1 for a day talked to, sometimes -1 after days without) is theirs.
+  What they think of a present is HMDS's (gifts.py), and so are their answers and how much each is worth (GIFTS)
 """
 import re, struct, subprocess
-from . import chara, dstext, faces, mansion, places, valley
+from . import chara, dstext, faces, gifts, mansion, places, valley
 
 # (name, place, HMDS block, HMDS script of their everyday talk)
 PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242)]
+assert [p[1] for p in PEOPLE] == list(range(PEOPLE[0][1], PEOPLE[0][1] + len(PEOPLE)))   # people.c: places DS_FIRST on
 NAME = 43                                        # Proc02D: the game's names go to 42
 ANIM = 2800                                      # past hooks.s's BED_ANIM (2700) and its 12
 FRAME = 0xF100                                   # past hooks.s's 0xF000 and its 3
@@ -23,6 +29,16 @@ BOX = (-16, -28)                                 # the 32 x 32 part's corner fro
 DS_FACING = [2, 0, 3, 1]                         # FoMT's facings (down, up, left, right) in HMDS's (up, right, down, left)
 CLOCK = lambda h, m=0: (h - 6) * 60 + m          # FoMT's days count minutes from 6:00
 DOWN, UP, LEFT, RIGHT = range(4)
+
+# STORE (basement.c: the top bytes of the field's plots, which the game saves): "DSPL", then each one's friendship, +9,
+# +10, then the day last seen to (2 bytes). The basement's first level clears STORE only below WIPE_END in this build.
+STORE_AT = 713
+WIPE_END = STORE_AT
+STORE_END = STORE_AT + 4 + 3 * len(PEOPLE) + 2
+assert STORE_END <= 1000                         # basement.c's MAGIC
+BASEMENT = [f"-DWIPE_END={WIPE_END}"]
+FRIEND_FUNC = 0xA06B0                            # the record of 1-42 (husband.py puts special.c's hook there): ours in front
+MAP_FRAME = 0xE8328                              # the maps' frame in their vtable (basement.py's frame_hook): ours in front
 
 HALL, ROMANA_ROOM, SEBASTIAN_ROOM, KITCHEN, LUMINA_ROOM = (mansion.LOCATION[k] for k in (10, 11, 12, 13, 15))
 
@@ -80,11 +96,26 @@ def faces_used():
     """[(name, HMDS expression)] in the order they are added to FoMT's portraits"""
     out = []
     for name in LINES:
-        for sets in LINES[name].values():
-            for _, e in sets:
-                if (name, e) not in out: out.append((name, e))
+        for e in [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()]:
+            if (name, e) not in out: out.append((name, e))
     return out
 
+
+# their answers to a present (HMDS's scripts 1226, 1239, 1242, the unmarried branch): by HMDS's category (gifts.py),
+# (line, the portrait's HMDS expression, friendship for the day's first present, for another the same day)
+GIFTS = {
+    "Lumina": {0: (10, 1, 9, 3), 1: (12, 1, 9, 3), 2: (14, 1, 3, 1), 3: (15, 0, 1, 0), 4: (17, 5, -3, -3), 5: (19, 2, -9, -9),
+               6: (20, 2, -20, -20), 8: (22, 0, 1, 1), 10: (25, 1, 3, 1), 11: (28, 1, 3, 1), 12: (31, 0, 9, 3)},
+    "Romana": {1: (3, 1, 9, 3), 2: (4, 1, 3, 1), 3: (5, 0, 1, 0), 4: (6, 2, -3, -3), 5: (7, 2, -9, -9), 8: (8, 1, 1, 1),
+               9: (9, 2, -3, -3), 10: (10, 1, 3, 1), 11: (11, 1, 3, 1), 12: (12, 1, 9, 3)},
+    "Sebastian": {1: (3, 1, 9, 3), 2: (4, 1, 3, 1), 3: (5, 0, 1, 0), 4: (6, 3, -3, -3), 5: (7, 3, -9, -9), 8: (8, 0, 1, 1),
+                  10: (9, 1, 3, 1), 11: (10, 1, 3, 1), 12: (11, 1, 3, 1)},
+}
+NEUTRAL, ANIMAL = 3, 8                           # an item HMDS has not (Honey, Miso Soup...): as one it thinks nothing of;
+                                                 # an animal in the farmer's arms (Func041 2, 3): HMDS's for animals
+NOT_TAKEN = gifts.NONE                           # HMDS has the item but no answer for it (Butter, Book...): not a present
+FOMT_KEPT = [37, 38, 39, *range(59, 79), 80, 82, 84, 93, 94]   # articles FoMT's townspeople never take (vanilla script 1025's
+                                                 # var_0 = 6: the jewels, the girls' things, albums, Photo, Invitation...)
 
 ROOM = {"Lumina": LUMINA_ROOM, "Romana": ROMANA_ROOM, "Sebastian": KITCHEN}
 WIDTH, NAME_WIDTH, PAGE = 28, 12, 3              # goddess.check's: 28 characters a line (the farmer's name as 12), 3 lines a page
@@ -147,38 +178,113 @@ def escape(b):
 
 
 def talk(name, place, title, first_face):
-    """first_face: the number FoMT's portraits give the first of faces_used()"""
+    """first_face: the number FoMT's portraits give the first of faces_used(). Holding something they take: their answer
+    to it, then the friendship it is worth (FoMT's: a wrapped one a quarter more) and it is theirs (not an animal);
+    else what they say that day, which counts as talked to (FoMT's Proc083). The last look at the record (Func07F) puts what
+    changed into STORE at once (people.c's ds_sync, before each look)."""
     s = dstext.strings(dict((p[0], p[3]) for p in PEOPLE)[name]); kinds = LINES[name]; used = faces_used()
+    face = lambda e: first_face + used.index((name, e))
     consts, cases = "", {}
+    def const(c, numbers):
+        nonlocal consts
+        text = fomt_text(s, numbers); assert len(text) < 2000
+        for line in re.split(r"\\x05\\x0C|\\r\\n|\\x05", text):
+            assert len(line.replace(r"\xFF!", "N" * NAME_WIDTH).replace(r"\x81", "")) <= WIDTH + 1, (name, line)
+        consts += f'    const {c} = "{text}"\n'
     for kind, sets in kinds.items():
         cases[kind] = []
         for i, (numbers, e) in enumerate(sets):
-            text = fomt_text(s, numbers); assert len(text) < 2000
-            for line in re.split(r"\\x05\\x0C|\\r\\n|\\x05", text):
-                assert len(line.replace(r"\xFF!", "N" * NAME_WIDTH).replace(r"\x81", "")) <= WIDTH + 1, (name, line)
-            consts += f'    const {kind.upper()}_{i} = "{text}"\n'; cases[kind].append((f"{kind.upper()}_{i}", first_face + used.index((name, e))))
+            const(f"{kind.upper()}_{i}", numbers); cases[kind].append((f"{kind.upper()}_{i}", face(e)))
+    for c, (line, e, _, _) in GIFTS[name].items(): const(f"GIFT_{c}", [line])
     def choose(kind):
         names = cases[kind]
         say = lambda n, indent: f"{indent}Proc030({n[1]})\n{indent}TalkMessage({n[0]})\n"
-        if len(names) == 1: return say(names[0], "        ")
-        body = "".join(f"            case {i}\n            {{\n{say(n, '                ')}            }}\n" for i, n in enumerate(names[:-1]))
-        body += f"            default\n            {{\n{say(names[-1], '                ')}            }}\n"
-        return f"        switch Func03D(0, {len(names) - 1})\n        {{\n{body}        }}\n"
-    return f"""{consts}    var var_0
+        if len(names) == 1: return say(names[0], "            ")
+        body = "".join(f"                case {i}\n                {{\n{say(n, '                    ')}                }}\n" for i, n in enumerate(names[:-1]))
+        body += f"                default\n                {{\n{say(names[-1], '                    ')}                }}\n"
+        return f"            switch Func03D(0, {len(names) - 1})\n            {{\n{body}            }}\n"
+    # what each held item is to them
+    known = gifts.categories(name)
+    def items(kind, func, count):
+        by = {}
+        for n in range(count):
+            c = NOT_TAKEN if kind == 1 and n in FOMT_KEPT else known.get((kind, n), NEUTRAL)
+            if c not in GIFTS[name] and c != NOT_TAKEN: c = NEUTRAL
+            by.setdefault(c, []).append(n)
+        body = "".join(f"                    case {', '.join(map(str, ns))}\n                    {{\n                        var_1 = {c}\n                    }}\n"
+                       for c, ns in sorted(by.items()))
+        return f"                switch {func}()\n                {{\n{body}                }}\n"
+    food, article = len(gifts.fomt_items("food")), len(gifts.fomt_items("article"))
+    answers = "".join(f"            case {c}\n            {{\n                Proc030({face(e)})\n                TalkMessage(GIFT_{c})\n            }}\n"
+                      for c, (line, e, _, _) in GIFTS[name].items())
+    worth = lambda k: "".join(f"                case {c}\n                {{\n                    var_2 = {g[k]}\n                }}\n" for c, g in GIFTS[name].items())
+    return f"""{consts}    var var_0, var_1, var_2
     var_0 = GetEntityFacing({place})
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
     TalkOpen()
     Proc02D({title})
-    if GetEntityLocation({place}) == {valley.LOCATION[6]}
+    var_1 = {NOT_TAKEN}
+    if Func040() == 0
     {{
-{choose("garden")}    }}
-    else if GetEntityLocation({place}) == {ROOM[name]}
+        switch Func041()
+        {{
+            case 0
+            {{
+{items(0, "Func043", food)}            }}
+            case 1
+            {{
+{items(1, "Func044", article)}            }}
+            case 2, 3
+            {{
+                var_1 = {ANIMAL}
+            }}
+        }}
+    }}
+    if var_1 != {NOT_TAKEN}
     {{
-{choose("room")}    }}
+        switch var_1
+        {{
+{answers}        }}
+        var_2 = 0
+        if Func088({place}) == 0
+        {{
+            switch var_1
+            {{
+{worth(2)}            }}
+        }}
+        else
+        {{
+            switch var_1
+            {{
+{worth(3)}            }}
+        }}
+        if Func042()
+        {{
+            var_2 = var_2 + var_2 / 4
+        }}
+        Proc080({place}, var_2)
+        TalkClose()
+        if var_1 != {ANIMAL}
+        {{
+            Proc046()
+        }}
+        Proc087({place})
+    }}
     else
     {{
-{choose("home")}    }}
-    TalkClose()
+        if GetEntityLocation({place}) == {valley.LOCATION[6]}
+        {{
+{choose("garden")}        }}
+        else if GetEntityLocation({place}) == {ROOM[name]}
+        {{
+{choose("room")}        }}
+        else
+        {{
+{choose("home")}        }}
+        TalkClose()
+        Proc083({place})
+    }}
+    var_2 = Func07F({place})
     SetEntityFacing({place}, var_0)
 """
 
@@ -300,19 +406,21 @@ def install(rom, space, talks):
     (d / "people_data.h").write_text(data_header(anims, tiles, pals, owner, [p[0] for p in PEOPLE]))
     (d / "people_routines.h").write_text(routines_header(talks))
     old = {}
-    for name, at in (("OLD_PUPPY", PUPPY_JUMP), ("OLD_ANIM", ANIM_JUMP), ("OLD_FRAME", FRAME_JUMP)):
+    for name, at in (("OLD_PUPPY", PUPPY_JUMP), ("OLD_ANIM", ANIM_JUMP), ("OLD_FRAME", FRAME_JUMP), ("OLD_FRIEND", FRIEND_FUNC)):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
     assert rom[NAME_FUNC:NAME_FUNC + 8] == NAME_OLD
+    old["OLD_MAP_FRAME"] = places.u32(rom, MAP_FRAME); assert old["OLD_MAP_FRAME"] & 1 and old["OLD_MAP_FRAME"] != 0x080A64B9
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     defs = [f"-D{k}={v:#x}" for k, v in old.items()] + [f"-DDS_ANIM={ANIM}", f"-DDS_FRAME={FRAME:#x}", f"-DDS_NAME={NAME}",
-            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
+            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", *defs,
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/people.c", "-lgcc", "-o", d / "people.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "people.elf", d / "people.bin")
     sym = {l.split()[2]: int(l.split()[0], 16) for l in run("arm-none-eabi-nm", d / "people.elf").splitlines() if len(l.split()) == 3}
     assert space.put((d / "people.bin").read_bytes(), 16) == code_at
-    for at, name in ((PUPPY_JUMP, "ds_people_hook"), (ANIM_JUMP, "ds_anim_hook"), (FRAME_JUMP, "ds_frame_hook")):
+    for at, name in ((PUPPY_JUMP, "ds_people_hook"), (ANIM_JUMP, "ds_anim_hook"), (FRAME_JUMP, "ds_frame_hook"), (FRIEND_FUNC, "ds_friend_hook")):
         struct.pack_into("<I", rom, at + 4, sym[name] | 1)
     struct.pack_into("<HHI", rom, NAME_FUNC, 0x4B00, 0x4718, sym["ds_name_hook"] | 1)
+    struct.pack_into("<I", rom, MAP_FRAME, sym["ds_map_frame"] | 1)
     print(f"people: {', '.join(p[0] for p in PEOPLE)}; {len(anims)} animations, {len(tiles)} frames, {n_faces} portraits, {len((d / 'people.bin').read_bytes())} bytes")

@@ -63,6 +63,7 @@ static u32 clock_now(void *e) {
     u16 v = *(const u16 *)(now(obj) + 10); int hour = (v & 31) - 6;
     return (hour < 0 ? hour + 24 : hour) * 60 + (v >> 5 & 63);
 }
+static void ds_sync(u8 *g);
 static void ds_update(void *e, int minutes) {
     int k = which(e);
     if (minutes > 0 && minutes < 3 && k >= 0 && k < DS_PEOPLE) {
@@ -78,13 +79,67 @@ static void ds_update(void *e, int minutes) {
 static const void *const ds_vtable[18] = {                               // 080E69D8 with the create and update here
     0, 0, (void *)0x080DC9CD, (void *)0x0803240D, (void *)0x0801FDC1, (void *)0x08034E8D, (void *)0x08034EB5, (void *)0x0801FE49, (void *)0x0801FF79,
     (void *)0x08034EA1, (void *)0x0801FF6D, (void *)0x0803242D, ds_create, (void *)0x08034EE1, (void *)0x08034EF9, ds_update, 0, 0 };
+// --- their friendship: FoMT's own records (+8 friendship, +9 the day's talk and present and days not talked to, +10 met),
+// kept in STORE from DS_STORE ("DSPL", 3 bytes each, the day last seen to); the game's save keeps STORE.
+#define STORE(g, i) ((g)[0x9DC + 4 * (i) + 3])
+typedef struct { u8 year, season, day, weekday; } Date;                  // seasons from 0, days from 1 (husband.c)
+#define read_date F(void (*)(Date *, const u8 *), 0x0803D52C)
+#define night F(void (*)(void *, u32), 0x0809E3E8)                         // FoMT's night for a person's record
+#define rand_ F(u32 (*)(void), 0x080D11E4)
+enum { FIELDS = 3, AT = 8, LAST = DS_STORE + 4 + FIELDS * DS_PEOPLE };
+#define SHADOW ((u8 *)DS_RECORDS + sizeof(Record) * DS_PEOPLE)          // what STORE held when last looked at
+static u32 today(const u8 *g) { Date d; read_date(&d, g + 0x10); return (d.year * 120 + d.season * 30 + d.day - 1) & 0xFFFF; }
+static u32 last_day(const u8 *g) { return STORE(g, LAST) | STORE(g, LAST + 1) << 8; }
+static void ds_sync(u8 *g) {
+    static const char magic[4] = "DSPL";
+    int ours = 1;
+    for (int j = 0; j < 4; j++) ours &= STORE(g, DS_STORE + j) == magic[j];
+    if (!ours) {                                                         // first time in this save: from nothing
+        for (int i = DS_STORE + 4; i < LAST; i++) STORE(g, i) = 0;
+        u32 t = today(g); STORE(g, LAST) = t; STORE(g, LAST + 1) = t >> 8;
+        for (int j = 0; j < 4; j++) STORE(g, DS_STORE + j) = magic[j];
+    }
+    for (int k = 0; k < DS_PEOPLE; k++) {
+        u8 *was = SHADOW + FIELDS * k, *rec = RECS[k].b + AT, loaded = 0;
+        for (int j = 0; j < FIELDS; j++) loaded |= STORE(g, DS_STORE + 4 + FIELDS * k + j) != was[j];
+        for (int j = 0; j < FIELDS; j++)
+            if (loaded) rec[j] = was[j] = STORE(g, DS_STORE + 4 + FIELDS * k + j);   // a save just loaded
+            else if (rec[j] != was[j]) STORE(g, DS_STORE + 4 + FIELDS * k + j) = was[j] = rec[j];
+    }
+    u32 t = today(g), days = (t - last_day(g)) & 0xFFFF;
+    if (days) {                                                          // nights gone by since last seen to: FoMT's night for each
+        if (days >= 0x8000) days = 0;                                    // a date set back: no nights, only today's
+        if (days > 120) days = 120;
+        while (days--) for (int k = 0; k < DS_PEOPLE; k++) night(&RECS[k], rand_() % 100);
+        STORE(g, LAST) = t; STORE(g, LAST + 1) = t >> 8;
+        for (int k = 0; k < DS_PEOPLE; k++)
+            for (int j = 0; j < FIELDS; j++) STORE(g, DS_STORE + 4 + FIELDS * k + j) = SHADOW[FIELDS * k + j] = RECS[k].b[AT + j];
+    }
+}
+// Each frame of a map (basement.c's frame_hook, through the maps' vtable): what talking to them changed goes into STORE
+void ds_map_frame(u8 *m) {
+    u8 *g = *(u8 **)(m + 0x94);
+    if (g) ds_sync(g);
+    F(void (*)(void *), OLD_MAP_FRAME)(m);
+}
+// The record of a person (080A06B0: 1-42, and special.c's two): ours for places DS_FIRST on
+void *ds_friend(const u8 *people, u32 who) {
+    ds_sync((u8 *)people - 0x1CD4);
+    return &RECS[who - DS_FIRST];
+}
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_friend_hook\nds_friend_hook:\n"
+        " cmp r1, #" STR(DS_FIRST) "\n blo 1f\n cmp r1, #" STR(DS_FIRST) " + " STR(DS_PEOPLE) "\n bhs 1f\n"
+        " ldr r3, =ds_friend\n bx r3\n"
+        "1: ldr r3, =" STR(OLD_FRIEND) "\n bx r3\n.ltorg\n");
+
 void *ds_make(u8 *scene, u32 place) {
     int k = -1;
     for (int i = 0; i < DS_PEOPLE; i++) if (ds_place[i] == place) k = i;
     if (k < 0) return 0;
     u8 *game = *(u8 **)(scene + 0x1038);
     Record *r = &RECS[k];
-    for (int i = 0; i < 24; i++) r->b[i] = 0;                             // nothing kept: where they are comes from the clock
+    ds_sync(game);
+    for (int i = 0; i < 24; i++) if (i < AT || i >= AT + FIELDS) r->b[i] = 0;   // where they are comes from the clock; friendship is kept
     u32 *e = new_(0x48);
     plan_day(r, &ds_routines[k], game);
     person_init(e, scene, r, game, &ds_routines[k], DS_ANIM + 8 * k, DS_ANIM + 8 * k + 4, ds_talk[k]);

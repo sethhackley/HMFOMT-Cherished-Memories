@@ -11,7 +11,10 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;
 #define STORE(g, i) ((g)[FIELD + 4 * (i) + 3])
 enum { COLS = 43, BED_W = 11, BED_H = 7, PLOTS = BED_W * BED_H };
 // STORE: 0-692 the plots of the rooms, 3 bytes each; then
-enum { ACTIVE = 693, STANDS = 694, MISSING = 710, MAGIC = 1000, TOTAL = 1075 };      // the room that is in the field now (0: none); 4 x {state, age, harvests}; levels not built yet
+enum { ACTIVE = 693, STANDS = 694, MISSING = 710, MAGIC = 1000, TOTAL = 1075 };
+#ifndef WIPE_END
+#define WIPE_END 1004              // the first level built clears STORE below this (the DS build keeps 713 on: mod/ds/people.py)
+#endif      // the room that is in the field now (0: none); 4 x {state, age, harvests}; levels not built yet
 static const u8 magic[4] = { 'B', 'A', 'S', 'E' };
 
 #define SOIL(p) ((p) & 3)
@@ -50,7 +53,7 @@ int is_house_big(const u8 *g) { return house_level(g + 500) == 2; }
 
 void finish(u8 *g) {                                            // one more level
     if (built(g)) { if (STORE(g, MISSING)) STORE(g, MISSING)--; return; }
-    for (int i = 0; i < 1004; i++) STORE(g, i) = 0;      // not 1004 on: stones (stone.c), fish (fishpond.c), rings (rings.c), Kai, Popuri, special.py
+    for (int i = 0; i < WIPE_END; i++) STORE(g, i) = 0;  // not 1004 on: stones (stone.c), fish (fishpond.c), rings (rings.c), Kai, Popuri, special.py
     for (int i = 0; i < 4; i++) STORE(g, MAGIC + i) = magic[i];
     STORE(g, MISSING) = 3;
 }

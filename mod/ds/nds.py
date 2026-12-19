@@ -32,3 +32,9 @@ def scripts(name="script/ScriptUS.bin"):
     b = files()[name]; n = struct.unpack_from("<I", b, 0)[0]
     offs = [struct.unpack_from("<I", b, 4 + 4 * i)[0] for i in range(n)] + [len(b)]
     return [b[offs[i]:offs[i + 1]] for i in range(n)]
+
+
+def arm9():
+    """The ARM9 program (not compressed in this game), loaded at 0x02000000"""
+    d = ROM.read_bytes(); at, _, _, size = struct.unpack_from("<4I", d, 0x20)
+    return d[at:at + size]

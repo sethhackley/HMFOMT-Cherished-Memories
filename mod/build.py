@@ -531,7 +531,7 @@ def main():
     add_mirror_outfits(rom, girl + add_girl_text(rom))
     add_beach_house(rom)
     husband.add(rom, (ROOT / "roms/mfomt.gba").read_bytes(), place, FLASH_DATA, (read_pack, write_pack))
-    add_gotz_project(rom, basement.add(rom, romance.BASEMENT, place))
+    add_gotz_project(rom, basement.add(rom, romance.BASEMENT, place, ds.BASEMENT if DS else ()))
     add_gender_page(rom)
     if DS: ds.add(rom, place)                                     # Harvest Moon DS content: only in the DS build (mod/ds)
     check_scripts(rom)

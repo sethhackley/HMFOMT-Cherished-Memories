@@ -184,8 +184,8 @@ def stairs(rom):
     solid = [0, 0, 0, 0, 1] * 2 + [2, 2, 2, 2, 1] + [1] * (w * (h - 3))
     return bytes(img), bytes(pal), layers, solid
 
-def add(rom, scripts, place):
-    """scripts: the number of the first one."""
+def add(rom, scripts, place, defines=()):
+    """scripts: the number of the first one. defines: more -D for basement.c (the DS build's WIPE_END)."""
     # the stairs' corner is kept free: a child's round in the afternoon, and Gotz at work in the house
     for at, old in ((0xF2AA6, 56), (0xF2ACC + 24, 56), (0xF7E4E, 32), (0xF7E5A, 32), (0xF7E66, 32)):
         assert struct.unpack_from("<H", rom, at)[0] == old; struct.pack_into("<H", rom, at, 80)
@@ -234,7 +234,7 @@ static const u16 stand_tiles[4][4][6] = {{ {", ".join("{" + rows(s) + "}" for s 
     while len(data) % 16: data.append(0)
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", "-fno-toplevel-reorder", "-masm-syntax-unified", f"-I{d}",
-        f"-Wl,-Ttext={BASE + len(data):#x},-e,0,--build-id=none", ROOT / "mod/asm/basement.c", "-lgcc", "-o", d / "basement.elf")
+        *defines, f"-Wl,-Ttext={BASE + len(data):#x},-e,0,--build-id=none", ROOT / "mod/asm/basement.c", "-lgcc", "-o", d / "basement.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "basement.elf", d / "basement.bin")
     sym = {l.split()[2]: int(l.split()[0], 16) for l in run("arm-none-eabi-nm", d / "basement.elf").splitlines()}
     data += (d / "basement.bin").read_bytes(); assert BASE + len(data) <= stone.TEXTS
