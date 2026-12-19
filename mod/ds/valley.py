@@ -26,22 +26,19 @@ by the bar) are closed until what is behind them is built.
 import struct
 from . import maps, places, trail
 
-SOURCE, SOURCE_WINTER = 2, 81
-DS_W, H = 192, 72
-PIECES = [(0, 64), (64, 107), (107, 136), (136, 192)]  # the DS map's columns of each place, west to east
-ORDER = [3, 2, 1, 0]                              # the order they are made in: the east end first (581, as before)
-VALLEY = places.FIRST_PLACE + 1                   # 581, after the trail: the east end
+H = 72                                            # both DS maps' height
+ROAD, VESTA = (2, 81), (8, 87)                    # DS maps (spring to fall, winter): the main road; across the bridge
+PIECES = [(ROAD, 0, 64), (ROAD, 64, 106), (ROAD, 106, 136), (ROAD, 136, 192),  # each place: a DS map's columns,
+          (VESTA, 0, 60), (VESTA, 60, 160)]                                       # west to east, side by side
+ORDER = [3, 2, 1, 0, 4, 5]                        # the order they are made in (the east end of the road: 581, as before)
+VALLEY = places.FIRST_PLACE + 1                   # 581, after the trail
 LOCATION = {i: VALLEY + ORDER.index(i) for i in range(len(PIECES))}
-EAST = PIECES[-1]
-BRIDGE_EXIT = [(DS_W - 1, y) for y in range(33, 39)]  # the bridge's east end (the DS map's way out, 0x10)
-ON_BRIDGE = (8 * (DS_W - 3 - EAST[0]), 8 * 36)       # where one arrives from the trail
 ARRIVE = 2                                        # one arrives this many tiles in from a place's side
-WATER = range(956, 960)                           # the DS map's animated water tiles
+MIN_W = 30                                        # no place narrower than the screen (FoMT's own maps: 30 at least)
+WATER = range(956, 960)                           # the DS maps' animated water tiles
 WATER_DELAY = 16                                  # frames between water frames, as the DS game
-trail.VALLEY_ENTRY = (VALLEY, *ON_BRIDGE)
-
 SOLID, WATER_CODE = 1, 2
-WALKABLE = (0, 4, 0x10, 0x20)
+WALKABLE = (0, 4, 0x10, 0x20, 0x24)
 RIVER = (0x61, 0x71)
 
 
@@ -77,7 +74,7 @@ def renumber(d, to):
 def convert(k, x0, x1):
     """(tiles, day palettes, night palettes, three layers of GBA tile words, water frames or None) of DS map k's
     columns x0..x1-1"""
-    s = maps.sections(k); assert maps.size(s) == (DS_W, H)
+    s = maps.sections(k); assert maps.size(s)[1] == H
     colours = {}
     def colour(kind, p):                         # (day, night) of each value of DS palette (kind, p)
         if (kind, p) not in colours: colours[kind, p] = list(zip(pal16(s, kind, p, maps.DAY), pal16(s, kind, p, maps.NIGHT)))
@@ -95,7 +92,7 @@ def convert(k, x0, x1):
     need = {key: frozenset(colour(key[0], key[2])[v] for v in values(d)) for key, d in uses.items()}
     wps = sorted(water_pal)                      # the DS palettes the water is shown in
     if wps:
-        raw = s["s4"]; assert len(raw) == 8 * 4 * 32
+        raw = s["s4"][:8 * 4 * 32]                # the water's frames come first (map 8: the windmills' after them)
         used = set().union(*(values(raw[i:i + 32]) for i in range(0, len(raw), 32)))
         need["water"] = frozenset(colour(0, wp)[v] for wp in wps for v in used)
     # FoMT's palettes: each tile's colours in one of them, as few as can be (biggest first, where it adds fewest)
@@ -144,26 +141,44 @@ def convert(k, x0, x1):
     return img, struct.pack("<240H", *day), struct.pack("<240H", *night), layers, frames and (frames, 4 * len(wps))
 
 
-def walkable(x, y): return maps.sections(SOURCE)["attr"][y * DS_W + x] in WALKABLE
+def width(i): w = PIECES[i][2] - PIECES[i][1]; assert w >= MIN_W, (i, w); return w
 
 
-def crossing(m):
-    """the rows on which the road goes from column m - 1 to m (both places' sides and where one arrives walkable)"""
-    return [y for y in range(1, H - 1) if all(walkable(x, y) for x in range(m - ARRIVE - 1, m + ARRIVE + 1))]
+def walkable(k, x, y):
+    s = maps.sections(k); w = maps.size(s)[0]; return s["attr"][y * w + x] in WALKABLE
+
+
+def crossing(i):
+    """the rows on which the road goes on from piece i's east side into piece i + 1 (both places' sides and where one
+    arrives walkable, and a tile round them: the player is bigger than a tile, and one put down against a wall is
+    stuck there; Seth found it so on the hedge corner by the inn, 2026-12-18); the road's east end and Vesta's west
+    end meet at the bridge"""
+    (k, _), _, x1 = PIECES[i]; (k2, _), x0, _ = PIECES[i + 1]
+    return [y for y in range(2, H - 2) if all(walkable(k, x, z) for x in range(x1 - ARRIVE - 2, x1) for z in (y - 1, y, y + 1))
+            and all(walkable(k2, x, z) for x in range(x0, x0 + ARRIVE + 2) for z in (y - 1, y, y + 1))]
+
+
+def to_trail_rows():
+    """the rows on which the road leaves Vesta's east side (the DS game's way out to Mineral Town)"""
+    (k, _), _, x1 = PIECES[-1]
+    return [y for y in range(2, H - 2) if all(walkable(k, x, z) for x in range(x1 - ARRIVE - 2, x1) for z in (y - 1, y, y + 1))]
+
+
+ON_ROAD_EAST = (8 * (width(len(PIECES) - 1) - 1 - ARRIVE), 8 * 13)   # where one arrives from the trail
+trail.VALLEY_ENTRY = (LOCATION[len(PIECES) - 1], *ON_ROAD_EAST)
 
 
 def terrain(i, script):
     """FoMT codes of piece i; script(kind, y): the step-on script of a way out ('west', 'east', 'trail')"""
-    x0, x1 = PIECES[i]; a = maps.sections(SOURCE)["attr"]; out = []
-    assert maps.sections(SOURCE_WINTER)["attr"] == a
-    west = crossing(x0) if i > 0 else []
-    east = crossing(x1) if i < len(PIECES) - 1 else []
+    (k, kw), x0, x1 = PIECES[i]; s = maps.sections(k); w = maps.size(s)[0]; a = s["attr"]; out = []
+    assert maps.sections(kw)["attr"] == a
+    west = crossing(i - 1) if i > 0 else []
+    east = crossing(i) if i < len(PIECES) - 1 else to_trail_rows()
     for y in range(H):
         for x in range(x0, x1):
-            v = a[y * DS_W + x]
-            if (x, y) in BRIDGE_EXIT: out.append(script("trail", y) << 2); continue
+            v = a[y * w + x]
             if x == x0 and y in west: out.append(script("west", y) << 2); continue
-            if x == x1 - 1 and y in east: out.append(script("east", y) << 2); continue
+            if x == x1 - 1 and y in east: out.append(script("east" if i < len(PIECES) - 1 else "trail", y) << 2); continue
             edge = x in (x0, x1 - 1) or y in (0, H - 1)
             out.append(WATER_CODE if v in RIVER else SOLID if v not in WALKABLE or edge else 0)
     return out
@@ -178,31 +193,30 @@ def add_valley(rom, b):
             elif kind == "east":                    # on into the next place east, ARRIVE tiles in
                 body = places.step(3, places.warp(LOCATION[i + 1], 8 * ARRIVE, 8 * y, 3))
             else:
-                x0, x1 = PIECES[i - 1]
-                body = places.step(2, places.warp(LOCATION[i - 1], 8 * (x1 - x0 - 1 - ARRIVE), 8 * y, 2))
+                body = places.step(2, places.warp(LOCATION[i - 1], 8 * (width(i - 1) - 1 - ARRIVE), 8 * y, 2))
             scripts[i, kind, y] = b.script(body)
         return scripts[i, kind, y]
     for i in ORDER:
-        x0, x1 = PIECES[i]; w = x1 - x0
+        seasons, x0, x1 = PIECES[i]
         codes, index = trail.codes_of(terrain(i, lambda kind, y: script(i, kind, y)))
         records, anims = [], []
-        for k in (SOURCE, SOURCE_WINTER):
+        for k in seasons:
             img, day, night, layers, frames = convert(k, x0, x1)
             anims.append((0, *frames, WATER_DELAY) if frames else None)
             at = [b.space.put(places.pack(d)) for d in (img, day, night)]
-            records.append(places.record(b.space, *at, layers, codes, index, w, H, 0))
+            records.append(places.record(b.space, *at, layers, codes, index, x1 - x0, H, 0))
         assert b.place(*records, 0, anims) == LOCATION[i]                           # music: as the trail's for now
 
 
-def preview(path, k=SOURCE, night=False, pieces=None):
+def preview(path, winter=False, night=False, pieces=None):
     """the places side by side as FoMT will draw them (python3 -c 'from ds import valley; valley.preview(...)' from mod/)"""
     from PIL import Image
     from mapdata import draw
     pieces = range(len(PIECES)) if pieces is None else pieces
     shots = []
     for i in pieces:
-        img, day, nightpal, layers, _ = convert(k, *PIECES[i])
-        shots.append(draw(img, nightpal if night else day, layers, PIECES[i][1] - PIECES[i][0], H))
+        img, day, nightpal, layers, _ = convert(PIECES[i][0][winter], *PIECES[i][1:])
+        shots.append(draw(img, nightpal if night else day, layers, width(i), H))
     out = Image.new("RGB", (sum(s.width for s in shots), 8 * H)); x = 0
     for s in shots: out.paste(s, (x, 0)); x += s.width
     out.save(path)
