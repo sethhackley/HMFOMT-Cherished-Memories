@@ -31,6 +31,7 @@ Set up beside the code:
 
 Harvest Moon DS content (branch ds, mod/ds/; needs roms/HMDS.nds): built only with --ds, and merged into main
 one addition at a time after it has been tested.
+- The way to the valley (2026-12-18, Seth's wish; awaiting his test): mod/ds/trail.py removes both unbreakable Huge Stones by the Kappa's lake, west shore and south by the path (mountain rock list 0x081043BC, entries 109 and 110 moved to location 0xFF), so no cursed, blessed or mythic hammer is needed; the trail west to Forget-Me-Not Valley comes next
 
 ## Layout
 - fomt/ decompilation (StanHash/fomt); mod/ our changes; roms/ read-only originals
