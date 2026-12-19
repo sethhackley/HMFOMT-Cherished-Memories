@@ -69,26 +69,35 @@ def trail_maps(rom):
 HILL_EXIT = [(0, 43), (0, 44)]                   # tiles of the hill (solid there before)
 TRAIL_EXIT = [(W - 1, y) for y in range(30, 38)]  # where the hill's own way out to the east was (its rows 90-97)
 ON_TRAIL, ON_HILL = (8 * (W - 3), 8 * 34), (8 * 2 + 4, 8 * 43 + 8)
-VALLEY_SIDE = 0                                  # the west edge, closed until the valley is there
+VALLEY_SIDE = 0                                  # the west edge: the way to the valley (rows VALLEY_ROWS), else closed
+VALLEY_ROWS = (6, 13)                            # the path's rows at the west edge
+ON_TRAIL_WEST = (8 * 3, 8 * 11)                  # where one arrives from the valley
+VALLEY_ENTRY = None                              # (location, x, y) one arrives at from the trail: set by valley.py
 # A signpost by the hill's way out: the hot spring's (2x2 in layer 1 at 103,64 on both hill maps), at SIGN_AT
 SIGN_FROM, SIGN_AT = (103, 64), (3, 41)
 SIGN_TEXT = r"Mountain Trail\r\nWest to\r\nForget-Me-Not Valley\x05"   # as the game writes its signs: a title, then a line
 
 
-def add_trail(rom, place):
-    space = places.Space()
-    first = places.romance.COUNT; to_trail, to_hill, sign = first, first + 1, first + 2
-    scripts = {to_trail: places.step(2, places.warp(TRAIL, *ON_TRAIL, 2)),
-               to_hill: places.step(3, places.warp(0, *ON_HILL, 3)),
-               sign: f'TalkOpen()\nProc024("{SIGN_TEXT}")\nTalkClose()\n'}
+def add_trail(rom, b):
+    """b: places.Builder. The trail's west edge is closed until a VALLEY_ENTRY is given (see valley.py)."""
+    space = b.space
+    to_trail, to_hill, sign = b.script(), b.script(), b.script()
     hill, winter, made = trail_maps(rom)
+    trail = places.FIRST_PLACE + len(b.like); assert trail == TRAIL
+    b.scripts[to_trail] = places.step(2, places.warp(TRAIL, *ON_TRAIL, 2))
+    b.scripts[to_hill] = places.step(3, places.warp(0, *ON_HILL, 3))
+    b.scripts[sign] = f'TalkOpen()\nProc024("{SIGN_TEXT}")\nTalkClose()\n'
+    to_valley = b.script() if VALLEY_ENTRY else None
+    if to_valley: b.scripts[to_valley] = places.step(2, places.warp(*VALLEY_ENTRY, 2))
     maps = []
     for (layers, terrain), m in zip(made, (hill, winter)):
         for x, y in TRAIL_EXIT: terrain[y * W + x] = to_hill << 2
-        for y in range(H): terrain[y * W + VALLEY_SIDE] |= 1
+        for y in range(H):
+            i = y * W + VALLEY_SIDE
+            if to_valley and VALLEY_ROWS[0] <= y <= VALLEY_ROWS[1] and not terrain[i] & 1: terrain[i] = to_valley << 2
+            else: terrain[i] |= 1
         codes, index = codes_of(terrain)
         maps.append(places.record(space, *m.raw[:3], layers, codes, index, W, H, 0))
-    changed = {}
     for n in (HILL, HILL_WINTER):
         m = Map(rom, n); terrain = list(m.terrain); layers = [list(l) for l in m.layers]
         for x, y in HILL_EXIT:
@@ -99,8 +108,8 @@ def add_trail(rom, place):
                 assert layers[1][i] == layers[2][i] == 0x3FF
                 layers[1][i] = m.layers[1][s]; terrain[i] = sign << 17 | 1
         codes, index = codes_of(terrain)
-        changed[n] = places.record(space, *m.raw[:3], layers, codes, index, m.w, m.h, 0)
-    places.install(rom, space, maps, scripts, [0], changed)                # the trail's music: Mother's Hill's
+        b.change(n, places.record(space, *m.raw[:3], layers, codes, index, m.w, m.h, 0))
+    b.place(*maps, 0)                                                     # the trail's music: Mother's Hill's
 
 
 def codes_of(terrain):

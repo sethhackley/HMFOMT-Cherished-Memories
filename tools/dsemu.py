@@ -1,29 +1,53 @@
 #!/usr/bin/env python3
 """Headless melonDS (libretro) runner for Harvest Moon DS: emu.py ROM SAVE|- OUTPREFIX STEP...
-STEP: N = run N frames, KEY or KEY+KEY[:frames] = hold then release, shot = save PNG."""
-import ctypes as C, struct, sys, zlib, pathlib
+STEP: N = run N frames, KEY or KEY+KEY[:frames] = hold then release, shot = save PNG,
+touch=X,Y[:frames] = touch the bottom screen at X,Y (0-255, 0-191),
+savestate=FILE / loadstate=FILE."""
+import ctypes as C, struct, sys, zlib, pathlib, os
 CORE="/var/home/Seth/.var/app/org.libretro.RetroArch/config/retroarch/cores/melondsds_libretro.so"
 KEYS=dict(b=0,y=1,x=9,select=2,start=3,up=4,down=5,left=6,right=7,a=8,l=10,r=11)
-L=C.CDLL(CORE); held=set(); frame=[None]; fmt=[0]
+L=C.CDLL(CORE); held=set(); frame=[None]; fmt=[0]; touch=[None]
 ENV=C.CFUNCTYPE(C.c_bool,C.c_uint,C.c_void_p); VID=C.CFUNCTYPE(None,C.c_void_p,C.c_uint,C.c_uint,C.c_size_t)
 AUD=C.CFUNCTYPE(None,C.c_int16,C.c_int16); AUB=C.CFUNCTYPE(C.c_size_t,C.c_void_p,C.c_size_t)
 POL=C.CFUNCTYPE(None); INP=C.CFUNCTYPE(C.c_int16,C.c_uint,C.c_uint,C.c_uint,C.c_uint)
-tmp=C.c_char_p(b"/tmp")
+SYS=pathlib.Path(os.environ.get("DSEMU_DIR",pathlib.Path(__file__).resolve().parent.parent/"build/dsemu")); SYS.mkdir(parents=True,exist_ok=True)
+tmp=C.c_char_p(str(SYS).encode())        # the core's system and save folder (it scans it and makes SD card images there)
 class MD(C.Structure): _fields_=[("flags",C.c_uint64),("ptr",C.c_void_p),("offset",C.c_size_t),("start",C.c_size_t),("select",C.c_size_t),("disconnect",C.c_size_t),("len",C.c_size_t),("space",C.c_char_p)]
 class MM(C.Structure): _fields_=[("d",C.POINTER(MD)),("n",C.c_uint)]
 maps={}
+# core settings we answer; DSEMU_OPT="name=value,..." adds more
+OPTS={b"melonds_touch_mode":b"pointer"}
+for kv in filter(None,os.environ.get("DSEMU_OPT","").split(",")): k,v=kv.split("="); OPTS[k.encode()]=v.encode()
+OPTS={k:C.c_char_p(v) for k,v in OPTS.items()}; UPD=[False]
+ASKED=set()
+def asked(port,dev,idx,i):
+    ASKED.add((port,dev,idx,i))
+    return pointer(i) if dev==6 else int(port==0 and dev==1 and i in held)
+def pointer(i):
+    if touch[0] is None: return 0
+    x,y=touch[0]
+    return [int(x/256*65535-32768),int((192+y)/384*65535-32768),1][i] if i<3 else 0
+import os
 def env(cmd,d):
+    if os.environ.get("ASKED"): ASKED.add(("env",cmd))
     if cmd==65572:
         m=C.cast(d,C.POINTER(MM))[0]
         for i in range(m.n): maps[m.d[i].start]=((m.d[i].ptr or 0)+m.d[i].offset,m.d[i].len)
         return True
     if cmd==10: fmt[0]=C.cast(d,C.POINTER(C.c_int))[0]; return True
+    if cmd==17:                                   # GET_VARIABLE_UPDATE: yes, once, so the core reads its settings
+        C.cast(d,C.POINTER(C.c_bool))[0]=not UPD[0]; UPD[0]=True; return True
+    if cmd==15:                                   # GET_VARIABLE: the touch screen follows the pointer
+        v=C.cast(d,C.POINTER(C.c_char_p*2))[0]
+        if os.environ.get("ASKED"): ASKED.add(("var",v[0]))
+        if v[0] in OPTS: C.cast(d,C.POINTER(C.c_char_p*2))[0][1]=OPTS[v[0]]; return True
+        return False
     if cmd in (9,31): C.cast(d,C.POINTER(C.c_char_p))[0]=tmp; return True
     return False
 def vid(p,w,h,pitch):
     if p: frame[0]=(C.string_at(p,pitch*h),w,h,pitch)
 cbs=[ENV(env),VID(vid),AUD(lambda a,b:None),AUB(lambda p,n:n),POL(lambda:None),
-     INP(lambda port,dev,idx,i:int(port==0 and i in held))]
+     INP(lambda port,dev,idx,i:asked(port,dev,idx,i))]
 for n,c in zip("environment video_refresh audio_sample audio_sample_batch input_poll input_state".split(),cbs):
     getattr(L,"retro_set_"+n)(c)
 class GI(C.Structure): _fields_=[("path",C.c_char_p),("data",C.c_void_p),("size",C.c_size_t),("meta",C.c_char_p)]
@@ -58,7 +82,16 @@ for st in sys.argv[4:]:
         a,h=st[5:].split(":"); b=bytes.fromhex(h); C.memmove(L.retro_get_memory_data(2)+int(a,16),b,len(b))
     elif st.startswith("dumpsav="): pathlib.Path(st[8:]).write_bytes(C.string_at(L.retro_get_memory_data(0),L.retro_get_memory_size(0)))
     elif st.startswith("down="): held.update(KEYS[x] for x in st[5:].split("+")); run(8)    # stays down until the next press ends
+    elif st.startswith("savestate="):
+        L.retro_serialize_size.restype=C.c_size_t; n2=L.retro_serialize_size(); b=C.create_string_buffer(n2)
+        assert L.retro_serialize(b,C.c_size_t(n2)); pathlib.Path(st[10:]).write_bytes(b.raw)
+    elif st.startswith("loadstate="):
+        b=pathlib.Path(st[10:]).read_bytes(); assert L.retro_unserialize(C.c_char_p(b),C.c_size_t(len(b)))
+    elif st.startswith("touch="):
+        xy,_,f=st[6:].partition(":"); touch[0]=tuple(int(v) for v in xy.split(",")); run(int(f or 6)); touch[0]=None; run(12)
     elif st.isdigit(): run(int(st))
     else:
         k,_,f=st.partition(":"); held.update(KEYS[x] for x in k.split("+")); run(int(f or 6)); held.clear(); run(12)
 print("shots",n)
+import os
+if os.environ.get("ASKED"): print(sorted(map(str,ASKED)))

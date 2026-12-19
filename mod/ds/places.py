@@ -49,6 +49,19 @@ def record(space, img, pal, night, layers, codes, terrain, w, h, flag):
                        space.put(struct.pack(f"<{len(codes)}I", *codes)), space.put(bytes(terrain)), w, h, flag)
 
 
+class Builder:
+    """Collects the DS build's places, map changes and scripts from each addition; install() puts them in once."""
+    def __init__(s): s.space, s.maps, s.scripts, s.like, s.changed = Space(), [], {}, [], {}
+    def script(s, body=""):
+        """a new script number (its body can be set later with s.scripts[n] = ...)"""
+        n = romance.COUNT + len(s.scripts); s.scripts[n] = body; return n
+    def place(s, spring_to_fall, winter, like):
+        """a new location (two map records); like: the game's location whose music it plays"""
+        s.maps += [spring_to_fall, winter]; s.like.append(like); return FIRST_PLACE + len(s.like) - 1
+    def change(s, n, record): s.changed[n] = record
+    def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed)
+
+
 def install(rom, space, maps, scripts, like, changed=None):
     """maps: [record] two per place (spring to fall, winter); like: for each place, the game's own location whose music
     it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT.
