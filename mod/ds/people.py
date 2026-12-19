@@ -14,6 +14,7 @@ rule: none of HMDS's code, none of its bugs):
   STORE_AT (the top bytes of the field's plots: basement.c clears them only below WIPE_END in this build), and each
   night FoMT's own night for a person (0809E3E8: +1 for a day talked to, sometimes -1 after days without) is theirs.
   What they think of a present is HMDS's (gifts.py), and so are their answers and how much each is worth (GIFTS)
+- meeting them (Seth's wish, 2026-12-19): the first talk is their introduction (INTRO, new lines), as FoMT's townspeople
 - their birthdays (Seth's wish, 2026-12-19) are HMDS's (birthdays()), which FoMT's birthday of a person (0809FE74, behind
   Func07E) now gives for them too: a present on the day gets HMDS's birthday answer and counts 5 times, as in both games
 """
@@ -113,7 +114,7 @@ def faces_used():
     """[(name, HMDS expression)] in the order they are added to FoMT's portraits"""
     out = []
     for name in LINES:
-        for e in [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()]:
+        for e in [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()] + [BIRTHDAY_LINE[name][1], INTRO[name][1]]:
             if (name, e) not in out: out.append((name, e))
     return out
 
@@ -133,6 +134,17 @@ GIFTS = {
 # birthday, so his is new (Seth's wish, 2026-12-19), in HMDS's way of writing (\x81c its "...")
 BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1),
                  "Sebastian": (b"A birthday present?\nFor me?\nOh my\x81c\x05At my age, I seldom get one.\nThank you very much, truly.\x05", 1)}
+# the first time she talks to them, as FoMT's townspeople (Func086, then Proc083 marks them met; a present waits for the next
+# talk): neither game has these (FoMT has no villa; HMDS's three never introduce themselves), so they are new (Seth's wish,
+# 2026-12-19), in HMDS's way of writing and from what HMDS tells of them. Nothing in them says whether she is a girl or a boy.
+INTRO = {
+    "Lumina": (b"Oh! Um\x81c hello.\nYou must be the farmer\nfrom Mineral Town.\x05\x0cI'm Lumina. I live here\nwith my grandma, Romana.\x05\x0c"
+               b"I play the piano most days.\nPlease come and listen\nsometime.\x05", 1),
+    "Romana": (b"My, a visitor.\nYou must be the farmer\nfrom Mineral Town.\x05\x0cI am Romana.\nThis villa is my home.\x05\x0c"
+               b"Mind your manners here.\nSebastian will see to\nanything you need.\x05", 0),
+    "Sebastian": (b"Welcome to the villa.\nI am Sebastian, butler to\nMs. Romana and Miss Lumina.\x05\x0c"
+                  b"If there is anything you\nneed, please do not\nhesitate to ask.\x05", 1),
+}
 NEUTRAL, ANIMAL = 3, 8                           # an item HMDS has not (Honey, Miso Soup...): as one it thinks nothing of;
                                                  # an animal in the farmer's arms (Func041 2, 3): HMDS's for animals
 NOT_TAKEN = gifts.NONE                           # HMDS has the item but no answer for it (Butter, Book...): not a present
@@ -240,6 +252,7 @@ def talk(name, place, title, first_face):
     answers = "".join(f"                case {c}\n            {{\n                Proc030({face(e)})\n                TalkMessage(GIFT_{c})\n            }}\n"
                       for c, (line, e, _, _) in GIFTS[name].items())
     line, e = BIRTHDAY_LINE[name]; const("BIRTHDAY", [line])
+    const("INTRO", [INTRO[name][0]])
     liked = " || ".join(f"var_1 == {c}" for c in (0, 1, 2, 3) if c in GIFTS[name])
     worth = lambda k: "".join(f"                case {c}\n                {{\n                    var_2 = {g[k]}\n                }}\n" for c, g in GIFTS[name].items())
     return f"""{consts}    var var_0, var_1, var_2
@@ -248,7 +261,15 @@ def talk(name, place, title, first_face):
     TalkOpen()
     Proc02D({title})
     var_1 = {NOT_TAKEN}
-    if Func040() == 0
+    if Func086({place}) == 0
+    {{
+        Proc030({face(INTRO[name][1])})
+        TalkMessage(INTRO)
+        TalkClose()
+        Proc083({place})
+        var_1 = -1
+    }}
+    else if Func040() == 0
     {{
         switch Func041()
         {{
@@ -264,7 +285,7 @@ def talk(name, place, title, first_face):
             }}
         }}
     }}
-    if var_1 != {NOT_TAKEN}
+    if var_1 != {NOT_TAKEN} && var_1 != -1
     {{
         if ({liked}) && Func07E({place})
         {{
@@ -306,7 +327,7 @@ def talk(name, place, title, first_face):
         }}
         Proc087({place})
     }}
-    else
+    else if var_1 == {NOT_TAKEN}
     {{
         if GetEntityLocation({place}) == {valley.LOCATION[6]}
         {{
