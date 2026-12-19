@@ -51,7 +51,7 @@ def record(space, img, pal, night, layers, codes, terrain, w, h, flag):
 
 class Builder:
     """Collects the DS build's places, map changes and scripts from each addition; install() puts them in once."""
-    def __init__(s): s.space, s.maps, s.scripts, s.like, s.changed, s.anims = Space(), [], {}, [], {}, []
+    def __init__(s): s.space, s.maps, s.scripts, s.like, s.changed, s.anims, s.extra = Space(), [], {}, [], {}, [], []
     def script(s, body=""):
         """a new script number (its body can be set later with s.scripts[n] = ...)"""
         n = romance.COUNT + len(s.scripts); s.scripts[n] = body; return n
@@ -76,12 +76,13 @@ class Builder:
             s.anims.append(made[m])
         return FIRST_PLACE + len(s.like) - 1
     def change(s, n, record): s.changed[n] = record
-    def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed, s.anims)
+    def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed, s.anims, s.extra)
 
 
-def install(rom, space, maps, scripts, like, changed=None, anims=None):
+def install(rom, space, maps, scripts, like, changed=None, anims=None, extra=()):
     """maps: [record] four per place (spring, summer, fall, winter); like: for each place, the game's own location whose music
-    it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT.
+    it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT;
+    extra: more code, each extra(rom, space) after the places' (people.py).
     The hooks, tables and data are put in place."""
     assert len(like) == len(maps) // 4
     # the map table: what is there (the game's 66 and the basement's 4) and ours
@@ -123,4 +124,5 @@ def install(rom, space, maps, scripts, like, changed=None, anims=None):
     for at, old_bytes, name in ((0xA4C20, "50683f2800d98be1", "anim_timer_hook"), (0xA5200, "7068412800d929e2", "anim_copy_hook")):
         assert rom[at:at + 8] == bytes.fromhex(old_bytes), hex(at)
         struct.pack_into("<HHI", rom, at, 0x4800, 0x4700, sym[name] | 1)     # ldr r0, [pc] / bx r0 / .word
+    for more in extra: more(rom, space)
     space.write(rom)

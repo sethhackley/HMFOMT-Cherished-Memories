@@ -4,10 +4,10 @@ Seth's plan (2026-12-18): DS locations, characters, dialogue, events and items t
 (no touch minigames, no 101 Harvest Sprites). Each addition lives here and goes into the main build only after
 Seth has tested it in the DS build.
 """
-from . import mansion, places, trail, valley
+from . import mansion, people, places, trail, valley
 
 CHANGES = [trail.remove_lake_stone]                             # each: change(rom, place), in this order
-PLACES = [trail.add_trail, valley.add_valley, mansion.add_mansion]                 # each: add(rom, builder): new places, in this order
+PLACES = [trail.add_trail, valley.add_valley, mansion.add_mansion, people.add_people]                 # each: add(rom, builder): new places, in this order
 
 
 def add(rom, place):

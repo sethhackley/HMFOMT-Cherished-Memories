@@ -1,0 +1,318 @@
+"""Lumina, Romana and Sebastian (Seth's wish, 2026-12-18; Lumina is block 5, not 70, which is Kate: Seth, 2026-12-19): HMDS's villa family in the mansion (mansion.py).
+
+Their art, their names and their lines are Harvest Moon DS's own: the sprites from chara/character.bin (chara.py), the
+lines from their everyday talk in script/ScriptUS.bin (dstext.py). What they do is written here, in FoMT's engine (Seth's
+rule: none of HMDS's code, none of its bugs):
+- three more people, made as the puppy is (husband.c's puppy_make, places 94-96 the game leaves empty), each with a
+  record of 24 bytes in IWRAM nothing else uses, FoMT's townsperson class, and days as FoMT's (standing at places by the clock)
+- their pictures: 8 animations each (standing, walking; FoMT's facings) of one 32 x 32 part, from numbers no pack has, in
+  front of hooks.s's anim_data_hook and frame_data_hook
+- their names over what they say: Proc02D 43-45, past the game's 42 (0809FE3C)
+For now they talk and keep to their days; friendship and presents are not theirs yet (no person records past 42).
+"""
+import re, struct, subprocess
+from . import chara, dstext, faces, mansion, places, valley
+
+# (name, place, HMDS block, HMDS script of their everyday talk)
+PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242)]
+NAME = 43                                        # Proc02D: the game's names go to 42
+ANIM = 2800                                      # past hooks.s's BED_ANIM (2700) and its 12
+FRAME = 0xF100                                   # past hooks.s's 0xF000 and its 3
+RECORDS = 0x03004800                             # 24 bytes each: IWRAM nothing else uses (HUSBAND_NOTES.md; special.py's are at 0x03004000)
+BOX = (-16, -28)                                 # the 32 x 32 part's corner from the feet: every cell of the three fits
+DS_FACING = [2, 0, 3, 1]                         # FoMT's facings (down, up, left, right) in HMDS's (up, right, down, left)
+CLOCK = lambda h, m=0: (h - 6) * 60 + m          # FoMT's days count minutes from 6:00
+DOWN, UP, LEFT, RIGHT = range(4)
+
+HALL, ROMANA_ROOM, SEBASTIAN_ROOM, KITCHEN, LUMINA_ROOM = (mansion.LOCATION[k] for k in (10, 11, 12, 13, 15))
+
+
+AWAY = (564, 0, 0, UP)                           # FoMT's "elsewhere" (the game's own days use it so)
+
+
+def spot(location, x, y, facing):
+    """standing at cell (x, y) of a place (8 pixels a cell), facing"""
+    return (location, 8 * x, 8 * y, facing)
+
+
+# their days: (from, where); FoMT's routine 1 on dry days, 2 when it rains or snows (no walks in the garden)
+def days():
+    garden = valley.LOCATION[6]                  # in front of the house: further right, the cherry trees hide one
+    piano, lumina_garden = spot(LUMINA_ROOM, 19, 16, LEFT), spot(garden, 45, 17, DOWN)
+    desk, romana_garden = spot(ROMANA_ROOM, 10, 14, DOWN), spot(garden, 47, 13, DOWN)
+    kitchen, flowers, hall, bed = spot(KITCHEN, 10, 13, UP), spot(garden, 47, 17, RIGHT), spot(HALL, 30, 28, DOWN), spot(SEBASTIAN_ROOM, 20, 14, DOWN)
+    night = (CLOCK(22), AWAY)                                      # in bed, as FoMT's people are: not to be seen
+    return {
+        "Lumina": ([(0, piano), (CLOCK(13), lumina_garden), (CLOCK(15), piano), night], [(0, piano), night]),
+        "Romana": ([(0, desk), (CLOCK(10), romana_garden), (CLOCK(12), desk), night], [(0, desk), night]),
+        "Sebastian": ([(0, kitchen), (CLOCK(8), flowers), (CLOCK(11), hall), (CLOCK(17), kitchen), (CLOCK(21), bed), night],
+                      [(0, kitchen), (CLOCK(11), hall), (CLOCK(17), kitchen), (CLOCK(21), bed), night]),
+    }
+
+
+# --- what they say: HMDS's lines (their everyday talk at the villa), by the line's number in their script; a list is said
+# in turn. None that call the farmer a young man (she may be the girl), none of HMDS's married or event talk.
+LINES = {                                        # each: (HMDS's line numbers, the portrait's HMDS expression)
+    "Lumina": {
+        "home": [([115], 0), ([116], 0), ([119, 120], 2), ([123, 124], 4), ([125, 126], 5)],
+        "room": [([129, 130], 5)],
+        "garden": [([131], 0), ([132, 133], 1)],
+    },
+    "Romana": {
+        "home": [([13, 14], 0), ([17, 18], 2), ([23, 24], 1)],
+        "room": [([19, 20], 2)],
+        "garden": [([25, 26], 1), ([23, 24], 0)],
+    },
+    "Sebastian": {
+        "home": [([12, 13], 0), ([18, 19], 0), ([20, 21], 1), ([24, 25], 3)],
+        "room": [([22, 23], 0)],
+        "garden": [([16, 17], 3)],
+    },
+}
+# HMDS's expressions (console/face.bin): Lumina 0 as ever, 1 laughing, 2 sulking, 4 glad, 5 shy; Romana 0, 1 laughing,
+# 2 cross; Sebastian 0, 1 laughing, 3 worried (the others are a stand-in bear's)
+FACE_SECTION = {"Lumina": 6, "Romana": 4, "Sebastian": 5}   # face.bin's sections: character.bin's blocks + 1
+FACES_PACK = 0x0852D984                          # FoMT's portraits: a pack, Proc030's number its animation
+FACES_REFS = (0xADC7C, 0xADD00, 0xADD3C)         # the code's three words that point at it
+
+
+def faces_used():
+    """[(name, HMDS expression)] in the order they are added to FoMT's portraits"""
+    out = []
+    for name in LINES:
+        for sets in LINES[name].values():
+            for _, e in sets:
+                if (name, e) not in out: out.append((name, e))
+    return out
+
+
+ROOM = {"Lumina": LUMINA_ROOM, "Romana": ROMANA_ROOM, "Sebastian": KITCHEN}
+WIDTH, NAME_WIDTH, PAGE = 28, 12, 3              # goddess.check's: 28 characters a line (the farmer's name as 12), 3 lines a page
+
+
+def words(s):
+    """HMDS's line as plain words: its full-width spaces and line breaks become spaces; its pages are kept"""
+    s = s.replace(b"\x81@", b" ").replace(b"\x81\x99", b"!").replace(b"\x81\xcd", b"!").replace(b"\x81\xf4", b"!")
+    pages, out = [p for p in re.split(rb"\x05\x0c|\x05", s) if p.strip()], []
+    for p in pages:
+        p = re.sub(rb"\s+", b" ", p.replace(b"\n", b" ")).strip()
+        if out and not re.search(rb"([.!?]|\x81c)[\"']?$", out[-1]): out[-1] += b" " + p   # HMDS's page ended mid-sentence
+        else: out.append(p)
+    return out
+
+
+def lines_of(text):
+    """text's words in lines of WIDTH, the farmer's name counted as NAME_WIDTH"""
+    lines, line = [], []
+    width = lambda ws: sum(NAME_WIDTH if w == b"\xff$" else len(w) for w in ws) + len(ws) - 1
+    for w in text.replace(b"\xff$", b" \xff$ ").split():
+        if line and width(line + [w]) > WIDTH: lines.append(line); line = []
+        line.append(w)
+    lines.append(line)
+    return [b" ".join(l).replace(b" \xff$ ", b" \xff$").replace(b"\xff$ ", b"\xff$") for l in lines]
+
+
+def wrap(page):
+    """a page's text in pages of PAGE lines, a sentence not split between two pages unless it is longer than one"""
+    sentences = re.split(rb"(?:(?<=[.!?])|(?<=\x81c)) (?=\S)", page)
+    sentences = [x for x in sentences if x]
+    pages, now = [], b""
+    for x in sentences:
+        both = now + b" " + x if now else x
+        if len(lines_of(both)) <= PAGE: now = both; continue
+        if now: pages.append(lines_of(now))
+        now = x
+        while len(lines_of(now)) > PAGE:                  # one sentence longer than a page
+            ls = lines_of(now); pages.append(ls[:PAGE]); now = b" ".join(ls[PAGE:])
+    if now: pages.append(lines_of(now))
+    return pages
+
+
+def fomt_text(strings, numbers):
+    """the lines, as one mary string: pages of at most 3 lines"""
+    pages = [p for n in numbers for page in words(strings[n]) for p in wrap(page)]
+    out = r"\x05\x0C".join(r"\r\n".join(escape(l) for l in p) for p in pages) + r"\x05"
+    return out
+
+
+def escape(b):
+    out = ""
+    i = 0
+    while i < len(b):
+        c = b[i]
+        if b[i:i + 2] == b"\xff$": out += r"\xFF!"; i += 2; continue      # the farmer's name: HMDS's code, FoMT's
+        if c >= 0x80: out += f"\\x{c:02X}"; i += 1; continue
+        out += '\\"' if c == 34 else chr(c); i += 1
+    return out
+
+
+def talk(name, place, title, first_face):
+    """first_face: the number FoMT's portraits give the first of faces_used()"""
+    s = dstext.strings(dict((p[0], p[3]) for p in PEOPLE)[name]); kinds = LINES[name]; used = faces_used()
+    consts, cases = "", {}
+    for kind, sets in kinds.items():
+        cases[kind] = []
+        for i, (numbers, e) in enumerate(sets):
+            text = fomt_text(s, numbers); assert len(text) < 2000
+            for line in re.split(r"\\x05\\x0C|\\r\\n|\\x05", text):
+                assert len(line.replace(r"\xFF!", "N" * NAME_WIDTH).replace(r"\x81", "")) <= WIDTH + 1, (name, line)
+            consts += f'    const {kind.upper()}_{i} = "{text}"\n'; cases[kind].append((f"{kind.upper()}_{i}", first_face + used.index((name, e))))
+    def choose(kind):
+        names = cases[kind]
+        say = lambda n, indent: f"{indent}Proc030({n[1]})\n{indent}TalkMessage({n[0]})\n"
+        if len(names) == 1: return say(names[0], "        ")
+        body = "".join(f"            case {i}\n            {{\n{say(n, '                ')}            }}\n" for i, n in enumerate(names[:-1]))
+        body += f"            default\n            {{\n{say(names[-1], '                ')}            }}\n"
+        return f"        switch Func03D(0, {len(names) - 1})\n        {{\n{body}        }}\n"
+    return f"""{consts}    var var_0
+    var_0 = GetEntityFacing({place})
+    SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
+    TalkOpen()
+    Proc02D({title})
+    if GetEntityLocation({place}) == {valley.LOCATION[6]}
+    {{
+{choose("garden")}    }}
+    else if GetEntityLocation({place}) == {ROOM[name]}
+    {{
+{choose("room")}    }}
+    else
+    {{
+{choose("home")}    }}
+    TalkClose()
+    SetEntityFacing({place}, var_0)
+"""
+
+
+# --- their pictures
+def palette_row(b, ext, row):
+    """a row of HMDS's OBJ extended palette ext, as the running game builds it in VRAM (checked for 3 by its colours on
+    screen; 2 by its first rows, the same way): rows 0-13 run on from the file's row FIRST[ext], row 14 is the file's
+    ext + 9, row 15 its ext + 2"""
+    FIRST = {2: 18, 3: 28}
+    file_row = FIRST[ext] + row if row < 14 else ext + (9 if row == 14 else 2)
+    o = len(b) - 32 * chara.PALETTES + 32 * file_row
+    return bytes(b[o:o + 32])
+
+
+def frames_of(b, block):
+    """(tiles of each of the 12 cells: 4bpp, 1D, 16 tiles of 32 bytes, the palette)"""
+    x0, y0 = BOX; tiles, rows = [], set()
+    ext, = {a2 >> 12 for c in range(12) for _, _, a2 in block[1][c]}
+    for c in range(12):
+        px = chara.cell_pixels(b, block, c); pic = bytearray(512)
+        for (x, y), v in px.items():
+            x, y = x - 32 - x0, y - 56 - y0; assert 0 <= x < 32 and 0 <= y < 32, (x, y)
+            rows.add(v >> 4); t = (y // 8) * 4 + x // 8; o = 32 * t + (y % 8) * 4 + (x % 8) // 2
+            pic[o] |= (v & 15) << (4 * (x & 1))
+        tiles.append(bytes(pic))
+    assert len(rows) == 1, rows
+    return tiles, palette_row(b, ext, rows.pop())
+
+
+def pictures():
+    """steps of each animation (frame number, frames shown), the frames' tiles, which person's palette each frame takes"""
+    b, blocks = chara.blocks(); anims, tiles, pals, owner = [], [], [], []
+    for who, (_, _, k, _) in enumerate(PEOPLE):
+        block = blocks[k]; cells, ds_anims = block[1], block[2]
+        assert len(cells) >= 12 and len(ds_anims) >= 8
+        t, p = frames_of(b, block); first = len(tiles); tiles += t; pals.append(p); owner += [who] * len(t)
+        for base in (0, 4):                                                  # standing, walking
+            for f in range(4):
+                anims.append([(FRAME + first + cell, shown) for cell, shown in ds_anims[base + DS_FACING[f]]])
+    return anims, tiles, pals, owner
+
+
+# --- the code
+def data_header(anims, tiles, pals, owner, names):
+    out = [f"#define DS_ANIMS {len(anims)}\n#define DS_FRAMES {len(tiles)}\n#define DS_PEOPLE {len(PEOPLE)}\n"]
+    out.append("static const u16 ds_steps[] = {" + ", ".join(f"{f}, {n}" for a in anims for f, n in a) + "};\n")
+    starts, k = [], 0
+    for a in anims: starts.append(k); k += len(a)
+    out.append("static const u8 ds_step_at[] = {" + ", ".join(map(str, starts)) + "};\n")
+    out.append("static const u8 ds_step_count[] = {" + ", ".join(str(len(a)) for a in anims) + "};\n")
+    out.append("static const u8 ds_owner[] = {" + ", ".join(map(str, owner)) + "};\n")
+    out.append("static const u32 ds_tiles[][128] __attribute__((aligned(4))) = {\n" + ",\n".join(
+        "{" + ", ".join(f"{w:#x}" for w in struct.unpack("<128I", t)) + "}" for t in tiles) + "};\n")
+    out.append("static const u16 ds_pals[][16] __attribute__((aligned(4))) = {\n" + ",\n".join(
+        "{" + ", ".join(f"{w:#x}" for w in struct.unpack("<16H", p)) + "}" for p in pals) + "};\n")
+    out.append("__attribute__((used)) const char *const ds_names[] = {" + ", ".join(f'"{n}"' for n in names) + "};\n")
+    return "".join(out)
+
+
+def routines_header(talks):
+    out, all_days = [], days()
+    for who, (name, place, _, _) in enumerate(PEOPLE):
+        for r, day in enumerate(all_days[name], 1):
+            paths = []
+            for i, (t, (loc, x, y, facing)) in enumerate(day):
+                out.append(f"static const Path path_{who}_{r}_{i} = {{ 0, 0, {x}, {y}, {loc | facing << 10} }};\n")
+                paths.append(f"{{ {t}, &path_{who}_{r}_{i} }}")
+            out.append(f"static const Entry entries_{who}_{r}[] = {{ {', '.join(paths)} }};\n")
+            out.append(f"static const Day day_{who}_{r} = {{ {len(day)}, entries_{who}_{r} }};\n")
+        out.append(f"static const Day *const days_{who}[3] = {{ 0, &day_{who}_1, &day_{who}_2 }};\n")
+    out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select, 3, days_{w} }}" for w in range(len(PEOPLE))) + "};\n")
+    out.append("static const u16 ds_talk[DS_PEOPLE] = {" + ", ".join(map(str, talks)) + "};\n")
+    out.append("static const u8 ds_place[DS_PEOPLE] = {" + ", ".join(str(p[1]) for p in PEOPLE) + "};\n")
+    return "".join(out)
+
+
+PUPPY_JUMP = 0x37BB8                             # husband.py's: puppy_hook behind ldr r3, [pc] / bx r3
+ANIM_JUMP, FRAME_JUMP = 0x5E760, 0x5E790         # build.py's: anim_data_hook, frame_data_hook, the same way
+NAME_FUNC = 0x9FE3C                              # 0809FE3C: a name by number, 0-42
+NAME_OLD = bytes.fromhex("00b500222a2900d8")
+
+
+def add_people(rom, b):
+    """b: places.Builder (after the mansion's). Their talk scripts now, the code when the places are put in."""
+    first_face = struct.unpack_from("<H", rom, FACES_PACK - 0x08000000)[0]      # after FoMT's portraits
+    talks = [b.script(talk(name, place, NAME + i, first_face)) for i, (name, place, _, _) in enumerate(PEOPLE)]
+    b.extra.append(lambda rom, space: install(rom, space, talks))
+
+
+def read_pack(rom, at):
+    """build.py's: animations, frames, objects, tiles, palettes, affine, steps"""
+    out = []
+    for size in (4, 16, 8, 32, 32, 8, 4):
+        n = struct.unpack_from("<H", rom, at)[0]
+        out.append([bytes(rom[at + 4 + i * size:at + 4 + (i + 1) * size]) for i in range(n)]); at += 4 + n * size
+    return out
+
+
+def add_faces(rom, space):
+    """FoMT's portraits with theirs after them (faces.fomt_face: HMDS's, scaled down), put in anew; the code pointed at it"""
+    o = FACES_PACK - 0x08000000; pack = read_pack(rom, o)
+    for name, e in faces_used():
+        objects, tiles, palette = faces.fomt_face(FACE_SECTION[name], e)
+        pack[0].append(struct.pack("<HH", 1, len(pack[6]))); pack[6].append(struct.pack("<HH", len(pack[1]), 0))
+        pack[1].append(struct.pack("<8H", len(objects), len(pack[2]), len(tiles), len(pack[3]), 1, len(pack[4]), 0, 0))
+        pack[2] += [struct.pack("<4H", a0, a1, t, 0) for a0, a1, t in objects]; pack[3] += tiles; pack[4].append(palette)
+    blob = b"".join(struct.pack("<HH", len(part), 0) + b"".join(part) for part in pack)
+    at = space.put(blob)
+    for ref in FACES_REFS:
+        assert places.u32(rom, ref) == FACES_PACK, hex(ref); struct.pack_into("<I", rom, ref, at)
+    return len(faces_used())
+
+
+def install(rom, space, talks):
+    d = places.ROOT / "build/obj"
+    n_faces = add_faces(rom, space)
+    anims, tiles, pals, owner = pictures()
+    (d / "people_data.h").write_text(data_header(anims, tiles, pals, owner, [p[0] for p in PEOPLE]))
+    (d / "people_routines.h").write_text(routines_header(talks))
+    old = {}
+    for name, at in (("OLD_PUPPY", PUPPY_JUMP), ("OLD_ANIM", ANIM_JUMP), ("OLD_FRAME", FRAME_JUMP)):
+        assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
+    assert rom[NAME_FUNC:NAME_FUNC + 8] == NAME_OLD
+    run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
+    code_at = places.BASE + ((len(space.data) + 15) & ~15)
+    defs = [f"-D{k}={v:#x}" for k, v in old.items()] + [f"-DDS_ANIM={ANIM}", f"-DDS_FRAME={FRAME:#x}", f"-DDS_NAME={NAME}",
+            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
+    run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", *defs,
+        f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/people.c", "-lgcc", "-o", d / "people.elf")
+    run("arm-none-eabi-objcopy", "-O", "binary", d / "people.elf", d / "people.bin")
+    sym = {l.split()[2]: int(l.split()[0], 16) for l in run("arm-none-eabi-nm", d / "people.elf").splitlines() if len(l.split()) == 3}
+    assert space.put((d / "people.bin").read_bytes(), 16) == code_at
+    for at, name in ((PUPPY_JUMP, "ds_people_hook"), (ANIM_JUMP, "ds_anim_hook"), (FRAME_JUMP, "ds_frame_hook")):
+        struct.pack_into("<I", rom, at + 4, sym[name] | 1)
+    struct.pack_into("<HHI", rom, NAME_FUNC, 0x4B00, 0x4718, sym["ds_name_hook"] | 1)
+    print(f"people: {', '.join(p[0] for p in PEOPLE)}; {len(anims)} animations, {len(tiles)} frames, {n_faces} portraits, {len((d / 'people.bin').read_bytes())} bytes")
