@@ -51,18 +51,25 @@ def record(space, img, pal, night, layers, codes, terrain, w, h, flag):
 
 class Builder:
     """Collects the DS build's places, map changes and scripts from each addition; install() puts them in once."""
-    def __init__(s): s.space, s.maps, s.scripts, s.like, s.changed = Space(), [], {}, [], {}
+    def __init__(s): s.space, s.maps, s.scripts, s.like, s.changed, s.anims = Space(), [], {}, [], {}, []
     def script(s, body=""):
         """a new script number (its body can be set later with s.scripts[n] = ...)"""
         n = romance.COUNT + len(s.scripts); s.scripts[n] = body; return n
-    def place(s, spring_to_fall, winter, like):
-        """a new location (two map records); like: the game's location whose music it plays"""
-        s.maps += [spring_to_fall, winter]; s.like.append(like); return FIRST_PLACE + len(s.like) - 1
+    def place(s, spring_to_fall, winter, like, anims=(None, None)):
+        """a new location (two map records); like: the game's location whose music it plays; anims: for each map,
+        None or an animation (first tile, tiles of the frames one after the other, tiles a frame, delay in frames)"""
+        s.maps += [spring_to_fall, winter]; s.like.append(like)
+        for a in anims:
+            if a is None: s.anims.append(0); continue
+            first, frames, n, delay = a; count = len(frames) // (32 * n); assert count * 32 * n == len(frames)
+            data = s.space.put(struct.pack("<HH", n, count) + frames)
+            s.anims.append(s.space.put(struct.pack("<III", first, data, delay)))
+        return FIRST_PLACE + len(s.like) - 1
     def change(s, n, record): s.changed[n] = record
-    def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed)
+    def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed, s.anims)
 
 
-def install(rom, space, maps, scripts, like, changed=None):
+def install(rom, space, maps, scripts, like, changed=None, anims=None):
     """maps: [record] two per place (spring to fall, winter); like: for each place, the game's own location whose music
     it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT.
     The hooks, tables and data are put in place."""
@@ -89,6 +96,8 @@ def install(rom, space, maps, scripts, like, changed=None):
     for at, (ldr, _, name) in hooks.items():
         assert struct.unpack_from("<H", rom, at)[0] == ldr; old[name] = u32(rom, at + 4)
     (d / "places_like.inc").write_text("".join(f"    .byte {n}\n" for n in like))
+    anims = anims or [0] * len(maps); assert len(anims) == len(maps)
+    (d / "places_anims.inc").write_text("".join(f"    .word {a:#x}\n" for a in anims))
     code_at = BASE + ((len(space.data) + 15) & ~15)
     defs = [f"--defsym={k}={v:#x}" for k, v in old.items()] + [f"--defsym=FIRST_PLACE={FIRST_PLACE}", f"--defsym=FIRST_MAP={FIRST_MAP}", f"--defsym=PLACES={len(maps) // 2}"]
     run("arm-none-eabi-as", "-mcpu=arm7tdmi", f"-I{d}", *defs, ROOT / "mod/ds/asm/places.s", "-o", d / "places.o")
@@ -100,4 +109,8 @@ def install(rom, space, maps, scripts, like, changed=None):
     # the music: 0801D9F8 adds r2, r0, #0 / adds r1, r2, #0 / subs r1, #52 / ldr r0, =0x1FF
     assert rom[0x1D9F8:0x1DA00] == bytes.fromhex("021c111c34390648"), rom[0x1D9F8:0x1DA00].hex()
     struct.pack_into("<HHI", rom, 0x1D9F8, 0x4900, 0x4708, sym["music_hook"] | 1)
+    # animated tiles: 080A4C20 ldr r0, [r2, #4] / cmp r0, #63 / bls / b, and 080A5200 the same with r6 and 65
+    for at, old_bytes, name in ((0xA4C20, "50683f2800d98be1", "anim_timer_hook"), (0xA5200, "7068412800d929e2", "anim_copy_hook")):
+        assert rom[at:at + 8] == bytes.fromhex(old_bytes), hex(at)
+        struct.pack_into("<HHI", rom, at, 0x4800, 0x4700, sym[name] | 1)     # ldr r0, [pc] / bx r0 / .word
     space.write(rom)
