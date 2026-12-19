@@ -122,6 +122,14 @@ void ds_map_frame(u8 *m) {
     if (g) ds_sync(g);
     F(void (*)(void *), OLD_MAP_FRAME)(m);
 }
+// The birthday of a person (0809FE74, Func07E's: season | day - 1 << 2, as the date's byte 0x11): ours for places DS_FIRST on;
+// the others go on to the game's own, its first 4 instructions done here
+extern const u8 ds_birthday[DS_PEOPLE];
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_birthday_hook\nds_birthday_hook:\n"
+        " cmp r1, #" STR(DS_FIRST) "\n blo 1f\n cmp r1, #" STR(DS_FIRST) " + " STR(DS_PEOPLE) "\n bhs 1f\n"
+        " subs r1, #" STR(DS_FIRST) "\n ldr r0, =ds_birthday\n ldrb r0, [r0, r1]\n bx lr\n"
+        "1: push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, r9\n mov r5, r8\n ldr r3, =0x0809FE7D\n bx r3\n.ltorg\n");
+
 // The record of a person (080A06B0: 1-42, and special.c's two): ours for places DS_FIRST on
 void *ds_friend(const u8 *people, u32 who) {
     ds_sync((u8 *)people - 0x1CD4);

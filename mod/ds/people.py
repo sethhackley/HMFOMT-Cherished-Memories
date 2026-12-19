@@ -14,9 +14,11 @@ rule: none of HMDS's code, none of its bugs):
   STORE_AT (the top bytes of the field's plots: basement.c clears them only below WIPE_END in this build), and each
   night FoMT's own night for a person (0809E3E8: +1 for a day talked to, sometimes -1 after days without) is theirs.
   What they think of a present is HMDS's (gifts.py), and so are their answers and how much each is worth (GIFTS)
+- their birthdays (Seth's wish, 2026-12-19) are HMDS's (birthdays()), which FoMT's birthday of a person (0809FE74, behind
+  Func07E) now gives for them too: a present on the day gets HMDS's birthday answer and counts 5 times, as in both games
 """
 import re, struct, subprocess
-from . import chara, dstext, faces, gifts, mansion, places, valley
+from . import chara, dstext, faces, gifts, mansion, nds, places, valley
 
 # (name, place, HMDS block, HMDS script of their everyday talk)
 PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242)]
@@ -37,6 +39,21 @@ WIPE_END = STORE_AT
 STORE_END = STORE_AT + 4 + 3 * len(PEOPLE) + 2
 assert STORE_END <= 1000                         # basement.c's MAGIC
 BASEMENT = [f"-DWIPE_END={WIPE_END}"]
+BIRTHDAYS = 0x0215A6D0                           # HMDS arm9: a person's birthday, season * 30 + day - 1, by 020A7834's number
+HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7}         # HMDS's numbers for people (gifts.py's table's columns too)
+BIRTHDAY_FUNC = 0x9FE74                          # FoMT's birthday of a person (Func07E: the date's byte 0x11 & 0x7F, season | day - 1 << 2), 1-42
+BIRTHDAY_OLD = bytes.fromhex("f0b557464e464546")
+
+
+def birthdays():
+    """[(season from 0, day from 1)] for PEOPLE, from HMDS's own table (Romana Spring 2, Sebastian Fall 23, Lumina Spring 29)"""
+    a = nds.arm9(); index = {5: 3, 6: 4, 7: 5}   # 020A7834: person -> row, worked out from its code (HMDS person - 2 for these)
+    out = []
+    for name, *_ in PEOPLE:
+        b = a[BIRTHDAYS - 0x02000000 + index[HMDS_PERSON[name]]]; out.append((b // 30, b % 30 + 1))
+    return out
+
+
 FRIEND_FUNC = 0xA06B0                            # the record of 1-42 (husband.py puts special.c's hook there): ours in front
 MAP_FRAME = 0xE8328                              # the maps' frame in their vtable (basement.py's frame_hook): ours in front
 
@@ -111,6 +128,11 @@ GIFTS = {
     "Sebastian": {1: (3, 1, 9, 3), 2: (4, 1, 3, 1), 3: (5, 0, 1, 0), 4: (6, 3, -3, -3), 5: (7, 3, -9, -9), 8: (8, 0, 1, 1),
                   10: (9, 1, 3, 1), 11: (10, 1, 3, 1), 12: (11, 1, 3, 1)},
 }
+# on their birthday, for a present they like or think fine (HMDS's categories 0-3, as FoMT's 1-3): then worth 5 times (both
+# games). HMDS's own lines, but Sebastian's (his line 2: "For me? Are you sure? Thank you very much.") never says it is his
+# birthday, so his is new (Seth's wish, 2026-12-19), in HMDS's way of writing (\x81c its "...")
+BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1),
+                 "Sebastian": (b"A birthday present?\nFor me?\nOh my\x81c\x05At my age, I seldom get one.\nThank you very much, truly.\x05", 1)}
 NEUTRAL, ANIMAL = 3, 8                           # an item HMDS has not (Honey, Miso Soup...): as one it thinks nothing of;
                                                  # an animal in the farmer's arms (Func041 2, 3): HMDS's for animals
 NOT_TAKEN = gifts.NONE                           # HMDS has the item but no answer for it (Butter, Book...): not a present
@@ -160,8 +182,8 @@ def wrap(page):
 
 
 def fomt_text(strings, numbers):
-    """the lines, as one mary string: pages of at most 3 lines"""
-    pages = [p for n in numbers for page in words(strings[n]) for p in wrap(page)]
+    """the lines (their numbers in HMDS's script, or text of our own written as HMDS's), as one mary string: pages of at most 3 lines"""
+    pages = [p for n in numbers for page in words(strings[n] if isinstance(n, int) else n) for p in wrap(page)]
     out = r"\x05\x0C".join(r"\r\n".join(escape(l) for l in p) for p in pages) + r"\x05"
     return out
 
@@ -215,8 +237,10 @@ def talk(name, place, title, first_face):
                        for c, ns in sorted(by.items()))
         return f"                switch {func}()\n                {{\n{body}                }}\n"
     food, article = len(gifts.fomt_items("food")), len(gifts.fomt_items("article"))
-    answers = "".join(f"            case {c}\n            {{\n                Proc030({face(e)})\n                TalkMessage(GIFT_{c})\n            }}\n"
+    answers = "".join(f"                case {c}\n            {{\n                Proc030({face(e)})\n                TalkMessage(GIFT_{c})\n            }}\n"
                       for c, (line, e, _, _) in GIFTS[name].items())
+    line, e = BIRTHDAY_LINE[name]; const("BIRTHDAY", [line])
+    liked = " || ".join(f"var_1 == {c}" for c in (0, 1, 2, 3) if c in GIFTS[name])
     worth = lambda k: "".join(f"                case {c}\n                {{\n                    var_2 = {g[k]}\n                }}\n" for c, g in GIFTS[name].items())
     return f"""{consts}    var var_0, var_1, var_2
     var_0 = GetEntityFacing({place})
@@ -242,9 +266,17 @@ def talk(name, place, title, first_face):
     }}
     if var_1 != {NOT_TAKEN}
     {{
-        switch var_1
+        if ({liked}) && Func07E({place})
         {{
-{answers}        }}
+            Proc030({face(e)})
+            TalkMessage(BIRTHDAY)
+        }}
+        else
+        {{
+            switch var_1
+            {{
+{answers}            }}
+        }}
         var_2 = 0
         if Func088({place}) == 0
         {{
@@ -257,6 +289,10 @@ def talk(name, place, title, first_face):
             switch var_1
             {{
 {worth(3)}            }}
+        }}
+        if Func07E({place})
+        {{
+            var_2 *= 5
         }}
         if Func042()
         {{
@@ -359,6 +395,7 @@ def routines_header(talks):
     out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select, 3, days_{w} }}" for w in range(len(PEOPLE))) + "};\n")
     out.append("static const u16 ds_talk[DS_PEOPLE] = {" + ", ".join(map(str, talks)) + "};\n")
     out.append("static const u8 ds_place[DS_PEOPLE] = {" + ", ".join(str(p[1]) for p in PEOPLE) + "};\n")
+    out.append("const u8 ds_birthday[DS_PEOPLE] = {" + ", ".join(str(s | (d - 1) << 2) for s, d in birthdays()) + "};\n")
     return "".join(out)
 
 
@@ -409,6 +446,7 @@ def install(rom, space, talks):
     for name, at in (("OLD_PUPPY", PUPPY_JUMP), ("OLD_ANIM", ANIM_JUMP), ("OLD_FRAME", FRAME_JUMP), ("OLD_FRIEND", FRIEND_FUNC)):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
     assert rom[NAME_FUNC:NAME_FUNC + 8] == NAME_OLD
+    assert rom[BIRTHDAY_FUNC:BIRTHDAY_FUNC + 8] == BIRTHDAY_OLD
     old["OLD_MAP_FRAME"] = places.u32(rom, MAP_FRAME); assert old["OLD_MAP_FRAME"] & 1 and old["OLD_MAP_FRAME"] != 0x080A64B9
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
@@ -423,4 +461,5 @@ def install(rom, space, talks):
         struct.pack_into("<I", rom, at + 4, sym[name] | 1)
     struct.pack_into("<HHI", rom, NAME_FUNC, 0x4B00, 0x4718, sym["ds_name_hook"] | 1)
     struct.pack_into("<I", rom, MAP_FRAME, sym["ds_map_frame"] | 1)
+    struct.pack_into("<HHI", rom, BIRTHDAY_FUNC, 0x4B00, 0x4718, sym["ds_birthday_hook"] | 1)
     print(f"people: {', '.join(p[0] for p in PEOPLE)}; {len(anims)} animations, {len(tiles)} frames, {n_faces} portraits, {len((d / 'people.bin').read_bytes())} bytes")
