@@ -41,6 +41,8 @@ ROW = 6                                           # PIECES[:ROW]: the row of pla
 NORTH = [(0, 8), (8, 7), (7, 6)]                  # (piece, the piece north of it): the road's stairs and the mansion's
                                                   # way down meet in the same DS columns (23-40)
 ORDER = [3, 2, 1, 0, 4, 5, 8, 7, 6]               # the order they are made in (the east end of the road: 581, as before)
+STEPS = {}                                        # {piece: {(DS x, y): step-on script body}}: more ways out, set
+                                                  # by what comes after (mansion.py: the mansion's front door)
 MIN_H = 20                                        # nor lower (FoMT's own maps: 20 at least)
 VALLEY = places.FIRST_PLACE + 1                   # 581, after the trail
 LOCATION = {i: VALLEY + ORDER.index(i) for i in range(len(PIECES))}
@@ -135,11 +137,15 @@ def tile_pixels(s, L, n):
 
 def pal16(s, kind, p, time):
     """the 16 colours (15-bit) of the DS palette (kind 0 normal: layer 0, 1 extended: layers 1, 2) number p"""
-    raw = s["pals"]; base = 2 * time * maps.PALSET
+    raw = s["pals"]
+    if len(raw) == 4 * maps.PALSET:              # indoors: one set, whatever the time (checked on the mansion's hall)
+        time = 0; indoors = True
+    else: indoors = False
+    base = 2 * time * maps.PALSET
     own = lambda: list(struct.unpack_from("<16H", raw, 2 * (base + maps.PALSET + (p - 1) * 16)))
     # the ground's palettes, but for an 8 of the map's own (the mansion's fountain: checked in the running game on
     # maps 0, 2 and 8, by day and at night)
-    if kind == 1 and p in maps.GROUND and not (p == maps.GROUND[0] and any(own())):
+    if kind == 1 and p in maps.GROUND and not indoors and not (p == maps.GROUND[0] and any(own())):
         return maps.ground_palettes()[len(maps.GROUND) * time + p - maps.GROUND[0]]
     i = base + (p - 2) * 16 if kind == 0 else base + maps.PALSET + (p - 1) * 16
     assert (2 <= p <= 16) if kind == 0 else (p >= 0), (kind, p)
@@ -395,6 +401,7 @@ def terrain(i, script, crops=False):
             if x == x0 and y in west: out.append(script("west", west[y][1]) << 2); continue
             if x == x1 - 1 and y in east:
                 out.append((script("trail", None) if east[y] is None else script("east", east[y][0])) << 2); continue
+            if (x, y) in STEPS.get(i, {}): out.append(script("step", (x, y)) << 2); continue
             if y == y0 and x in north: out.append(script("north", north[x][0]) << 2); continue
             if y == y1 - 1 and x in south: out.append(script("south", south[x][1]) << 2); continue
             edge = x in (x0, x1 - 1) or y in (y0, y1 - 1)
@@ -407,7 +414,8 @@ def add_valley(rom, b):
     scripts = {}
     def script(i, kind, y):
         if (i, kind, y) not in scripts:
-            if kind == "trail": body = places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3))
+            if kind == "step": body = STEPS[i][y]
+            elif kind == "trail": body = places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3))
             elif kind == "east":                    # on into the next place east, ARRIVE tiles in
                 body = places.step(3, places.warp(LOCATION[i + 1], 8 * ARRIVE, 8 * (y - piece(i + 1)[3]), 3))
             elif kind == "north":                   # up into the place north, ARRIVE tiles up from its bottom (y: column)
