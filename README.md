@@ -42,6 +42,11 @@ one addition at a time after it has been tested.
   - Walls made fresh from the DS map's attribute bytes in FoMT's codes (bank and solid things solid, the river water, the rest open); music as the trail's
   - mod/ds/maps.py reads HMDS's maps (worked out against the running game: tools/dsemu.py now taps the touch screen and saves/loads melonDS states; a state taken on a map gives its exact tiles and palettes for checking)
   - Checked in the emulator: trail -> valley -> trail, the road and its walls (river bank, the closed edges), standing behind a tree hides you, evening colours, winter
+- The valley's road opened west (2026-12-18, Seth's wish; awaiting his test, test pair build/ds-valley-test): the whole of DS map 2 / 81, as four places side by side, since one FoMT map holds at most 1023 tiles and 15 palettes: 584 west end (columns 0-63: the stairs north, the big field), 583 middle (64-106: three houses, the well, the bar's south road), 582 (107-135: the house with the yard), 581 the east end as before (maps 74-79 for the new three). Walking off a place's side onto the road goes on in the next on the same row (a step-on script a row, both ways; one arrives 2 tiles in)
+  - Colours regrouped per tile into FoMT's palettes (each 8x8 tile, unchanged, into a palette holding the colours it uses, its pixels renumbered): checked pixel-exact against the DS map, day and night, spring and winter; the east end comes out as before to the pixel. The middle place needs all 15 palettes, as FoMT's own maps 22, 25, 26, 34 and 54
+  - Layers 1 and 2's palettes 8-13 (the flower boxes) are the DS game's own from map/ground.bin (after its two LZ77 blocks, 6 palettes a time of day, the same in every season; matched against the running game's palette RAM by day and at night): the map file leaves them black
+  - Doors (DS attributes 2 / 0x12) and the well (0x40 / 0x43) are solid, doorsteps (0x20) open; the stairs north, the way north at the east end and the road south stay closed until what is behind them is built
+  - Checked in the emulator: every crossing both ways (581-582, 582-583, 583-584), trail -> bridge -> trail, the middle place by day, at 8 PM, in winter and with the menu open
 
 ## Layout
 - fomt/ decompilation (StanHash/fomt); mod/ our changes; roms/ read-only originals

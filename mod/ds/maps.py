@@ -58,6 +58,17 @@ def file_palettes(s, time=DAY):
     return normal, ext
 
 
+GROUND = range(8, 14)                       # layers 1 and 2's palettes 8-13: the game's, from ground.bin
+
+
+def ground_palettes():
+    """map/ground.bin's palettes: after its two LZ77 blocks, 6 a time of day (DAWN to NIGHT), each 16 colours (15-bit);
+    the game loads time t's six at layers 1 and 2's palettes 8-13 (whatever the season; checked against the running game)"""
+    b = nds.files()["map/ground.bin"]; o = 0
+    for _ in range(2): o = (o + lz10(b, o)[1] + 3) & ~3
+    return [list(struct.unpack_from("<16H", b, o + 32 * i)) for i in range(4 * len(GROUND))]
+
+
 GPU, BANK_G = 0x1068FBC, 0x95020          # melonDS save state: the GPU section, and bank G (BG extended palettes)
 
 

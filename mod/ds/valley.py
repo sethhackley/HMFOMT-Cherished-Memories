@@ -1,33 +1,48 @@
-"""Forget-Me-Not Valley, step 1: the east end of the valley's main road (Harvest Moon DS map 2, winter map 81), where
-the road crosses the river on a wooden bridge and leaves the valley. The bridge leads onto the mountain trail
-(Seth chose the spot, 2026-12-18).
+"""Forget-Me-Not Valley's main road (Harvest Moon DS map 2, winter map 81), from the bridge at its east end, where
+the road crosses the river and leaves the valley for the mountain trail (Seth chose the spot, 2026-12-18), west past
+the houses, the well and the bar to the stairs at its west end.
+
+The DS map is too big for one FoMT map (more than 1023 tiles and 15 palettes), so it is four places side by side
+(PIECES), each a stretch of the DS map's columns; walking off one's side onto the road goes on in the next, on the
+same row.
 
 The art is Harvest Moon DS's own, copied whole: every 8x8 tile and palette as the DS game has them (both are 15-bit
 colour, 16 colours a palette), read from Seth's HMDS ROM when the build runs. Nothing of the DS game is kept in the repo.
   - day colours: the map's day palettes; night: its night ones (FoMT does evening itself);
+  - the colours are regrouped into FoMT's 15 palettes: each tile goes, as it is, into a palette that holds the
+    colours it uses (its pixels renumbered to them), so the picture is the DS map's to the pixel;
+  - layers 1 and 2's palettes 8-13 (the flower boxes, ...): the DS game's own, from ground.bin, as it loads them;
   - the trees: the map file's own tree palette, which is summer green (the DS game puts spring blossom and autumn
     leaves over it at run time; FoMT has one map for spring to fall), and snow in winter;
   - the river flows: the DS map's own water animation (8 frames of 4 tiles, in its animation section; the DS game
     shows tiles 956-959 as frame f's 4 tiles, a new frame every 16 frames), played by FoMT's own tile animation
-    (places.s); the 4 tiles are the GBA map's tiles 0-3.
+    (places.s); the 4 tiles are the GBA map's tiles 0-3, and 4-7 for the second palette they are shown in (by the
+    bridge).
 Walls are made fresh from the DS map's attribute bytes (0 walkable, 1 bank, 3 solid, 4 by the lamp posts, 0x10 the
-map's ways out, 0x61 / 0x71 the river), in FoMT's own codes. The other ways out of this end (the road on west,
-north and south) are closed until more of the valley is built.
+map's ways out, 2 / 0x12 doors, 0x20 doorsteps, 0x40 / 0x43 the well, 0x61 / 0x71 the river), in FoMT's own codes.
+The doors stay shut and the DS map's other ways out (the stairs north at the west end, north at the east end, south
+by the bar) are closed until what is behind them is built.
 """
 import struct
 from . import maps, places, trail
 
 SOURCE, SOURCE_WINTER = 2, 81
-X0 = 136                                          # the DS map's columns X0.. (east of the big house's fence)
-W, H = 192 - X0, 72
-VALLEY = places.FIRST_PLACE + 1                   # 581, after the trail
-BRIDGE_EXIT = [(W - 1, y) for y in range(33, 39)]  # the bridge's east end (the DS map's way out, 0x10)
-ON_BRIDGE = (8 * (W - 3), 8 * 36)                  # where one arrives from the trail
+DS_W, H = 192, 72
+PIECES = [(0, 64), (64, 107), (107, 136), (136, 192)]  # the DS map's columns of each place, west to east
+ORDER = [3, 2, 1, 0]                              # the order they are made in: the east end first (581, as before)
+VALLEY = places.FIRST_PLACE + 1                   # 581, after the trail: the east end
+LOCATION = {i: VALLEY + ORDER.index(i) for i in range(len(PIECES))}
+EAST = PIECES[-1]
+BRIDGE_EXIT = [(DS_W - 1, y) for y in range(33, 39)]  # the bridge's east end (the DS map's way out, 0x10)
+ON_BRIDGE = (8 * (DS_W - 3 - EAST[0]), 8 * 36)       # where one arrives from the trail
+ARRIVE = 2                                        # one arrives this many tiles in from a place's side
 WATER = range(956, 960)                           # the DS map's animated water tiles
 WATER_DELAY = 16                                  # frames between water frames, as the DS game
 trail.VALLEY_ENTRY = (VALLEY, *ON_BRIDGE)
 
 SOLID, WATER_CODE = 1, 2
+WALKABLE = (0, 4, 0x10, 0x20)
+RIVER = (0x61, 0x71)
 
 
 def tile_pixels(s, L, n):
@@ -43,65 +58,151 @@ def tile_pixels(s, L, n):
 
 def pal16(s, kind, p, time):
     """the 16 colours (15-bit) of the DS palette (kind 0 normal: layer 0, 1 extended: layers 1, 2) number p"""
+    if kind == 1 and p in maps.GROUND: return maps.ground_palettes()[len(maps.GROUND) * time + p - maps.GROUND[0]]
     raw = s["pals"]; base = 2 * time * maps.PALSET
     i = base + (p - 2) * 16 if kind == 0 else base + maps.PALSET + (p - 1) * 16
     assert (2 <= p <= 16) if kind == 0 else (p >= 0), (kind, p)
     return list(struct.unpack_from("<16H", raw, 2 * i))
 
 
-def convert(k):
-    """(tiles, day palettes, night palettes, three layers of GBA tile words) of DS map k's east end"""
-    s = maps.sections(k); assert maps.size(s) == (192, 72)
-    tiles, tile_at, pal_at, layers = [tile_pixels(s, 0, n) for n in WATER], {}, {}, [[], [], []]
+def values(d): return {b >> sh & 15 for b in d for sh in (0, 4)} - {0}
+
+
+def renumber(d, to):
+    """tile d (4bpp) with its pixel values v as to[v] (0 stays 0)"""
+    f = lambda v: to[v] if v else 0
+    return bytes(f(b & 15) | f(b >> 4) << 4 for b in d)
+
+
+def convert(k, x0, x1):
+    """(tiles, day palettes, night palettes, three layers of GBA tile words, water frames or None) of DS map k's
+    columns x0..x1-1"""
+    s = maps.sections(k); assert maps.size(s) == (DS_W, H)
+    colours = {}
+    def colour(kind, p):                         # (day, night) of each value of DS palette (kind, p)
+        if (kind, p) not in colours: colours[kind, p] = list(zip(pal16(s, kind, p, maps.DAY), pal16(s, kind, p, maps.NIGHT)))
+        return colours[kind, p]
+    # what is shown: each tile (layer kind, DS tile, DS palette) and the colours it uses
+    uses, water_pal = {}, set()
     for L in range(3):
-        kind = 0 if L == 0 else 1
         for y in range(H):
-            for x in range(X0, X0 + W):
+            for x in range(x0, x1):
                 e = maps.entry(s, L, x, y); n, p = e & 1023, e >> 12
-                if L and n == 0: layers[L].append(0x3FF); continue
-                if L == 0 and n in WATER: g = n - WATER[0]                                 # GBA tiles 0-3
-                else:
-                    d = tile_pixels(s, L, n)
-                    if d not in tile_at: tile_at[d] = len(tiles); tiles.append(d)
-                    g = tile_at[d]
-                if (kind, p) not in pal_at: pal_at[kind, p] = len(pal_at) + 1          # GBA palettes from 1
-                layers[L].append(g | e & 0xC00 | pal_at[kind, p] << 12)
-    assert len(tiles) < 0x3FF and len(pal_at) <= 14, (len(tiles), len(pal_at))
+                if L == 0 and n in WATER: water_pal.add(p); continue
+                d = tile_pixels(s, L, n)
+                if values(d): uses[int(L > 0), n, p] = d
+    frames = None
+    need = {key: frozenset(colour(key[0], key[2])[v] for v in values(d)) for key, d in uses.items()}
+    wps = sorted(water_pal)                      # the DS palettes the water is shown in
+    if wps:
+        raw = s["s4"]; assert len(raw) == 8 * 4 * 32
+        used = set().union(*(values(raw[i:i + 32]) for i in range(0, len(raw), 32)))
+        need["water"] = frozenset(colour(0, wp)[v] for wp in wps for v in used)
+    # FoMT's palettes: each tile's colours in one of them, as few as can be (biggest first, where it adds fewest)
+    def pack(order, best_fit):
+        pals = []
+        for c in order:
+            if any(c <= set(q) for q in pals): continue
+            fit = [q for q in pals if len(set(q) | c) <= 15]
+            if not fit: pals.append(sorted(c)); continue
+            q = min(fit, key=lambda q: len(c - set(q))) if best_fit else fit[0]; q += sorted(c - set(q))
+        return pals
+    sets = sorted(set(need.values()), key=lambda c: (-len(c), sorted(c)))
+    orders = [sets, sorted(sets, key=lambda c: (-len(c), sorted(c, reverse=True))), sorted(sets, key=lambda c: -len(c) // 3)]
+    pals = min((pack(o, f) for o in orders for f in (True, False)), key=len)
+    assert len(pals) <= 15, (k, x0, len(pals))                                   # as FoMT's own maps 22, 25, 26, 34, 54
+    def place(key, d, kind, p):                  # (GBA palette, renumbered tile)
+        g = next(i for i, q in enumerate(pals) if need[key] <= set(q))
+        to = {v: pals[g].index(colour(kind, p)[v]) + 1 for v in values(d)}
+        return g + 1, renumber(d, to)
+    tiles, tile_at, layers = [], {}, [[], [], []]
+    if wps:                                      # 4 tiles a DS palette, each frame
+        g = next(i for i, q in enumerate(pals) if need["water"] <= set(q)) + 1
+        frames = b""
+        for f in range(8):
+            for wp in wps:
+                to = {v: pals[g - 1].index(colour(0, wp)[v]) + 1 for v in used}
+                frames += b"".join(renumber(raw[32 * (4 * f + i):32 * (4 * f + i + 1)], to) for i in range(4))
+        tiles = [frames[32 * i:32 * i + 32] for i in range(4 * len(wps))]            # GBA tiles 0-7: frame 0
+    for L in range(3):
+        kind = int(L > 0)
+        for y in range(H):
+            for x in range(x0, x1):
+                e = maps.entry(s, L, x, y); n, p = e & 1023, e >> 12
+                if L == 0 and n in WATER: layers[L].append(4 * wps.index(p) + n - WATER[0] | e & 0xC00 | g << 12); continue
+                if (kind, n, p) not in uses:                                         # nothing to see
+                    if L: layers[L].append(0x3FF); continue
+                    t, gp = bytes(32), 1
+                else: gp, t = place((kind, n, p), uses[kind, n, p], kind, p)
+                if t not in tile_at: tile_at[t] = len(tiles); tiles.append(t)
+                layers[L].append(tile_at[t] | e & 0xC00 | gp << 12)
+    assert len(tiles) < 0x3FF, len(tiles)
     day, night = [0] * 240, [0] * 240
-    for (kind, p), g in pal_at.items():
-        day[16 * (g - 1):16 * g] = pal16(s, kind, p, maps.DAY); night[16 * (g - 1):16 * g] = pal16(s, kind, p, maps.NIGHT)
+    for g, q in enumerate(pals):
+        for i, (dc, nc) in enumerate(q): day[16 * g + 1 + i], night[16 * g + 1 + i] = dc, nc
     img = b"".join(tiles) + bytes(32 * (1024 - len(tiles)))                         # tile 0x3FF: empty
-    return img, struct.pack("<240H", *day), struct.pack("<240H", *night), layers
+    return img, struct.pack("<240H", *day), struct.pack("<240H", *night), layers, frames and (frames, 4 * len(wps))
 
 
-def terrain(to_trail):
-    a = maps.sections(SOURCE)["attr"]; out = []
-    for y in range(H):
-        for x in range(X0, X0 + W):
-            v = a[y * 192 + x]
-            if (x - X0, y) in BRIDGE_EXIT: out.append(to_trail << 2); continue
-            edge = x == X0 or y in (0, H - 1) or x == X0 + W - 1
-            out.append(WATER_CODE if v in (0x61, 0x71) else SOLID if v in (1, 3) or edge else 0)
+def walkable(x, y): return maps.sections(SOURCE)["attr"][y * DS_W + x] in WALKABLE
+
+
+def crossing(m):
+    """the rows on which the road goes from column m - 1 to m (both places' sides and where one arrives walkable)"""
+    return [y for y in range(1, H - 1) if all(walkable(x, y) for x in range(m - ARRIVE - 1, m + ARRIVE + 1))]
+
+
+def terrain(i, script):
+    """FoMT codes of piece i; script(kind, y): the step-on script of a way out ('west', 'east', 'trail')"""
+    x0, x1 = PIECES[i]; a = maps.sections(SOURCE)["attr"]; out = []
     assert maps.sections(SOURCE_WINTER)["attr"] == a
+    west = crossing(x0) if i > 0 else []
+    east = crossing(x1) if i < len(PIECES) - 1 else []
+    for y in range(H):
+        for x in range(x0, x1):
+            v = a[y * DS_W + x]
+            if (x, y) in BRIDGE_EXIT: out.append(script("trail", y) << 2); continue
+            if x == x0 and y in west: out.append(script("west", y) << 2); continue
+            if x == x1 - 1 and y in east: out.append(script("east", y) << 2); continue
+            edge = x in (x0, x1 - 1) or y in (0, H - 1)
+            out.append(WATER_CODE if v in RIVER else SOLID if v not in WALKABLE or edge else 0)
     return out
 
 
 def add_valley(rom, b):
     """b: places.Builder (after the trail's)"""
-    to_trail = b.script(places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3)))
-    codes, index = trail.codes_of(terrain(to_trail))
-    records, anims = [], []
-    for k in (SOURCE, SOURCE_WINTER):
-        s4 = maps.sections(k)["s4"]; assert len(s4) == 8 * 4 * 32
-        anims.append((0, s4, 4, WATER_DELAY))
-        img, day, night, layers = convert(k)
-        at = [b.space.put(places.pack(d)) for d in (img, day, night)]
-        records.append(places.record(b.space, *at, layers, codes, index, W, H, 0))
-    assert b.place(*records, 0, anims) == VALLEY                                 # music: as the trail's for now
+    scripts = {}
+    def script(i, kind, y):
+        if (i, kind, y) not in scripts:
+            if kind == "trail": body = places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3))
+            elif kind == "east":                    # on into the next place east, ARRIVE tiles in
+                body = places.step(3, places.warp(LOCATION[i + 1], 8 * ARRIVE, 8 * y, 3))
+            else:
+                x0, x1 = PIECES[i - 1]
+                body = places.step(2, places.warp(LOCATION[i - 1], 8 * (x1 - x0 - 1 - ARRIVE), 8 * y, 2))
+            scripts[i, kind, y] = b.script(body)
+        return scripts[i, kind, y]
+    for i in ORDER:
+        x0, x1 = PIECES[i]; w = x1 - x0
+        codes, index = trail.codes_of(terrain(i, lambda kind, y: script(i, kind, y)))
+        records, anims = [], []
+        for k in (SOURCE, SOURCE_WINTER):
+            img, day, night, layers, frames = convert(k, x0, x1)
+            anims.append((0, *frames, WATER_DELAY) if frames else None)
+            at = [b.space.put(places.pack(d)) for d in (img, day, night)]
+            records.append(places.record(b.space, *at, layers, codes, index, w, H, 0))
+        assert b.place(*records, 0, anims) == LOCATION[i]                           # music: as the trail's for now
 
 
-def preview(path, k=SOURCE, night=False):
-    """the place as FoMT will draw it (python3 -c 'from ds import valley; valley.preview(...)' from mod/)"""
+def preview(path, k=SOURCE, night=False, pieces=None):
+    """the places side by side as FoMT will draw them (python3 -c 'from ds import valley; valley.preview(...)' from mod/)"""
+    from PIL import Image
     from mapdata import draw
-    img, day, nightpal, layers = convert(k)
-    draw(img, nightpal if night else day, layers, W, H).save(path)
+    pieces = range(len(PIECES)) if pieces is None else pieces
+    shots = []
+    for i in pieces:
+        img, day, nightpal, layers, _ = convert(k, *PIECES[i])
+        shots.append(draw(img, nightpal if night else day, layers, PIECES[i][1] - PIECES[i][0], H))
+    out = Image.new("RGB", (sum(s.width for s in shots), 8 * H)); x = 0
+    for s in shots: out.paste(s, (x, 0)); x += s.width
+    out.save(path)
