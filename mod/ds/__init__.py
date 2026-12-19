@@ -6,7 +6,7 @@ Seth has tested it in the DS build.
 """
 from . import trail
 
-ADDITIONS = [trail.remove_lake_stone]          # each: add(rom, place) -> None, applied in this order
+ADDITIONS = [trail.remove_lake_stone, trail.add_trail]          # each: add(rom, place) -> None, applied in this order
 
 
 def add(rom, place):

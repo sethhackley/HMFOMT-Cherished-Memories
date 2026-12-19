@@ -31,7 +31,11 @@ Set up beside the code:
 
 Harvest Moon DS content (branch ds, mod/ds/; needs roms/HMDS.nds): built only with --ds, and merged into main
 one addition at a time after it has been tested.
-- The way to the valley (2026-12-18, Seth's wish; awaiting his test): mod/ds/trail.py removes both unbreakable Huge Stones by the Kappa's lake, west shore and south by the path (mountain rock list 0x081043BC, entries 109 and 110 moved to location 0xFF), so no cursed, blessed or mythic hammer is needed; the trail west to Forget-Me-Not Valley comes next
+- The way to the valley (2026-12-18, Seth's wish; awaiting his test): mod/ds/trail.py removes both unbreakable Huge Stones by the Kappa's lake, west shore and south by the path (mountain rock list 0x081043BC, entries 109 and 110 moved to location 0xFF), so no cursed, blessed or mythic hammer is needed
+- The mountain trail (2026-12-18, Seth's wish; confirmed 2026-12-18: the way in and the art; the hill's side shows no opening, only the sign): location 580 (maps 70 and 71, spring-to-fall and winter), from Mother's Hill's west edge behind where the lake stone stood (tiles 0,43-44; reached up the strip along the hill's left edge, south of the lake) to the trail's east end and back; a signpost by the way out (the hot spring's, "Mountain Trail / West to / Forget-Me-Not Valley"); the trail's west end will lead to Forget-Me-Not Valley
+  - Art (Seth found the first, tile-by-tile version glitchy, 2026-12-18): Mother's Hill's own art copied whole: its lower right corner (the bend and the way out east) and, above it, its diagonal stretch carried on to the west edge (rows 80-81 repeat every two rows, two tiles over); the rest slope from a plain patch. Seams fall only between slope tiles. Numbers at the top of mod/ds/trail.py; preview() draws both seasons
+  - mod/ds/places.py: new outdoor places (location numbers from 580, two maps each; the map and script tables copied and extended in the ROM's last 4 MB, 0x08C00000). Hooks in front of the basement's: which map (0803A908), walls (0801A068), and music (0801D9F8: a place plays what the location it is "like" plays; the trail is like Mother's Hill, seasonal themes; the game gives unknown locations the town's)
+  - Checked in the emulator (analysis/dsher.py: her.py's helpers on the DS build): walking both ways, walls along the whole path, evening and night, winter, rain and its music, the seasonal song kept across, the sign's text
 
 ## Layout
 - fomt/ decompilation (StanHash/fomt); mod/ our changes; roms/ read-only originals

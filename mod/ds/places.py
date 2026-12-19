@@ -1,0 +1,90 @@
+"""New outdoor places of the DS build: location numbers, maps, hooks, and the scripts that walk between them.
+
+A place is a location number from FIRST_PLACE with two maps, spring-to-fall and winter, after the basement's (maps 66-69).
+DS content lives at BASE (the ROM's last 4 MB, empty in the main build).
+"""
+import pathlib, struct, subprocess, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT / "mod"))
+import basement, romance
+from mapdata import pack
+
+BASE, END = 0x08C00000, 0x09000000
+FIRST_PLACE = basement.LOCATION + 4            # 580: after the basement's 576-579
+FIRST_MAP = basement.FIRST_MAP + 4             # 70
+MAP_TABLE_REF = 0xA46A8
+SCRIPT_TABLE_REFS = (0x3F89C, 0xDFD20, 0xE0534)
+HEAD = '#include "tools/mary/goodies/lib_fomt.txt"\nscript {0} DS_{0}\n{{\n'
+
+
+class Space:
+    """Data for the ROM's last 4 MB, put in place at the end."""
+    def __init__(s): s.data = bytearray()
+    def put(s, b, align=4):
+        while len(s.data) % align: s.data.append(0)
+        at = BASE + len(s.data); s.data.extend(b); return at
+    def write(s, rom):
+        o = BASE - 0x08000000; assert len(rom) >= o + len(s.data) and BASE + len(s.data) <= END
+        assert rom[o:o + len(s.data)] == b"\xff" * len(s.data); rom[o:o + len(s.data)] = s.data
+
+
+def warp(location, x, y, facing):
+    return f"Proc034(2, 1)\nProc016({location}, {x}, {y})\nSetEntityPosition(0, {x}, {y}, {facing})\nProc035(2, 1)\n"
+
+
+def step(facing, body):
+    """A step-on script: only when walking the given way (0 down, 1 up, 2 left?, 3 right?)"""
+    return f"if GetEntityFacing(0) == {facing}\n{{\n{body}}}\n"
+
+
+def u32(rom, a): return struct.unpack_from("<I", rom, a)[0]
+
+
+def record(space, img, pal, night, layers, codes, terrain, w, h, flag):
+    """A map's 40 bytes. img, pal, night: packed data already in the ROM; layers: three lists of tile words; codes: tile
+    codes (bit 0 solid, 1 water, 2-16 step-on script, 17+ press-A script); terrain: a code's index for each tile; flag: 0 outdoors"""
+    hw = lambda l: struct.pack(f"<{len(l)}H", *l)
+    return struct.pack("<8I2HI", img, pal, night, *(space.put(pack(hw(l))) for l in layers),
+                       space.put(struct.pack(f"<{len(codes)}I", *codes)), space.put(bytes(terrain)), w, h, flag)
+
+
+def install(rom, space, maps, scripts, like, changed=None):
+    """maps: [record] two per place (spring to fall, winter); like: for each place, the game's own location whose music
+    it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT.
+    The hooks, tables and data are put in place."""
+    assert len(like) == len(maps) // 2
+    # the map table: what is there (the game's 66 and the basement's 4) and ours
+    old = u32(rom, MAP_TABLE_REF) - 0x08000000
+    table = bytearray(rom[old:old + 40 * FIRST_MAP])
+    for n, r in (changed or {}).items(): table[40 * n:40 * n + 40] = r
+    for r in maps: table += r
+    struct.pack_into("<I", rom, MAP_TABLE_REF, space.put(bytes(table)))
+    # the script table: the main build's and ours
+    old = u32(rom, SCRIPT_TABLE_REFS[0]) - 0x08000000; n = romance.COUNT
+    table = bytearray(rom[old:old + 4 * n]); assert len(scripts) == 0 or min(scripts) == n
+    for k in range(n, n + len(scripts)):
+        table += struct.pack("<I", space.put(romance.compile_text(HEAD.format(k) + scripts[k] + "}\n")))
+    at = space.put(bytes(table))
+    for a in SCRIPT_TABLE_REFS:
+        assert u32(rom, a) - 0x08000000 == old; struct.pack_into("<I", rom, a, at)
+    # the hooks, in front of the ones there
+    d = ROOT / "build/obj"; d.mkdir(exist_ok=True)
+    run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
+    hooks = {0x3A908: (0x4800, "location_hook", "OLD_LOCATION"), 0x1A068: (0x4900, "terrain_hook", "OLD_TERRAIN")}
+    old = {}
+    for at, (ldr, _, name) in hooks.items():
+        assert struct.unpack_from("<H", rom, at)[0] == ldr; old[name] = u32(rom, at + 4)
+    (d / "places_like.inc").write_text("".join(f"    .byte {n}\n" for n in like))
+    code_at = BASE + ((len(space.data) + 15) & ~15)
+    defs = [f"--defsym={k}={v:#x}" for k, v in old.items()] + [f"--defsym=FIRST_PLACE={FIRST_PLACE}", f"--defsym=FIRST_MAP={FIRST_MAP}", f"--defsym=PLACES={len(maps) // 2}"]
+    run("arm-none-eabi-as", "-mcpu=arm7tdmi", f"-I{d}", *defs, ROOT / "mod/ds/asm/places.s", "-o", d / "places.o")
+    run("arm-none-eabi-ld", f"-Ttext={code_at:#x}", "-e", "0", d / "places.o", "-o", d / "places.elf")
+    run("arm-none-eabi-objcopy", "-O", "binary", "-j", ".text", d / "places.elf", d / "places.bin")
+    sym = {l.split()[2]: int(l.split()[0], 16) for l in run("arm-none-eabi-nm", d / "places.elf").splitlines() if len(l.split()) == 3}
+    assert space.put((d / "places.bin").read_bytes(), 16) == code_at
+    for at, (_, name, _) in hooks.items(): struct.pack_into("<I", rom, at + 4, sym[name] | 1)
+    # the music: 0801D9F8 adds r2, r0, #0 / adds r1, r2, #0 / subs r1, #52 / ldr r0, =0x1FF
+    assert rom[0x1D9F8:0x1DA00] == bytes.fromhex("021c111c34390648"), rom[0x1D9F8:0x1DA00].hex()
+    struct.pack_into("<HHI", rom, 0x1D9F8, 0x4900, 0x4708, sym["music_hook"] | 1)
+    space.write(rom)
