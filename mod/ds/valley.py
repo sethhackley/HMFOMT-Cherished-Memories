@@ -25,7 +25,7 @@ Walls are made fresh from the DS map's attribute bytes (0 walkable, 1 bank, 3 so
 map's ways out, 2 / 0x12 doors, 0x20 doorsteps, 0x40 / 0x43 the well, 0x61 / 0x71 the river), in FoMT's own codes.
 The doors stay shut. The rest of the valley outdoors joins on where HMDS's own ways out meet (EAST, NORTH, below).
 """
-import struct
+import functools, struct
 from . import maps, nds, places, trail
 
 ROAD, VESTA, MANSION = (2, 81), (8, 87), (0, 79)  # DS maps (spring to fall, winter): the main road; across the bridge;
@@ -229,9 +229,51 @@ def renumber(d, to):
 REACH = 3                                         # rows above her feet her head reaches (32 pixels tall)
 
 
+# Trees (Seth saw her head go into the pines south of Vesta's, 2026-12-20): standing beside a trunk she is as near as its
+# foot, but her head reaches into the foliage's last rows beside it, which covered it. So a tree's foliage in the REACH
+# rows above its trunk's foot is drawn under her too; and so that from behind the tree she is not drawn over that, the
+# open ground under those rows (tight behind the trunk) is closed: one walks behind a tree a little further back.
+TREE_SPAN = 4                                     # columns either side of a trunk its foliage reaches at head height
+
+
+@functools.lru_cache(maxsize=None)
+def trees(k):
+    """(the upper-layer tiles to draw under the player, the cells closed) of DS map k's trees (the walls: its spring-to-fall
+    map's). A trunk: solid runs at most 2 wide one under the other, the top one under an upper-layer tile; its foot: the
+    lowest. The foliage at head height: the upper-layer tiles over the trunk within the REACH rows above the foot, and
+    those joined to them in those rows, TREE_SPAN columns either side."""
+    s = maps.sections(k); W, H = maps.size(s)
+    base = maps.sections(k - 79 if k >= 79 else k)["attr"]
+    up = lambda x, y: 0 <= x < W and 0 <= y < H and maps.entry(s, 2, x, y) & 1023
+    solid = lambda x, y: not (0 <= x < W and 0 <= y < H) or base[y * W + x] not in WALKABLE
+    def narrow(x, y):                            # a solid run at most 2 wide through (x, y)
+        if not solid(x, y): return False
+        l, r = x, x
+        while solid(l - 1, y) and x - l < 3: l -= 1
+        while solid(r + 1, y) and r - x < 3: r += 1
+        return r - l < 2
+    lower, closed = set(), set()
+    for y in range(1, H):
+        for x in range(W):
+            if not (narrow(x, y) and up(x, y - 1)) or narrow(x, y - 1): continue   # a trunk's top: foliage over it
+            f = y
+            while narrow(x, f + 1): f += 1                                 # its foot
+            starts = [(cx, cy) for cy in range(f - REACH, f) for cx in (x - 1, x, x + 1) if up(cx, cy)]
+            band, todo = set(), starts
+            while todo:
+                c = todo.pop(); cx, cy = c
+                if c in band or not up(cx, cy) or not (f - REACH <= cy < f) or abs(cx - x) > TREE_SPAN: continue
+                band.add(c); todo += [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]
+            lower |= band
+            closed |= {c for c in band if not solid(*c)}
+    return frozenset(lower), frozenset(closed)
+
+
 def lowered(k, x, y, crops=False):
-    """whether DS map k's upper-layer tile at (x, y) goes under the player: something solid starts within REACH rows below
-    it, and the open ground just south of that is within REACH rows of it"""
+    """whether DS map k's upper-layer tile at (x, y) goes under the player: a tree's foliage at head height by its trunk's
+    foot (trees); else something solid starts within REACH rows below it, and the open ground just south of that is
+    within REACH rows of it"""
+    if (x, y) in trees(k)[0]: return True
     H = height(k); r = y + 1
     while r < H and r <= y + REACH and walkable(k, x, r, crops): r += 1
     if r > y + REACH or r >= H: return False                      # nothing solid under it near enough
@@ -415,6 +457,7 @@ def tall(i): _, _, _, y0, y1 = piece(i); assert y1 - y0 >= MIN_H, (i, y1 - y0); 
 def walkable(k, x, y, crops=False):
     """crops: the crops are growing (spring to fall)"""
     if crops and k in CROPS and (x, y) in CROP_CELLS: return False
+    if (x, y) in trees(k)[1]: return False        # tight behind a tree's trunk
     s = maps.sections(k); w = maps.size(s)[0]; return s["attr"][y * w + x] in WALKABLE
 
 
