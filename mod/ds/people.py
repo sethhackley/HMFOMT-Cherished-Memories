@@ -153,6 +153,131 @@ def days():
     }
 
 
+# --- the beach festivals (Seth's wish, 2026-12-19): HMDS holds most of the valley's festivals on its beach (its news on the
+# TV, scripts 189-198, and the morning before, script 623: when and where). On the days HMDS has them there, Lumina,
+# Romana and Sebastian walk from the house to the valley's beach (valley piece 12) for HMDS's hours and back, and there say
+# HMDS's own festival lines (scripts 37, 48 and 51: Lumina's, Romana's and Sebastian's festival talk; Seth chose HMDS's own
+# days and lines). FoMT's own festivals stay in Mineral Town, as they are: the valley's beach has only these three.
+SPRING_, SUMMER_, FALL_, WINTER_ = range(4)       # FoMT's seasons
+BEACH = valley.LOCATION[12]
+# (who, festival, season, day, from, until, where on the beach (DS map 4's cell), facing, [(script, line, expression)])
+FESTIVALS = [
+    ("Lumina", "Duck Festival", SPRING_, 18, 10, 18, (28, 30), DOWN, [(37, 60, 4)]),
+    ("Lumina", "Fireworks", SUMMER_, 24, 18, 21, (30, 54), DOWN, [(37, 67, 0), (37, 72, 4)]),
+    ("Romana", "New Year Festival", SPRING_, 1, 18, 24, (33, 32), DOWN, [(48, 4, 1)]),
+    ("Sebastian", "New Year Festival", SPRING_, 1, 18, 24, (35, 32), DOWN, [(51, 6, 1)]),
+    ("Sebastian", "Harvest Festival", FALL_, 9, 10, 18, (31, 30), DOWN, [(51, 7, 0)]),
+    ("Sebastian", "Year End Noodles", WINTER_, 30, 18, 24, (34, 32), DOWN, [(51, 10, 0)]),
+]
+FESTIVAL_ID = 200                                # Func07E(200 + j): is today festival j (people.c's birthday hook)
+
+
+def route(start, goal):
+    """the cells one walks through from start to goal: each (valley piece, DS column, DS row); through the valley's places,
+    over their joins (valley.EAST, valley.NORTH), on open ground a person fits (the cell and the one left of it: a person
+    is drawn about the cell's left edge), keeping off walls where it can, and turning as little as it can"""
+    import heapq
+    def fits(i, x, y):
+        (k, _), x0, x1, y0, y1 = valley.piece(i)
+        return x0 <= x < x1 and y0 <= y < y1 and x - 1 >= x0 and valley.walkable(k, x, y) and valley.walkable(k, x - 1, y)
+    def near_wall(i, x, y):
+        (k, _), x0, x1, y0, y1 = valley.piece(i)
+        return not all(x0 <= a < x1 and y0 <= b < y1 and valley.walkable(k, a, b) for a, b in ((x + 1, y), (x - 2, y), (x, y - 1), (x, y + 1)))
+    joins = {}                                   # (piece, x, y) -> [(piece, x, y)] over an edge
+    for p, q in valley.EAST:
+        x1, x0 = valley.piece(p)[2] - 1, valley.piece(q)[1]
+        for y in valley.crossing(p, q):
+            joins.setdefault((p, x1, y), []).append((q, x0, y)); joins.setdefault((q, x0, y), []).append((p, x1, y))
+    for p, q, dx in valley.NORTH:
+        sy0, ny1 = valley.piece(p)[3], valley.piece(q)[4] - 1
+        for x in valley.passage(p, q, dx):
+            joins.setdefault((p, x, sy0), []).append((q, x + dx, ny1)); joins.setdefault((q, x + dx, ny1), []).append((p, x, sy0))
+    dist, came = {(start, None): 0}, {}
+    todo = [(0, start, (0, 0))]
+    while todo:
+        d, c, heading = heapq.heappop(todo); heading = heading if heading != (0, 0) else None
+        if c == goal: break
+        if d > dist.get((c, heading), 1e9): continue
+        i, x, y = c
+        steps = [((i, x + dx, y + dy), (dx, dy)) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if fits(i, x + dx, y + dy)]
+        steps += [(n, None) for n in joins.get(c, ())]
+        for n, h in steps:
+            cost = d + 1 + (6 if heading and h and h != heading else 0) + (3 if h and near_wall(*n) else 0)
+            if cost < dist.get((n, h), 1e9):
+                dist[n, h] = cost; came[n, h] = (c, heading); heapq.heappush(todo, (cost, n, h or (0, 0)))
+    else: raise ValueError(f"no way from {start} to {goal}")
+    out, key = [goal], (goal, heading)
+    while key in came: key = came[key]; out.append(key[0])
+    return out[::-1]
+
+
+def walk_route(t, cells, facing):
+    """entries [(time, (location, x, y, facing, points))] for walking route()'s cells from minute t, then standing at the
+    last facing, and the minute one is there. In a place: its straight runs as points (FoMT's: by which minute from the
+    entry's start one is at which x (axis 0) or y (axis 1)); at a join one walks a cell on, off the place's edge, and the
+    next entry goes on from the next place's edge (as walk())."""
+    def local(i, x, y): _, x0, _, y0, _ = valley.piece(i); return 8 * (x - x0), 8 * (y - y0)
+    when = lambda d: t + -(-d // SPEED)
+    entries, dist, k = [], 0, 0
+    while k < len(cells):
+        i = cells[k][0]; j = k
+        while j + 1 < len(cells) and cells[j + 1][0] == i: j += 1
+        began = when(dist); sx, sy = px, py = local(*cells[k]); points = []
+        steps = [local(*c) for c in cells[k + 1:j + 1]]
+        if j + 1 < len(cells):                   # a cell on, off this place's edge toward the next
+            _, x0, x1, y0, _ = valley.piece(i); _, ax, ay = cells[j]; n = cells[j + 1][0]
+            lx, ly = steps[-1] if steps else (sx, sy)
+            if ay == cells[j + 1][2] and valley.piece(n)[1] >= x1: steps.append((lx + 8, ly))
+            elif ay == cells[j + 1][2] and valley.piece(n)[2] <= x0: steps.append((lx - 8, ly))
+            elif ay == y0: steps.append((lx, ly - 8))
+            else: steps.append((lx, ly + 8))
+        for nx, ny in steps:
+            dist += 8; axis = 0 if nx != px else 1
+            m = (when(dist) - began, nx if axis == 0 else ny, axis)
+            if points and points[-1][2] == axis: points[-1] = m      # on along the same line: one point at its end
+            else: points.append(m)
+            px, py = nx, ny
+        f = facing if not points else (RIGHT if points[0][1] > sx else LEFT) if points[0][2] == 0 else (DOWN if points[0][1] > sy else UP)
+        entries.append((began, (valley.LOCATION[i], sx, sy, f, points)))
+        k = j + 1
+    end = when(dist)
+    entries.append((end, (valley.LOCATION[cells[-1][0]], *local(*cells[-1]), facing, [])))
+    return entries, end
+
+
+DOOR_CELL = (7, *FRONT_DOOR)                     # the front door, on the courtyard (valley piece 7)
+
+
+def to_beach(cell):
+    return route(DOOR_CELL, (12, *cell))
+
+
+def festival_days():
+    """[(name, festival index, day entries)]: each festival a day of its own (people.c picks it by the date): the person's
+    dry day until they set out from the front door (in time to be on the beach when it starts; a walk in the garden not
+    back by then is left out), the festival, the walk back in at the door, then indoors as the dry day has them (or away
+    from 22:00)"""
+    dry = {name: d[0] for name, d in days().items()}
+    outdoors = (valley.LOCATION[6], valley.LOCATION[7])
+    base = {"Lumina": None, "Romana": None, "Sebastian": None}
+    out = []
+    for j, (name, _, season, day, start, end, cell, facing, _) in enumerate(FESTIVALS):
+        there = to_beach(cell)
+        trip = walk_route(0, there, facing)[1]
+        t_out, t_back = CLOCK(start) - trip, CLOCK(end)
+        go, _ = walk_route(t_out, there, facing)
+        back, home = walk_route(t_back, there[::-1], UP)
+        before = [(t, w) for t, w in dry[name] if t < t_out]
+        while before and before[-1][1][0] in outdoors: before.pop()             # out in the garden: not this day
+        assert before, name
+        if home >= CLOCK(22): after = [(home, AWAY)]
+        else:
+            inside_ = [w for t, w in dry[name] if t <= home and w[0] not in outdoors and w[0] != AWAY[0]]
+            after = [(home, inside_[-1])] + [(t, w) for t, w in dry[name] if t > home and w[0] not in outdoors]
+        out.append((name, j, before + go + back[:-1] + after))
+    return out
+
+
 # --- what they say: HMDS's lines (their everyday talk at the villa), by the line's number in their script; a list is said
 # in turn. None that call the farmer a young man (she may be the girl), none of HMDS's married or event talk.
 LINES = {                                        # each: (HMDS's line numbers, the portrait's HMDS expression)
@@ -183,7 +308,8 @@ def faces_used():
     """[(name, HMDS expression)] in the order they are added to FoMT's portraits"""
     out = []
     for name in LINES:
-        for e in [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()] + [BIRTHDAY_LINE[name][1], INTRO[name][1]]:
+        for e in [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()] + [BIRTHDAY_LINE[name][1], INTRO[name][1]] + \
+                 [e for f in FESTIVALS if f[0] == name for _, _, e in f[8]]:
             if (name, e) not in out: out.append((name, e))
     return out
 
@@ -248,7 +374,7 @@ def lines_of(text):
 
 def wrap(page):
     """a page's text in pages of PAGE lines, a sentence not split between two pages unless it is longer than one"""
-    sentences = re.split(rb"(?:(?<=[.!?])|(?<=\x81c)) (?=\S)", page)
+    sentences = re.split(rb"(?:(?<=[.!?])(?<!Ms\.)(?<!Mr\.)(?<!Dr\.)|(?<=\x81c)) (?=\S)", page)   # "Ms. Romana" goes on
     sentences = [x for x in sentences if x]
     pages, now = [], b""
     for x in sentences:
@@ -299,6 +425,11 @@ def talk(name, place, title, first_face):
         for i, (numbers, e) in enumerate(sets):
             const(f"{kind.upper()}_{i}", numbers); cases[kind].append((f"{kind.upper()}_{i}", face(e)))
     for c, (line, e, _, _) in GIFTS[name].items(): const(f"GIFT_{c}", [line])
+    for j, f in enumerate(FESTIVALS):            # on the beach on a festival: HMDS's line(s) for it
+        if f[0] != name: continue
+        cases[f"fest{j}"] = []
+        for i, (script, n, e) in enumerate(f[8]):
+            const(f"FEST{j}_{i}", [dstext.strings(script)[n]]); cases[f"fest{j}"].append((f"FEST{j}_{i}", face(e)))
     def choose(kind):
         names = cases[kind]
         say = lambda n, indent: f"{indent}Proc030({n[1]})\n{indent}TalkMessage({n[0]})\n"
@@ -320,6 +451,10 @@ def talk(name, place, title, first_face):
     food, article = len(gifts.fomt_items("food")), len(gifts.fomt_items("article"))
     answers = "".join(f"                case {c}\n            {{\n                Proc030({face(e)})\n                TalkMessage(GIFT_{c})\n            }}\n"
                       for c, (line, e, _, _) in GIFTS[name].items())
+    festival = "".join(f"""            {'if' if i == 0 else 'else if'} Func07E({FESTIVAL_ID + j})
+            {{
+    {choose(f"fest{j}").replace(chr(10) + "            ", chr(10) + "                ")}            }}
+""" for i, j in enumerate(j for j, f in enumerate(FESTIVALS) if f[0] == name))
     line, e = BIRTHDAY_LINE[name]; const("BIRTHDAY", [line])
     const("INTRO", [INTRO[name][0]])
     liked = " || ".join(f"var_1 == {c}" for c in (0, 1, 2, 3) if c in GIFTS[name])
@@ -398,7 +533,10 @@ def talk(name, place, title, first_face):
     }}
     else if var_1 == {NOT_TAKEN}
     {{
-        if GetEntityLocation({place}) == {valley.LOCATION[6]}
+        if GetEntityLocation({place}) == {BEACH}
+        {{
+{festival}        }}
+        else if GetEntityLocation({place}) == {valley.LOCATION[6]}
         {{
 {choose("garden")}        }}
         else if GetEntityLocation({place}) == {ROOM[name]}
@@ -472,9 +610,11 @@ def data_header(anims, tiles, pals, owner, names):
 
 
 def routines_header(talks):
-    out, all_days = [], days()
+    out, all_days, fests = [], days(), festival_days()
     for who, (name, place, _, _) in enumerate(PEOPLE):
-        for r, day in enumerate(all_days[name], 1):
+        theirs = [(j, day) for n, j, day in fests if n == name]
+        # FoMT's routine 1 on dry days, 2 when it rains or snows, 3 on their festivals (whatever the weather)
+        for r, day in enumerate(list(all_days[name]) + [day for _, day in theirs], 1):
             paths = []
             for i, (t, (loc, x, y, facing, *walking)) in enumerate(day):
                 pts = walking[0] if walking else []
@@ -484,8 +624,13 @@ def routines_header(talks):
                 paths.append(f"{{ {t}, &path_{who}_{r}_{i} }}")
             out.append(f"static const Entry entries_{who}_{r}[] = {{ {', '.join(paths)} }};\n")
             out.append(f"static const Day day_{who}_{r} = {{ {len(day)}, entries_{who}_{r} }};\n")
-        out.append(f"static const Day *const days_{who}[3] = {{ 0, &day_{who}_1, &day_{who}_2 }};\n")
-    out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select, 3, days_{w} }}" for w in range(len(PEOPLE))) + "};\n")
+        n = 3 + len(theirs)
+        out.append(f"static const Day *const days_{who}[{n}] = {{ 0, " + ", ".join(f"&day_{who}_{r}" for r in range(1, n)) + " };\n")
+        # their day by the date (the date's byte 0x11 & 0x7F: season | day - 1 << 2, as the birthdays) and the weather
+        tests = "".join(f" if (d == {FESTIVALS[j][2] | (FESTIVALS[j][3] - 1) << 2}) return {3 + r};" for r, (j, _) in enumerate(theirs))
+        out.append(f"static u32 ds_select_{who}(const u8 *g) {{ u32 d = g[0x11] & 0x7F;{tests} return ds_select(g); }}\n")
+    out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select_{w}, {3 + sum(n == p[0] for n, _, _ in fests)}, days_{w} }}" for w, p in enumerate(PEOPLE)) + "};\n")
+    out.append("const u8 ds_festival[DS_FESTIVALS] = {" + ", ".join(str(f[2] | (f[3] - 1) << 2) for f in FESTIVALS) + "};\n")
     out.append("static const u16 ds_talk[DS_PEOPLE] = {" + ", ".join(map(str, talks)) + "};\n")
     out.append("static const u8 ds_place[DS_PEOPLE] = {" + ", ".join(str(p[1]) for p in PEOPLE) + "};\n")
     out.append("const u8 ds_birthday[DS_PEOPLE] = {" + ", ".join(str(s | (d - 1) << 2) for s, d in birthdays()) + "};\n")
@@ -544,7 +689,7 @@ def install(rom, space, talks):
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     defs = [f"-D{k}={v:#x}" for k, v in old.items()] + [f"-DDS_ANIM={ANIM}", f"-DDS_FRAME={FRAME:#x}", f"-DDS_NAME={NAME}",
-            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
+            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", *defs,
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/people.c", "-lgcc", "-o", d / "people.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "people.elf", d / "people.bin")

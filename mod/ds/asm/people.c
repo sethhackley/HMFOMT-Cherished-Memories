@@ -67,15 +67,16 @@ static void ds_sync(u8 *g);
 static void ds_update(void *e, int minutes) {
     int k = which(e);
     if (minutes > 0 && minutes < 3 && k >= 0 && k < DS_PEOPLE) {
-        const Day *day = ds_routines[k].days[ds_select(*(const u8 **)((u8 *)e + 0x34))];
+        const u8 *g = *(const u8 **)((u8 *)e + 0x34); u32 r = ds_routines[k].select(g);
+        const Day *day = ds_routines[k].days[r];
         if (day) {
             u32 t = clock_now(e), i = 0, now_at = *((u8 *)e + 0x3D);
             while (i + 1 < day->n && day->entries[i + 1].time <= t) i++;
             // not while still on a walk (+0x3E: the path's next point): one the farmer stood in the way of goes on
             // when FoMT lets them past her, as its own people do, instead of being put where the clock says (Seth, 2026-12-19)
             const Path *on = now_at < day->n ? day->entries[now_at].path : 0;
-            int walking = on && on->points && *((u8 *)e + 0x3E) < on->n && *((u8 *)e + 0x3C) == ds_select(*(const u8 **)((u8 *)e + 0x34));
-            if (!walking && (now_at != i || *((u8 *)e + 0x3C) != ds_select(*(const u8 **)((u8 *)e + 0x34)))) minutes = 3;
+            int walking = on && on->points && *((u8 *)e + 0x3E) < on->n && *((u8 *)e + 0x3C) == r;
+            if (!walking && (now_at != i || *((u8 *)e + 0x3C) != r)) minutes = 3;
         }
     }
     F(void (*)(void *, int), 0x08034F00)(e, minutes);
@@ -127,10 +128,13 @@ void ds_map_frame(u8 *m) {
     F(void (*)(void *), OLD_MAP_FRAME)(m);
 }
 // The birthday of a person (0809FE74, Func07E's: season | day - 1 << 2, as the date's byte 0x11): ours for places DS_FIRST on;
-// the others go on to the game's own, its first 4 instructions done here
-extern const u8 ds_birthday[DS_PEOPLE];
+// for DS_FESTIVAL_ID + j, festival j's date (people.py's FESTIVALS), so Func07E(DS_FESTIVAL_ID + j) says whether it is
+// today; the others go on to the game's own, its first 4 instructions done here
+extern const u8 ds_birthday[DS_PEOPLE], ds_festival[DS_FESTIVALS];
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_birthday_hook\nds_birthday_hook:\n"
-        " cmp r1, #" STR(DS_FIRST) "\n blo 1f\n cmp r1, #" STR(DS_FIRST) " + " STR(DS_PEOPLE) "\n bhs 1f\n"
+        " cmp r1, #" STR(DS_FESTIVAL_ID) "\n blo 2f\n cmp r1, #" STR(DS_FESTIVAL_ID) " + " STR(DS_FESTIVALS) "\n bhs 1f\n"
+        " subs r1, #" STR(DS_FESTIVAL_ID) "\n ldr r0, =ds_festival\n ldrb r0, [r0, r1]\n bx lr\n"
+        "2: cmp r1, #" STR(DS_FIRST) "\n blo 1f\n cmp r1, #" STR(DS_FIRST) " + " STR(DS_PEOPLE) "\n bhs 1f\n"
         " subs r1, #" STR(DS_FIRST) "\n ldr r0, =ds_birthday\n ldrb r0, [r0, r1]\n bx lr\n"
         "1: push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, r9\n mov r5, r8\n ldr r3, =0x0809FE7D\n bx r3\n.ltorg\n");
 
