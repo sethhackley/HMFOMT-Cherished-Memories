@@ -6,7 +6,7 @@ import her, struct
 
 def dsrom(name, patch):
     """her.rom on the DS build"""
-    d = bytearray(open(R + 'build/fomt-plus-ds.gba', 'rb').read()); at = 0xF80000   # free: the DS build's data ends before it
+    d = bytearray(open(R + 'build/fomt-plus-ds.gba', 'rb').read()); at = len(d) - 0x80000   # free: the DS build's data ends before it (32 MB)
     assert d[at:at + 0x10000] == b'\xff' * 0x10000, 'test scratch space is in use'
     t = struct.unpack_from('<I', d, 0x3F89C)[0] - 0x08000000
     for sid, x in patch.items():

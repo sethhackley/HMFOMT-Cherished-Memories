@@ -473,6 +473,7 @@ def main():
     if hashlib.sha1(rom).hexdigest() != BASE_SHA1:
         sys.exit("fomt/fomt.gba is not the matching build; run make compare first")
     rom += b"\xff" * (NEW_SIZE - OLD_SIZE)
+    if DS: rom += b"\xff" * NEW_SIZE                               # the DS build: 32 MB, the GBA's most (the valley's maps)
     cursor = OLD_SIZE
     subprocess.run([sys.executable, str(ROOT / "mod/gen_scripts.py")], check=True)
     for src in sorted([*(ROOT / "mod/scripts").glob("*.mary"), *(ROOT / "mod/gen").glob("*.mary")], key=lambda p: p.name):

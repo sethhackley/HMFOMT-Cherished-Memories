@@ -23,7 +23,7 @@ def sections(k):
     b, offs, h = raw(k)
     get = lambda o: (lz10(b, o) or (None,))[0]
     return {"head": h, "tiles": get(h[1]), "pals": b[h[2]:h[3]], "map": get(h[3]), "attr": get(h[4]),
-            "s4": b[h[5]:h[6]], "s6": b[h[8]:h[9]], "s7": b[h[9]:offs[k + 1]]}
+            "s4": b[h[5]:h[6]], "s6": b[h[8]:h[9]], "s7": b[h[9]:offs[k + 1]], "k": k}
 
 
 def size(s):

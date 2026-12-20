@@ -1,7 +1,7 @@
 """New outdoor places of the DS build: location numbers, maps, hooks, and the scripts that walk between them.
 
 A place is a location number from FIRST_PLACE with two maps, spring-to-fall and winter, after the basement's (maps 66-69).
-DS content lives at BASE (the ROM's last 4 MB, empty in the main build).
+DS content lives from BASE (the main build's last 4 MB, empty there) to the DS build's end (32 MB).
 """
 import pathlib, struct, subprocess, sys
 
@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "mod"))
 import basement, romance
 from mapdata import pack
 
-BASE, END = 0x08C00000, 0x09000000
+BASE, END = 0x08C00000, 0x0A000000              # the DS build is 32 MB (build.py): its last 20 MB
 FIRST_PLACE = basement.LOCATION + 4            # 580: after the basement's 576-579
 FIRST_MAP = basement.FIRST_MAP + 4             # 70
 MAP_TABLE_REF = 0xA46A8

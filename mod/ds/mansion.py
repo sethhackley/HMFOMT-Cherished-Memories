@@ -18,8 +18,9 @@ from . import maps, places, trail, valley
 
 HALL, UPSTAIRS = 10, 14
 ROOMS = [HALL, UPSTAIRS, 11, 12, 13, 15]
-FIRST = valley.VALLEY + len(valley.PIECES)       # 590, after the valley's places
+FIRST = valley.VALLEY + valley.FIRST_BATCH       # 590, after the valley's first places (the rest come after the rooms)
 LOCATION = {k: FIRST + i for i, k in enumerate(ROOMS)}
+assert len(ROOMS) == valley.MANSION_ROOMS
 LIKE = 40                                        # the music: as FoMT's houses (location 40, Gotz's)
 INDOORS = 1                                      # FoMT's map flag for indoors (its maps 18-65)
 DOWN, UP = 0, 1

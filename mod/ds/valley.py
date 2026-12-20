@@ -23,8 +23,7 @@ colour, 16 colours a palette), read from Seth's HMDS ROM when the build runs. No
   - Vesta's six plots carry her crops, as the DS game stamps them (crop_stamps): a map for spring, summer and fall.
 Walls are made fresh from the DS map's attribute bytes (0 walkable, 1 bank, 3 solid, 4 by the lamp posts, 0x10 the
 map's ways out, 2 / 0x12 doors, 0x20 doorsteps, 0x40 / 0x43 the well, 0x61 / 0x71 the river), in FoMT's own codes.
-The doors stay shut and the DS map's other ways out (the stairs north at the west end, north at the east end, south
-by the bar) are closed until what is behind them is built.
+The doors stay shut. The rest of the valley outdoors joins on where HMDS's own ways out meet (EAST, NORTH, below).
 """
 import struct
 from . import maps, nds, places, trail
@@ -37,15 +36,36 @@ PIECES = [(ROAD, 0, 64), (ROAD, 64, 106), (ROAD, 106, 136), (ROAD, 136, 192),  #
           (MANSION, 0, 64, 0, 20), (MANSION, 0, 64, 20, 44), (MANSION, 0, 64, 44, 78)]   # east, side by side; the
 # mansion's grounds top to bottom (its colours need three places: the house and garden, the fountain's courtyard,
 # the way down from the gate at row 44)
-ROW = 6                                           # PIECES[:ROW]: the row of places joined east to west
-NORTH = [(0, 8), (8, 7), (7, 6)]                  # (piece, the piece north of it): the road's stairs and the mansion's
-                                                  # way down meet in the same DS columns (23-40)
-ORDER = [3, 2, 1, 0, 4, 5, 8, 7, 6]               # the order they are made in (the east end of the road: 581, as before)
+# The rest of the valley outdoors (Seth's wish, 2026-12-19; HMDS's festivals are mostly on the beach): HMDS's maps 3
+# (south of the road: Galen and Nina's, Daryl's lab, Gustafa's yurt, the ranch), 4 (the beach, south of it), 6 (south of
+# Vesta's: Carter's dig site), 7 (north of Vesta's: the waterfall, Carter's tent, the mine) and 9 (west of 7: the big tree,
+# north of the road's east end). How they meet is HMDS's own: their ways out (attribute 0x10) on facing edges, the same
+# width (the road's south ones 76-85 and 158-166 and map 3's north ones; Vesta's south ones and map 6's north ones; Vesta's
+# north 95-110 and map 7's south 31-46; map 7's west rows 15-19 and map 9's east ones; the road's north 180-186 and map 9's
+# south 20-26; map 3's south 120-139 and the beach's open top, 24-43). Not here: map 1 (HMDS's farm: hers is FoMT's) and 5
+# (an island the boat goes to); their doors stay shut, as the road's. Pieces as the road's (15 palettes, 1023 tiles; map 6
+# in two, no wider than FoMT's widest map, 176).
+D3, BEACH, D6, D7, D9 = (3, 82), (4, 83), (6, 85), (7, 86), (9, 88)
+PIECES += [(D3, 0, 70), (D3, 70, 116), (D3, 116, 192),                         # 9-11
+           (BEACH, 0, 64),                                                       # 12
+           (D6, 0, 96), (D6, 96, 192),                                           # 13-14
+           (D7, 0, 58), (D7, 58, 96),                                            # 15-16
+           (D9, 0, 96)]                                                          # 17
+FIRST_BATCH = 9                                   # pieces made before the mansion's rooms (their numbers stay as they were)
+MANSION_ROOMS = 6                                 # mansion.ROOMS: the pieces after them come after their numbers
+ROW = 6                                           # PIECES[:ROW]: the road and Vesta's, joined east to west; the trail east of it
+EAST = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5),   # (piece, the piece east of it): on the same DS rows
+        (9, 10), (10, 11), (13, 14), (15, 16), (17, 15)]
+NORTH = [(0, 8, 0), (8, 7, 0), (7, 6, 0),         # (piece, the piece north of it, north's DS column - south's): the road's
+         (10, 1, 0), (11, 3, 0), (12, 11, 96),    # stairs and the mansion's way down meet in the same DS columns (23-40)
+         (13, 4, 0), (14, 5, 0), (5, 15, -64), (3, 17, -160)]
+ORDER = [3, 2, 1, 0, 4, 5, 8, 7, 6] + list(range(FIRST_BATCH, len(PIECES)))   # the order they are made in (the east end of
+                                                                                # the road: 581, as before)
 STEPS = {}                                        # {piece: {(DS x, y): step-on script body}}: more ways out, set
                                                   # by what comes after (mansion.py: the mansion's front door)
 MIN_H = 20                                        # nor lower (FoMT's own maps: 20 at least)
 VALLEY = places.FIRST_PLACE + 1                   # 581, after the trail
-LOCATION = {i: VALLEY + ORDER.index(i) for i in range(len(PIECES))}
+LOCATION = {i: VALLEY + ORDER.index(i) + (MANSION_ROOMS if i >= FIRST_BATCH else 0) for i in range(len(PIECES))}
 ARRIVE = 2                                        # one arrives this many tiles in from a place's side
 PACK_TRIES = 3000                                 # orders tried when a place's colours are hard to fit
 MIN_W = 30                                        # no place narrower than the screen (FoMT's own maps: 30 at least)
@@ -67,8 +87,14 @@ SPRING, SUMMER, FALL, WINTER = range(4)                                  # FoMT'
 # The mansion's fountain spray (Seth: only the basin's water moved, 2026-12-18): the DS game swaps layer 2's tile
 # words there, a 6 x 6 block at column 29, row 27, between four of the map file's stamps (s7: 8, 9, 6, 7, a new one
 # every 8 frames; seen in the running game). FoMT's animations change tiles, not tile words, so here each of the
-# block's cells gets a tile of its own and those tiles play the stamps' frames
-SPRAY = {k: ((29, 27), (8, 9, 6, 7), 8) for k in (0, 79)}
+# block's cells gets a tile of its own and those tiles play the stamps' frames (cells that show the same words in every
+# frame share one: the waterfall's)
+# The waterfall (map 7; 2026-12-19, seen in the running game: a new frame every 4): layer 2's columns 3-20, rows 0-24,
+# two 9-wide stamps side by side; each 4 rows are stamp 8 + f's first 3 (rows 1-3) under stamp f (row 0, and the 4th
+# row of stamp 8 + f is stamp f's), f = 0-7
+SPRAY = {k: ([(29, 27, (8, 9, 6, 7))], 4, 8) for k in (0, 79)}
+SPRAY.update({k: ([(x, y, tuple(range(8, 16))) for x in (3, 12) for y in range(1, 21, 4)] +
+                  [(x, y, tuple(range(8))) for x in (3, 12) for y in range(0, 25, 4)], 8, 4) for k in (7, 86)})
 
 
 def height(k): return maps.size(maps.sections(k))[1]
@@ -101,8 +127,8 @@ def stamped(s, season):
 
 
 SOLID, WATER_CODE = 1, 2
-WALKABLE = (0, 4, 0x10, 0x20, 0x24)
-RIVER = (0x61, 0x71)
+WALKABLE = (0, 4, 0x10, 0x20, 0x24, 0x08, 0x18)  # 0x08: the beach's sand (0x18: its way out north; 0x0B, its rocks' edge, solid)
+RIVER = (0x61, 0x71, 0x63, 0x90, 0x91)           # 0x63: the sea; 0x90, 0x91: map 9's river (0x81 by it: a bank)
 
 
 def to4(d):
@@ -149,7 +175,11 @@ def pal16(s, kind, p, time):
         return maps.ground_palettes()[len(maps.GROUND) * time + p - maps.GROUND[0]]
     i = base + (p - 2) * 16 if kind == 0 else base + maps.PALSET + (p - 1) * 16
     assert (2 <= p <= 16) if kind == 0 else (p >= 0), (kind, p)
-    return list(struct.unpack_from("<16H", raw, 2 * i))
+    out = list(struct.unpack_from("<16H", raw, 2 * i))
+    # the rock piles by the waterfall and the big tree (maps 7 and 9, layers 1-2 palette 15): the spring-to-fall map
+    # leaves their palette empty (the game loads it at run time: ground.bin's, grey by day), the winter map has it
+    if kind == 1 and not any(out[1:]) and s["k"] in (7, 9): return pal16(maps.sections(s["k"] + 79), kind, p, time)
+    return out
 
 
 # The trees (2026-12-18): map/mapextra.bin's first block is 12 palettes, 6 colour sets by day then the same 6 by
@@ -250,12 +280,12 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
     anims = animations(s)
     spray = {}                                   # {(x, y): the cell's tile word in each frame}
     if k in SPRAY:
-        (sx, sy), order, _ = SPRAY[k]; st = crop_stamps(s)
-        for j, v in enumerate(order):
-            w, h, words = st[v]
-            for r in range(h):
-                for c in range(w): spray.setdefault((sx + c, sy + r), []).append(words[r * w + c])
-        spray = {xy: f for xy, f in spray.items() if any(f) and x0 <= xy[0] < x1 and y0 <= xy[1] < y1}
+        placed, _, _ = SPRAY[k]; st = crop_stamps(s)
+        for sx, sy, order in placed:             # later ones over earlier ones
+            for r in range(st[order[0]][1]):
+                for c in range(st[order[0]][0]):
+                    spray[sx + c, sy + r] = [st[v][2][r * st[v][0] + c] for v in order]
+        spray = {xy: tuple(f) for xy, f in spray.items() if any(f) and x0 <= xy[0] < x1 and y0 <= xy[1] < y1}
     def anim_of(L, n): return next((j for j, (kind, ts, _, _) in enumerate(anims) if kind == int(L > 0) and n in ts), None)
     under = {xy: v for xy, v in under.items() if xy not in spray and all(anim_of(1, w & 1023) is None for w in v if w)}
     merged = {xy: v for xy, v in under.items() if v[0]}                   # both: one tile, made in colours (below)
@@ -267,6 +297,7 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
             for x in range(x0, x1):
                 if L == 2 and (x, y) in spray: continue
                 e = entry(L, x, y); w = e[-1] if isinstance(e, tuple) else e; p = w >> 12
+                if e == 0: continue                  # nothing (map 3's ground under its tower and tanks: what is over it hides it)
                 n, d = pixels(L, e)
                 if L and n == 0: continue
                 j = anim_of(L, n) if isinstance(n, int) else None
@@ -329,20 +360,20 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
                         for f in frames for p in ps for d in f)
         n = len(ts) * len(ps)
         out.append((len(tiles), data, n, delay)); tiles += [data[32 * i:32 * i + 32] for i in range(n)]
-    cells = sorted(spray, key=lambda xy: (xy[1], xy[0]))
+    cells = sorted(set(spray.values()))          # the frames' words of each tile (cells showing the same share it)
     if cells:
         g = gpal("spray"); first["spray"] = (len(tiles), g)
         def frame_tile(w):
             if not w & 1023: return bytes(32)
             d = unflipped(w); return renumber(d, {v: pals[g - 1].index(colour(1, w >> 12)[v]) + 1 for v in values(d)})
-        data = b"".join(frame_tile(spray[xy][f]) for f in range(len(SPRAY[k][1])) for xy in cells)
+        data = b"".join(frame_tile(seq[f]) for f in range(SPRAY[k][1]) for seq in cells)
         out.append((len(tiles), data, len(cells), SPRAY[k][2])); tiles += [data[32 * i:32 * i + 32] for i in range(len(cells))]
     for L in range(3):
         kind = int(L > 0)
         for y in range(y0, y1):
             for x in range(x0, x1):
                 if L == 2 and (x, y) in spray:
-                    at, g = first["spray"]; layers[L].append(at + cells.index((x, y)) | g << 12); continue
+                    at, g = first["spray"]; layers[L].append(at + cells.index(spray[x, y]) | g << 12); continue
                 if L == 1 and (x, y) in merged_px:
                     g = gpal(("merged", (x, y))); px = merged_px[x, y]
                     v = [0 if c is None else pals[g - 1].index(c) + 1 for c in px]
@@ -387,15 +418,15 @@ def walkable(k, x, y, crops=False):
     s = maps.sections(k); w = maps.size(s)[0]; return s["attr"][y * w + x] in WALKABLE
 
 
-def crossing(i, crops=False):
-    """{row: (row one arrives on in piece i + 1, row one arrives on in piece i)}: the rows on which the road goes on
-    from piece i's east side into piece i + 1, both ways (the road's east end and Vesta's west end meet at the
+def crossing(i, j, crops=False):
+    """{row: (row one arrives on in piece j, row one arrives on in piece i)}: the rows on which the way goes on
+    from piece i's east side into piece j (east of it), both ways (the road's east end and Vesta's west end meet at the
     bridge). A row is a way across where both sides are open on it (the last ARRIVE + 2 columns: so the tile beside
     where one arrives is open too); one arrives on it if the row above is open too, else on the next row that is
     (FoMT's player reaches into the row above, and one put down against a wall is stuck there: Seth found it so
     on the hedge corner by the inn; between Vesta's plots he could not get across on the outer rows, and not on
     the 2-row paths above and below them: 2026-12-18; on such a path one arrives on the lower row)"""
-    (k, _), _, x1, _, H = piece(i); (k2, _), x0, _, _, H2 = piece(i + 1); assert H2 == H
+    (k, _), _, x1, _, H = piece(i); (k2, _), x0, _, _, H2 = piece(j); assert H2 == H
     a, b = range(x1 - ARRIVE - 2, x1), range(x0, x0 + ARRIVE + 2)
     open_ = lambda k, xs, y: all(walkable(k, x, y, crops) for x in xs)
     safe = lambda k, xs, y: open_(k, xs, y) and open_(k, xs, y - 1)   # FoMT's player reaches up into the row above
@@ -408,18 +439,18 @@ def crossing(i, crops=False):
     return out
 
 
-def passage(south, north, crops=False):
-    """{column: (column one arrives on in the north piece, column one arrives on in the south one)}: the DS columns
-    on which one goes from the south piece's top edge up into the north piece's bottom, both ways (as crossing, on
-    its side)"""
+def passage(south, north, dx=0, crops=False):
+    """{column: (column one arrives on in the north piece, column one arrives on in the south one)}: the south piece's
+    DS columns on which one goes from its top edge up into the north piece's bottom, both ways (as crossing, on its
+    side); dx: the north piece's DS column for a south one's, less it (different DS maps)"""
     (k, _), sx0, sx1, sy0, _ = piece(south); (k2, _), nx0, nx1, _, ny1 = piece(north)
     a, b = range(sy0, sy0 + ARRIVE + 2), range(ny1 - ARRIVE - 2, ny1)
     open_ = lambda k, x, ys: all(walkable(k, x, y, crops) for y in ys)
     safe = lambda k, x, ys: open_(k, x, ys) and open_(k, x - 1, ys) and open_(k, x + 1, ys)
     out = {}
-    for x in range(max(sx0, nx0) + 2, min(sx1, nx1) - 2):
-        if not (open_(k, x, a) and open_(k2, x, b)): continue
-        cn = next((z for z in (x, x - 1, x + 1) if safe(k2, z, b)), None)
+    for x in range(max(sx0, nx0 - dx) + 2, min(sx1, nx1 - dx) - 2):
+        if not (open_(k, x, a) and open_(k2, x + dx, b)): continue
+        cn = next((z for z in (x + dx, x + dx - 1, x + dx + 1) if safe(k2, z, b)), None)
         cs = next((z for z in (x, x - 1, x + 1) if safe(k, z, a)), None)
         if cn is not None and cs is not None: out[x] = (cn, cs)
     return out
@@ -440,44 +471,60 @@ def terrain(i, script, crops=False):
     ('west', 'east': on to the next place, arriving on that row; 'north', 'south': on that DS column; 'trail')"""
     (k, kw), x0, x1, y0, y1 = piece(i); s = maps.sections(k); w = maps.size(s)[0]; a = s["attr"]; out = []
     assert maps.sections(kw)["attr"] == a
-    west = crossing(i - 1, crops) if 0 < i < ROW else {}
-    east = crossing(i, crops) if i < ROW - 1 else {y: None for y in to_trail_rows()} if i == ROW - 1 else {}
-    north = next((passage(i, n, crops) for s_, n in NORTH if s_ == i), {})
-    south = next((passage(s_, i, crops) for s_, n in NORTH if n == i), {})
+    west, east, north, south = {}, {}, {}, {}    # {row or column on this piece's edge: (the piece one goes on to, where in it)}
+    for p, q in EAST:
+        if q == i: west.update({y: (p, ra) for y, (rb, ra) in crossing(p, i, crops).items()})
+        if p == i: east.update({y: (q, rb) for y, (rb, ra) in crossing(i, q, crops).items()})
+    if i == ROW - 1: east = {y: None for y in to_trail_rows()}
+    for p, q, dx in NORTH:
+        if p == i: north.update({x: (q, cn) for x, (cn, cs) in passage(i, q, dx, crops).items()})
+        if q == i: south.update({x + dx: (p, cs) for x, (cn, cs) in passage(p, i, dx, crops).items()})
     for y in range(y0, y1):
         for x in range(x0, x1):
             v = a[y * w + x]
-            if x == x0 and y in west: out.append(script("west", west[y][1]) << 2); continue
+            if x == x0 and y in west: out.append(script("west", west[y]) << 2); continue
             if x == x1 - 1 and y in east:
-                out.append((script("trail", None) if east[y] is None else script("east", east[y][0])) << 2); continue
+                out.append((script("trail", None) if east[y] is None else script("east", east[y])) << 2); continue
             if (x, y) in STEPS.get(i, {}): out.append(script("step", (x, y)) << 2); continue
-            if y == y0 and x in north: out.append(script("north", north[x][0]) << 2); continue
-            if y == y1 - 1 and x in south: out.append(script("south", south[x][1]) << 2); continue
+            if y == y0 and x in north: out.append(script("north", north[x]) << 2); continue
+            if y == y1 - 1 and x in south: out.append(script("south", south[x]) << 2); continue
             edge = x in (x0, x1 - 1) or y in (y0, y1 - 1)
             out.append(WATER_CODE if v in RIVER else SOLID if not walkable(k, x, y, crops) or edge else 0)
     return out
 
 
+def body(i, kind, to):
+    """the step-on script of piece i's way out: kind (terrain's), to: (the piece one goes on to, the row or column)"""
+    if kind == "step": return STEPS[i][to]
+    if kind == "trail": return places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3))
+    t, at = to
+    if kind == "east":                          # on into the place east, ARRIVE tiles in
+        return places.step(3, places.warp(LOCATION[t], 8 * ARRIVE, 8 * (at - piece(t)[3]), 3))
+    if kind == "north":                         # up into the place north, ARRIVE tiles up from its bottom (at: column)
+        return places.step(1, places.warp(LOCATION[t], 8 * (at - piece(t)[1]), 8 * (tall(t) - 1 - ARRIVE), 1))
+    if kind == "south":                         # down into the place south, ARRIVE tiles down from its top
+        return places.step(0, places.warp(LOCATION[t], 8 * (at - piece(t)[1]), 8 * ARRIVE, 0))
+    return places.step(2, places.warp(LOCATION[t], 8 * (width(t) - 1 - ARRIVE), 8 * (at - piece(t)[3]), 2))
+
+
+SCRIPTS = {}                                     # {(piece, kind, to): script number}: shared by both batches
+
+
 def add_valley(rom, b):
-    """b: places.Builder (after the trail's)"""
-    scripts = {}
-    def script(i, kind, y):
-        if (i, kind, y) not in scripts:
-            if kind == "step": body = STEPS[i][y]
-            elif kind == "trail": body = places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3))
-            elif kind == "east":                    # on into the next place east, ARRIVE tiles in
-                body = places.step(3, places.warp(LOCATION[i + 1], 8 * ARRIVE, 8 * (y - piece(i + 1)[3]), 3))
-            elif kind == "north":                   # up into the place north, ARRIVE tiles up from its bottom (y: column)
-                n = next(n for s_, n in NORTH if s_ == i); nx0 = piece(n)[1]
-                body = places.step(1, places.warp(LOCATION[n], 8 * (y - nx0), 8 * (tall(n) - 1 - ARRIVE), 1))
-            elif kind == "south":                   # down into the place south, ARRIVE tiles down from its top
-                s_ = next(s_ for s_, n in NORTH if n == i); sx0 = PIECES[s_][1]
-                body = places.step(0, places.warp(LOCATION[s_], 8 * (y - sx0), 8 * ARRIVE, 0))
-            else:
-                body = places.step(2, places.warp(LOCATION[i - 1], 8 * (width(i - 1) - 1 - ARRIVE), 8 * (y - piece(i - 1)[3]), 2))
-            scripts[i, kind, y] = b.script(body)
-        return scripts[i, kind, y]
-    for i in ORDER:
+    """b: places.Builder (after the trail's): the first pieces (their numbers as before)"""
+    add_pieces(b, ORDER[:FIRST_BATCH])
+
+
+def add_more(rom, b):
+    """b: places.Builder (after the mansion's rooms): the rest of the valley"""
+    add_pieces(b, ORDER[FIRST_BATCH:])
+
+
+def add_pieces(b, order):
+    def script(i, kind, to):
+        if (i, kind, to) not in SCRIPTS: SCRIPTS[i, kind, to] = b.script(body(i, kind, to))
+        return SCRIPTS[i, kind, to]
+    for i in order:
         seasons, x0, x1, y0, y1 = piece(i); tall(i)
         records, anims = [], []
         k, kw = seasons                          # with crops or trees: a map for each season (spring, summer, fall)
