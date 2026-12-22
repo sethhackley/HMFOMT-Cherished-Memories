@@ -4,12 +4,13 @@ roms/HMDS.nds at build time (nothing of it is kept here), for the FoMT items of 
 HMDS asks its engine (script call 0x80, 020B6960) for a reaction category: a few items by their own rule (the four
 pieces of jewellery 10, the four beauty things 11, Perfume 12), the rest from a table of 138 people to a row
 (0219B7F0, a byte per row and person). Rows run in the order of the item names (message/itemmsgE.bin) but for a few
-names that have none; ROWS says which row a name has. Lumina is person 7 (column 5), Romana 5 (3), Sebastian 6 (4)."""
+names that have none; ROWS says which row a name has. Lumina is person 7 (column 5), Romana 5 (3), Sebastian 6 (4),
+Daryl 22 (20), Leia 49 (47)."""
 import re, struct
 from . import nds
 
 TABLE, PEOPLE = 0x0219B7F0, 138                      # the table: a row of PEOPLE bytes per item
-COLUMN = {"Lumina": 5, "Romana": 3, "Sebastian": 4}  # (HMDS's own person numbers 7, 5, 6: 020B621C)
+COLUMN = {"Lumina": 5, "Romana": 3, "Sebastian": 4, "Daryl": 20, "Leia": 47}  # (HMDS's own person numbers 7, 5, 6, 22, 49: 020B621C)
 JEWELLERY, BEAUTY, PERFUME = 10, 11, 12             # 020B6960's own rule, before the table
 RULE = {"Bracelet": JEWELLERY, "Choker": JEWELLERY, "Earrings": JEWELLERY, "Brooch": JEWELLERY,
         "Dress": BEAUTY, "Facial Pack": BEAUTY, "Skin Lotion": BEAUTY, "Sun Block": BEAUTY, "Perfume": PERFUME}

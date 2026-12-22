@@ -17,13 +17,24 @@ rule: none of HMDS's code, none of its bugs):
 - meeting them (Seth's wish, 2026-12-19): the first talk is their introduction (INTRO, new lines), as FoMT's townspeople
 - their birthdays (Seth's wish, 2026-12-19) are HMDS's (birthdays()), which FoMT's birthday of a person (0809FE74, behind
   Func07E) now gives for them too: a present on the day gets HMDS's birthday answer and counts 5 times, as in both games
+- Daryl and Leia (Seth's wish, 2026-12-21): the same, in Daryl's lab and Leia's bath under it (interiors.py), as guests of
+  Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import re, struct, subprocess
-from . import chara, dstext, faces, gifts, mansion, nds, places, valley
+from . import chara, dstext, faces, gifts, interiors, mansion, nds, places, valley
 
-# (name, place, HMDS block, HMDS script of their everyday talk)
-PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242)]
-assert [p[1] for p in PEOPLE] == list(range(PEOPLE[0][1], PEOPLE[0][1] + len(PEOPLE)))   # people.c: places DS_FIRST on
+# (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
+# guests of a place: the game has 100 places (0-99, all taken now; the scene keeps them at fixed slots, with its own
+# fields right after), so a guest shares one with a host who never goes where the guest is: when the farmer is in one of
+# GUESTS' locations, the place holds the guest's own person (pictures, talk, day, record), elsewhere the host's (people.c)
+PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242),
+          ("Daryl", 96, 18, 1121), ("Leia", 95, 45, 1225)]
+LAB, LEIAS = interiors.LOCATION[interiors.LAB], interiors.LOCATION[interiors.BASEMENT]       # (BASEMENT: basement.c's flags)
+GUESTS = {"Daryl": ("Sebastian", (LAB,)), "Leia": ("Romana", (LEIAS,))}    # whose place, where
+HOSTS = [p for p in PEOPLE if p[0] not in GUESTS]
+assert PEOPLE[:len(HOSTS)] == HOSTS and [p[1] for p in HOSTS] == list(range(HOSTS[0][1], HOSTS[0][1] + len(HOSTS)))
+EXTRA = 100                                      # the guests' records (Func07F...), past the places: people.c's ds_friend_hook
+RECORD = {p[0]: p[1] if p[0] not in GUESTS else EXTRA + i - len(HOSTS) for i, p in enumerate(PEOPLE)}
 NAME = 43                                        # Proc02D: the game's names go to 42
 ANIM = 2800                                      # past hooks.s's BED_ANIM (2700) and its 12
 FRAME = 0xF100                                   # past hooks.s's 0xF000 and its 3
@@ -37,18 +48,19 @@ DOWN, UP, LEFT, RIGHT = range(4)
 # +10, then the day last seen to (2 bytes). The basement's first level clears STORE only below WIPE_END in this build.
 STORE_AT = 713
 WIPE_END = STORE_AT
-STORE_END = STORE_AT + 4 + 3 * len(PEOPLE) + 2
+STORE_END = STORE_AT + 4 + 3 * len(HOSTS) + 2 + 2 + 3 * len(GUESTS)   # the guests' after the last day (people.c's DS_STORE2)
 assert STORE_END <= 1000                         # basement.c's MAGIC
 BASEMENT = [f"-DWIPE_END={WIPE_END}"]
 BIRTHDAYS = 0x0215A6D0                           # HMDS arm9: a person's birthday, season * 30 + day - 1, by 020A7834's number
-HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7}         # HMDS's numbers for people (gifts.py's table's columns too)
+HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7, "Daryl": 22, "Leia": 49}   # HMDS's numbers for people (their scripts' own: call 0x6a)
 BIRTHDAY_FUNC = 0x9FE74                          # FoMT's birthday of a person (Func07E: the date's byte 0x11 & 0x7F, season | day - 1 << 2), 1-42
 BIRTHDAY_OLD = bytes.fromhex("f0b557464e464546")
 
 
 def birthdays():
-    """[(season from 0, day from 1)] for PEOPLE, from HMDS's own table (Romana Spring 2, Sebastian Fall 23, Lumina Spring 29)"""
-    a = nds.arm9(); index = {5: 3, 6: 4, 7: 5}   # 020A7834: person -> row, worked out from its code (HMDS person - 2 for these)
+    """[(season from 0, day from 1)] for PEOPLE, from HMDS's own table (Romana Spring 2, Sebastian Fall 23, Lumina Spring 29,
+    Daryl Summer 29, Leia Summer 30)"""
+    a = nds.arm9(); index = {5: 3, 6: 4, 7: 5, 22: 20, 49: 47}   # 020A7834: person -> row, from its code (HMDS person - 2 for these)
     out = []
     for name, *_ in PEOPLE:
         b = a[BIRTHDAYS - 0x02000000 + index[HMDS_PERSON[name]]]; out.append((b // 30, b % 30 + 1))
@@ -145,7 +157,10 @@ def days():
     lumina = visit(CLOCK(13), (45, 17), DOWN, CLOCK(15), piano, piano)        # in front of the house: further right,
     romana = visit(CLOCK(10), (47, 13), DOWN, CLOCK(12), desk, desk)          # the cherry trees hide one
     sebastian = visit(CLOCK(8), (47, 17), RIGHT, CLOCK(11), kitchen, hall)    # his flowers
+    lab, bath = spot(LAB, 25, 10, UP), spot(LEIAS, 24, 10, DOWN)       # at his desk; in her bath (36's 25, 10; 37's tank)
     return {
+        "Daryl": ([(0, lab), night], [(0, lab), night]),
+        "Leia": ([(0, bath)], [(0, bath)]),                                   # a mermaid in a bath: there day and night
         "Lumina": ([(0, piano)] + lumina + [night], [(0, piano), night]),
         "Romana": ([(0, desk)] + romana + [night], [(0, desk), night]),
         "Sebastian": ([(0, kitchen)] + sebastian + [(CLOCK(17), kitchen), (CLOCK(21), bed), night],
@@ -259,7 +274,6 @@ def festival_days():
     from 22:00)"""
     dry = {name: d[0] for name, d in days().items()}
     outdoors = (valley.LOCATION[6], valley.LOCATION[7])
-    base = {"Lumina": None, "Romana": None, "Sebastian": None}
     out = []
     for j, (name, _, season, day, start, end, cell, facing, _) in enumerate(FESTIVALS):
         there = to_beach(cell)
@@ -296,10 +310,16 @@ LINES = {                                        # each: (HMDS's line numbers, t
         "room": [([22, 23], 0)],
         "garden": [([16, 17], 3)],
     },
+    # Daryl's lab talk (script 1121; not his married talk, not his lines when out with her)
+    "Daryl": {"home": [([0], 2), ([13], 0), ([23], 0), ([24, 25], 2), ([26, 27], 0)]},
+    # Leia's in the basement (script 1225's 90-98: not her married talk, the boy's wife's, her romance from 99, nor what
+    # she says back in the sea)
+    "Leia": {"home": [([90, 91], 0), ([92, 93], 5), ([94, 95], 3), ([96, 97], 1), ([98], 1)]},
 }
 # HMDS's expressions (console/face.bin): Lumina 0 as ever, 1 laughing, 2 sulking, 4 glad, 5 shy; Romana 0, 1 laughing,
-# 2 cross; Sebastian 0, 1 laughing, 3 worried (the others are a stand-in bear's)
-FACE_SECTION = {"Lumina": 6, "Romana": 4, "Sebastian": 5}   # face.bin's sections: character.bin's blocks + 1
+# 2 cross; Sebastian 0, 1 laughing, 3 worried; Daryl 0, 1 laughing, 2 cross; Leia 0, 1 laughing, 2 cross, 3 sad, 4 glad,
+# 5 unsure (the others are a stand-in bear's)
+FACE_SECTION = {"Lumina": 6, "Romana": 4, "Sebastian": 5, "Daryl": 23, "Leia": 46}   # face.bin's sections
 FACES_PACK = 0x0852D984                          # FoMT's portraits: a pack, Proc030's number its animation
 FACES_REFS = (0xADC7C, 0xADD00, 0xADD3C)         # the code's three words that point at it
 
@@ -323,11 +343,18 @@ GIFTS = {
                9: (9, 2, -3, -3), 10: (10, 1, 3, 1), 11: (11, 1, 3, 1), 12: (12, 1, 9, 3)},
     "Sebastian": {1: (3, 1, 9, 3), 2: (4, 1, 3, 1), 3: (5, 0, 1, 0), 4: (6, 3, -3, -3), 5: (7, 3, -9, -9), 8: (8, 0, 1, 1),
                   10: (9, 1, 3, 1), 11: (10, 1, 3, 1), 12: (11, 1, 3, 1)},
+    # Daryl's script gives both amounts itself; he has no answer for HMDS's 0, so a favourite is one he likes (1)
+    "Daryl": {0: (3, 1, 9, 3), 1: (3, 1, 9, 3), 2: (4, 1, 3, 1), 3: (5, 0, 1, 0), 4: (6, 0, -3, -3), 5: (7, 2, -9, -9),
+              8: (8, 0, 1, 1), 9: (9, 0, -3, -3), 10: (10, 0, -3, -3), 11: (11, 0, -3, -3), 12: (12, 0, -3, -3)},
+    # Leia's is built as Lumina's (the second of each two lines the unmarried one), and so are her amounts
+    "Leia": {0: (11, 1, 9, 3), 1: (13, 1, 9, 3), 2: (15, 1, 3, 1), 3: (17, 0, 1, 0), 4: (19, 5, -3, -3), 5: (21, 2, -9, -9),
+             6: (23, 3, -20, -20), 8: (25, 1, 1, 1), 9: (27, 5, -3, -3), 10: ([29, 30], 1, 9, 3), 11: (32, 1, 3, 1),
+             12: (34, 1, 9, 3)},
 }
 # on their birthday, for a present they like or think fine (HMDS's categories 0-3, as FoMT's 1-3): then worth 5 times (both
 # games). HMDS's own lines, but Sebastian's (his line 2: "For me? Are you sure? Thank you very much.") never says it is his
 # birthday, so his is new (Seth's wish, 2026-12-19), in HMDS's way of writing (\x81c its "...")
-BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1),
+BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1), "Daryl": (2, 1), "Leia": (7, 4),
                  "Sebastian": (b"A birthday present?\nFor me?\nOh my\x81c\x05At my age, I seldom get one.\nThank you very much, truly.\x05", 1)}
 # the first time she talks to them, as FoMT's townspeople (Func086, then Proc083 marks them met; a present waits for the next
 # talk): neither game has these (FoMT has no villa; HMDS's three never introduce themselves), so they are new (Seth's wish,
@@ -339,6 +366,11 @@ INTRO = {
                b"Mind your manners here.\nSebastian will see to\nanything you need.\x05", 0),
     "Sebastian": (b"Welcome to the villa.\nI am Sebastian, butler to\nMs. Romana and Miss Lumina.\x05\x0c"
                   b"If there is anything you\nneed, please do not\nhesitate to ask.\x05", 1),
+    # HMDS has none for Daryl: new, as the villa's
+    "Daryl": (b"Hmm? Who are you?\nAh, the farmer from\nMineral Town.\x05\x0cI'm Daryl. I'm a scientist,\nand this is my laboratory.\x05\x0c"
+              b"Don't touch anything!\nIt's all for my research.\x05", 0),
+    # Leia's is HMDS's own, from meeting her in the basement (script 281)
+    "Leia": ([(281, 0), (281, 2), (281, 3), (281, 6), (281, 8), (281, 13)], 0),
 }
 NEUTRAL, ANIMAL = 3, 8                           # an item HMDS has not (Honey, Miso Soup...): as one it thinks nothing of;
                                                  # an animal in the farmer's arms (Func041 2, 3): HMDS's for animals
@@ -347,6 +379,8 @@ FOMT_KEPT = [37, 38, 39, *range(59, 79), 80, 82, 84, 93, 94]   # articles FoMT's
                                                  # var_0 = 6: the jewels, the girls' things, albums, Photo, Invitation...)
 
 ROOM = {"Lumina": LUMINA_ROOM, "Romana": ROMANA_ROOM, "Sebastian": KITCHEN}
+HATCH_FRIENDS = 30                               # Daryl's friendship that opens the hatch to the basement (Seth: once a friend)
+HATCH_NO = 23                                    # his "Hey you, don't touch anything around here." (script 1121)
 WIDTH, NAME_WIDTH, PAGE = 28, 12, 3              # goddess.check's: 28 characters a line (the farmer's name as 12), 3 lines a page
 
 
@@ -390,7 +424,8 @@ def wrap(page):
 
 def fomt_text(strings, numbers):
     """the lines (their numbers in HMDS's script, or text of our own written as HMDS's), as one mary string: pages of at most 3 lines"""
-    pages = [p for n in numbers for page in words(strings[n] if isinstance(n, int) else n) for p in wrap(page)]
+    line = lambda n: strings[n] if isinstance(n, int) else dstext.strings(n[0])[n[1]] if isinstance(n, tuple) else n
+    pages = [p for n in numbers for page in words(line(n)) for p in wrap(page)]
     out = r"\x05\x0C".join(r"\r\n".join(escape(l) for l in p) for p in pages) + r"\x05"
     return out
 
@@ -406,7 +441,7 @@ def escape(b):
     return out
 
 
-def talk(name, place, title, first_face):
+def talk(name, place, rec, title, first_face):
     """first_face: the number FoMT's portraits give the first of faces_used(). Holding something they take: their answer
     to it, then the friendship it is worth (FoMT's: a wrapped one a quarter more) and it is theirs (not an animal);
     else what they say that day, which counts as talked to (FoMT's Proc083). The last look at the record (Func07F) puts what
@@ -424,7 +459,7 @@ def talk(name, place, title, first_face):
         cases[kind] = []
         for i, (numbers, e) in enumerate(sets):
             const(f"{kind.upper()}_{i}", numbers); cases[kind].append((f"{kind.upper()}_{i}", face(e)))
-    for c, (line, e, _, _) in GIFTS[name].items(): const(f"GIFT_{c}", [line])
+    for c, (line, e, _, _) in GIFTS[name].items(): const(f"GIFT_{c}", line if isinstance(line, list) else [line])
     for j, f in enumerate(FESTIVALS):            # on the beach on a festival: HMDS's line(s) for it
         if f[0] != name: continue
         cases[f"fest{j}"] = []
@@ -456,8 +491,19 @@ def talk(name, place, title, first_face):
     {choose(f"fest{j}").replace(chr(10) + "            ", chr(10) + "                ")}            }}
 """ for i, j in enumerate(j for j, f in enumerate(FESTIVALS) if f[0] == name))
     line, e = BIRTHDAY_LINE[name]; const("BIRTHDAY", [line])
-    const("INTRO", [INTRO[name][0]])
+    const("INTRO", INTRO[name][0] if isinstance(INTRO[name][0], list) else [INTRO[name][0]])
     liked = " || ".join(f"var_1 == {c}" for c in (0, 1, 2, 3) if c in GIFTS[name])
+    places_ = [(BEACH, festival)] if festival else []
+    places_ += [(valley.LOCATION[6], choose("garden"))] if "garden" in kinds else []
+    places_ += [(ROOM[name], choose("room"))] if "room" in kinds else []
+    where = "".join(f"""        {'if' if i == 0 else 'else if'} GetEntityLocation({place}) == {loc}
+        {{
+{body}        }}
+""" for i, (loc, body) in enumerate(places_))
+    where += f"""        else
+        {{
+{choose("home")}        }}
+""" if places_ else choose("home")
     worth = lambda k: "".join(f"                case {c}\n                {{\n                    var_2 = {g[k]}\n                }}\n" for c, g in GIFTS[name].items())
     return f"""{consts}    var var_0, var_1, var_2
     var_0 = GetEntityFacing({place})
@@ -465,12 +511,12 @@ def talk(name, place, title, first_face):
     TalkOpen()
     Proc02D({title})
     var_1 = {NOT_TAKEN}
-    if Func086({place}) == 0
+    if Func086({rec}) == 0
     {{
         Proc030({face(INTRO[name][1])})
         TalkMessage(INTRO)
         TalkClose()
-        Proc083({place})
+        Proc083({rec})
         var_1 = -1
     }}
     else if Func040() == 0
@@ -491,7 +537,7 @@ def talk(name, place, title, first_face):
     }}
     if var_1 != {NOT_TAKEN} && var_1 != -1
     {{
-        if ({liked}) && Func07E({place})
+        if ({liked}) && Func07E({rec})
         {{
             Proc030({face(e)})
             TalkMessage(BIRTHDAY)
@@ -503,7 +549,7 @@ def talk(name, place, title, first_face):
 {answers}            }}
         }}
         var_2 = 0
-        if Func088({place}) == 0
+        if Func088({rec}) == 0
         {{
             switch var_1
             {{
@@ -515,7 +561,7 @@ def talk(name, place, title, first_face):
             {{
 {worth(3)}            }}
         }}
-        if Func07E({place})
+        if Func07E({rec})
         {{
             var_2 *= 5
         }}
@@ -523,32 +569,20 @@ def talk(name, place, title, first_face):
         {{
             var_2 = var_2 + var_2 / 4
         }}
-        Proc080({place}, var_2)
+        Proc080({rec}, var_2)
         TalkClose()
         if var_1 != {ANIMAL}
         {{
             Proc046()
         }}
-        Proc087({place})
+        Proc087({rec})
     }}
     else if var_1 == {NOT_TAKEN}
     {{
-        if GetEntityLocation({place}) == {BEACH}
-        {{
-{festival}        }}
-        else if GetEntityLocation({place}) == {valley.LOCATION[6]}
-        {{
-{choose("garden")}        }}
-        else if GetEntityLocation({place}) == {ROOM[name]}
-        {{
-{choose("room")}        }}
-        else
-        {{
-{choose("home")}        }}
-        TalkClose()
-        Proc083({place})
+{where}        TalkClose()
+        Proc083({rec})
     }}
-    var_2 = Func07F({place})
+    var_2 = Func07F({rec})
     SetEntityFacing({place}, var_0)
 """
 
@@ -556,9 +590,10 @@ def talk(name, place, title, first_face):
 # --- their pictures
 def palette_row(b, ext, row):
     """a row of HMDS's OBJ extended palette ext, as the running game builds it in VRAM (checked for 3 by its colours on
-    screen; 2 by its first rows, the same way): rows 0-13 run on from the file's row FIRST[ext], row 14 is the file's
+    screen; 2 by its first rows, the same way; 4 and 5 by Daryl's and Leia's colours, as their portraits': 3, 4 and 5
+    take 14 rows each from 28, 2 the 10 before): rows 0-13 run on from the file's row FIRST[ext], row 14 is the file's
     ext + 9, row 15 its ext + 2"""
-    FIRST = {2: 18, 3: 28}
+    FIRST = {2: 18, 3: 28, 4: 42, 5: 56}
     file_row = FIRST[ext] + row if row < 14 else ext + (9 if row == 14 else 2)
     o = len(b) - 32 * chara.PALETTES + 32 * file_row
     return bytes(b[o:o + 32])
@@ -588,13 +623,14 @@ def pictures():
         t, p = frames_of(b, block); first = len(tiles); tiles += t; pals.append(p); owner += [who] * len(t)
         for base in (0, 4):                                                  # standing, walking
             for f in range(4):
+                assert all(cell < 12 for cell, _ in ds_anims[base + DS_FACING[f]])
                 anims.append([(FRAME + first + cell, shown) for cell, shown in ds_anims[base + DS_FACING[f]]])
     return anims, tiles, pals, owner
 
 
 # --- the code
 def data_header(anims, tiles, pals, owner, names):
-    out = [f"#define DS_ANIMS {len(anims)}\n#define DS_FRAMES {len(tiles)}\n#define DS_PEOPLE {len(PEOPLE)}\n"]
+    out = [f"#define DS_ANIMS {len(anims)}\n#define DS_FRAMES {len(tiles)}\n#define DS_PEOPLE {len(PEOPLE)}\n#define DS_HOSTS {len(HOSTS)}\n"]
     out.append("static const u16 ds_steps[] = {" + ", ".join(f"{f}, {n}" for a in anims for f, n in a) + "};\n")
     starts, k = [], 0
     for a in anims: starts.append(k); k += len(a)
@@ -633,6 +669,9 @@ def routines_header(talks):
     out.append("const u8 ds_festival[DS_FESTIVALS] = {" + ", ".join(str(f[2] | (f[3] - 1) << 2) for f in FESTIVALS) + "};\n")
     out.append("static const u16 ds_talk[DS_PEOPLE] = {" + ", ".join(map(str, talks)) + "};\n")
     out.append("static const u8 ds_place[DS_PEOPLE] = {" + ", ".join(str(p[1]) for p in PEOPLE) + "};\n")
+    names = [p[0] for p in PEOPLE]               # a guest's host, and where the guest is in the place instead (two locations)
+    out.append("static const u8 ds_host[DS_PEOPLE] = {" + ", ".join(str(names.index(GUESTS[n][0]) if n in GUESTS else i) for i, n in enumerate(names)) + "};\n")
+    out.append("static const u16 ds_where[DS_PEOPLE][2] = {" + ", ".join("{%d, %d}" % ((GUESTS[n][1] * 2)[:2] if n in GUESTS else (0xFFFF, 0xFFFF)) for n in names) + "};\n")
     out.append("const u8 ds_birthday[DS_PEOPLE] = {" + ", ".join(str(s | (d - 1) << 2) for s, d in birthdays()) + "};\n")
     return "".join(out)
 
@@ -643,10 +682,32 @@ NAME_FUNC = 0x9FE3C                              # 0809FE3C: a name by number, 0
 NAME_OLD = bytes.fromhex("00b500222a2900d8")
 
 
+def hatch(rom):
+    """pressing A at the lab's hatch: down to the basement once Daryl is a friend, else his word about touching things"""
+    first_face = struct.unpack_from("<H", rom, FACES_PACK - 0x08000000)[0]
+    name = [p[0] for p in PEOPLE].index("Daryl"); face = first_face + faces_used().index(("Daryl", 0))
+    return f"""    const NO = "{fomt_text(dstext.strings(1121), [HATCH_NO])}"
+    if Func07F({RECORD["Daryl"]}) >= {HATCH_FRIENDS}
+    {{
+{interiors.down_hatch()}    }}
+    else
+    {{
+        TalkOpen()
+        Proc02D({NAME + name})
+        Proc030({face})
+        TalkMessage(NO)
+        TalkClose()
+    }}
+"""
+
+
+interiors.PRESS[interiors.LAB] = {cell: hatch for cell in interiors.HATCH}
+
+
 def add_people(rom, b):
     """b: places.Builder (after the mansion's). Their talk scripts now, the code when the places are put in."""
     first_face = struct.unpack_from("<H", rom, FACES_PACK - 0x08000000)[0]      # after FoMT's portraits
-    talks = [b.script(talk(name, place, NAME + i, first_face)) for i, (name, place, _, _) in enumerate(PEOPLE)]
+    talks = [b.script(talk(name, place, RECORD[name], NAME + i, first_face)) for i, (name, place, _, _) in enumerate(PEOPLE)]
     b.extra.append(lambda rom, space: install(rom, space, talks))
 
 
@@ -689,7 +750,7 @@ def install(rom, space, talks):
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     defs = [f"-D{k}={v:#x}" for k, v in old.items()] + [f"-DDS_ANIM={ANIM}", f"-DDS_FRAME={FRAME:#x}", f"-DDS_NAME={NAME}",
-            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
+            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_EXTRA={EXTRA}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", *defs,
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/people.c", "-lgcc", "-o", d / "people.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "people.elf", d / "people.bin")

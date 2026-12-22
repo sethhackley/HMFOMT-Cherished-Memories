@@ -23,14 +23,17 @@ BUILDINGS = [
     ("the Blue Bar", (2, 81, 53), [22]),
     ("the Inner Inn", (2, 124, 57), [25, 27, 32, 29, 30, 31]),
     ("Cody's trailer", (3, 106, 14), [35]),
-    ("Gustafa's yurt", (3, 169, 28), [44]),
+    ("Gustafa's yurt", (3, 169, 28), [34]),         # 34 (Seth: 44, first put here, is the archaeologist's tent)
     ("Daryl's lab", (3, 67, 60), [36]),
     ("the house on the hill", (6, 64, 28), [42]),                    # Galen and Nina's?
     ("Vesta's house", (8, 61, 25), [39, 40]),
     ("Vesta's storehouse", (8, 75, 25), [41]),
 ]
-# Not yet: 37, the lab's basement (Leia's), behind a hatch HMDS opens in the lab once Daryl is a friend (Seth remembers;
-# the hatch is not in 36's map): for when Daryl comes. Its stairs up (7-9, 7) lead back up.
+# 37, the lab's basement (Leia's), behind the hatch HMDS opens in the lab once Daryl is a friend (Seth remembers): the
+# metal hatch left of the lab's desk (36's cells 6-9, 8-11, solid), right over the basement's stairs (7-9, 7). Pressing A
+# at it is people.py's (it asks Daryl's friendship): PRESS. Up the stairs one comes out below it.
+BASEMENT, LAB, HATCH = 37, 36, [(x, y) for y in range(8, 12) for x in range(6, 10)]
+BELOW_HATCH = (8, 13)
 # ways between rooms, both directions: (map, a way's top-left cell): a way out (0x10) or a door's mat (0x20)
 LINKS = [
     ((17, (27, 11)), (18, (27, 12))), ((19, (27, 11)), (20, (27, 14))), ((23, (14, 6)), (24, (14, 25))),
@@ -38,7 +41,8 @@ LINKS = [
     ((25, (11, 7)), (27, (14, 27))), ((25, (33, 7)), (32, (14, 29))),
     ((29, (11, 15)), (30, (14, 23))), ((29, (32, 15)), (31, (14, 23))),
 ]
-ROOMS = [k for _, _, rooms in BUILDINGS for k in rooms]
+ROOMS = [k for _, _, rooms in BUILDINGS for k in rooms] + [BASEMENT]       # the basement last: the others keep their numbers
+PRESS = {}                                       # {map: {cell: f(rom) -> press-A script body}}: people.py's hatch
 LOCATION = {k: FIRST + i for i, k in enumerate(ROOMS)}
 assert len(set(ROOMS)) == len(ROOMS)
 
@@ -50,11 +54,15 @@ def at(k, x, y):
     s = maps.sections(k); w = size(k)[0]; return s["attr"][y * w + x]
 
 
+# ways out a map has but does not mark: the yurt's door, the bottom edge of its floor
+UNMARKED = {34: [(x, 23) for x in range(14, 18)]}
+
+
 def ways(k):
-    """{top-left cell: cells} of map k's ways out (0x10) and doors' mats (0x20), each a row of cells"""
+    """{top-left cell: cells} of map k's ways out (0x10, and UNMARKED) and doors' mats (0x20), each a row of cells"""
     w, h = size(k); out = {}
     for code in (0x10, 0x20):
-        cells = sorted((y, x) for y in range(h) for x in range(w) if at(k, x, y) == code)
+        cells = sorted((y, x) for y in range(h) for x in range(w) if at(k, x, y) == code or (code == 0x10 and (x, y) in UNMARKED.get(k, ())))
         for y, x in cells:
             key = next((c for c in out if c[1] == y and (x - 1, y) in out[c]), (x, y))
             out.setdefault(key, []).append((x, y))
@@ -64,6 +72,7 @@ def ways(k):
 def kind(k, cell):
     """how one walks onto a way, and where one arrives at it: (facing, (x, y), facing on arrival)"""
     x, y = cell
+    if (x, y) in UNMARKED.get(k, ()): return DOWN, (x + 1, y - valley.ARRIVE), UP
     if at(k, x, y) == 0x20: return UP, (x, y + 1), DOWN                                   # a door's mat
     if y + 1 < size(k)[1] and at(k, x + 1, y + 1) in valley.WALKABLE:                     # stairs or a ladder above it
         return UP, (x + 1, y + valley.ARRIVE), DOWN
@@ -89,7 +98,7 @@ def go(k, cell):
 
 def bottom(k):
     """the way out at the bottom of map k"""
-    h = size(k)[1]; (cell,) = [c for c in ways(k) if c[1] == h - 1]; return cell
+    h = size(k)[1]; (cell,) = [c for c in ways(k) if c[1] == h - 1 or c in UNMARKED.get(k, ())]; return cell
 
 
 def scripts():
@@ -103,7 +112,14 @@ def scripts():
         for (k, c), (k2, c2) in (((a, ca), (b, cb)), ((b, cb), (a, ca))):
             facing = kind(k, c)[0]
             for cell in ways(k)[c]: out[k][cell] = places.step(facing, go(k2, c2))
+    up, = ways(BASEMENT)                         # the basement's stairs: up to below the hatch
+    for cell in ways(BASEMENT)[up]: out[BASEMENT][cell] = places.step(UP, places.warp(LOCATION[LAB], 8 * BELOW_HATCH[0], 8 * BELOW_HATCH[1], DOWN))
     return out
+
+
+def down_hatch():
+    """the warp down the hatch: to below the basement's stairs"""
+    up, = ways(BASEMENT); return go(BASEMENT, up)
 
 
 def check():
@@ -114,6 +130,9 @@ def check():
     for k, (x, y) in spots:
         for z in (y - 1, y):
             assert at(k, x, z) in valley.WALKABLE and at(k, x + 1, z) in valley.WALKABLE, (k, x, y)
+    x, y = BELOW_HATCH
+    for z in (y - 1, y): assert at(LAB, x, z) in valley.WALKABLE and at(LAB, x + 1, z) in valley.WALKABLE
+    assert all(at(LAB, x, y) == 0x43 for x, y in HATCH) and kind(BASEMENT, *ways(BASEMENT))[0] == UP
     for _, (m, x, y), _ in BUILDINGS:
         for c in (x, x + 1):
             assert at(m, c, y) in (0x12, 0x16) and at(m, c, y + 2) in (0x20, 0x24), (m, x, y)
@@ -124,11 +143,12 @@ check()
 SCRIPTS = scripts()
 
 
-def terrain(k, script):
-    w, h = size(k); here = SCRIPTS[k]; out = []
+def terrain(k, script, rom):
+    w, h = size(k); here = SCRIPTS[k]; press = PRESS.get(k, {}); out = []
     for y in range(h):
         for x in range(w):
             if (x, y) in here: out.append(script(here[x, y]) << 2); continue
+            if (x, y) in press: out.append(script(press[x, y](rom)) << 17 | valley.SOLID); continue
             edge = x in (0, w - 1) or y in (0, h - 1)
             out.append(valley.SOLID if edge or at(k, x, y) not in valley.WALKABLE else 0)
     return out
@@ -143,7 +163,7 @@ def add_interiors(rom, b):
     for k in ROOMS:
         w, h = size(k)
         img, day, night, layers, frames = valley.convert(k, 0, w, None, 0, h); assert day == night
-        codes, index = trail.codes_of(terrain(k, script))
+        codes, index = trail.codes_of(terrain(k, script, rom))
         i, p = b.space.put(places.pack(img)), b.space.put(places.pack(day))
         record = places.record(b.space, i, p, p, layers, codes, index, w, h, INDOORS)
         assert b.place([record, record], LIKE, [tuple(frames)] * 2) == LOCATION[k]
