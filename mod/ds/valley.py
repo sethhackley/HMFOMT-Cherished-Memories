@@ -721,12 +721,20 @@ def terrain(i, script, crops=False):
             if y == y0 and x in north: out.append(script("north", north[x]) << 2); continue
             if y == y1 - 1 and x in south: out.append(script("south", south[x]) << 2); continue
             edge = x in (x0, x1 - 1) or y in (y0, y1 - 1)
+            press = [name for (a, b, c, d), name in PRESS_WATER.get(i, []) if a <= x < b and c <= y < d]
+            if v in RIVER and press: out.append(script("water", press[0]) << 17 | WATER_CODE); continue
             out.append(WATER_CODE if v in RIVER else SOLID if not walkable(k, x, y, crops) or edge else 0)
     return out
 
 
+# water that runs a script when the farmer presses A at it or throws something in (as fishpond.py's): {piece: [((DS columns
+# from, to, rows from, to), name)]}; the script's body is set by whoever named it (b.scripts[SCRIPTS[piece, "water", name]])
+PRESS_WATER = {17: [((15, 34, 8, 21), "spring")]}    # the Harvest King's spring (king.py, people.py)
+
+
 def body(i, kind, to):
     """the step-on script of piece i's way out: kind (terrain's), to: (the piece one goes on to, the row or column)"""
+    if kind == "water": return ""
     if kind == "step": return STEPS[i][to]
     if kind == "trail": return places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3))
     t, at = to

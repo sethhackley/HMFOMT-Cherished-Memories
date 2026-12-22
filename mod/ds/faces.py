@@ -77,8 +77,14 @@ def fomt_face_at(k, expression, scale):
     im = image(k, expression)
     s = min(scale, WIDTH / im.width)
     im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
-    im = im.crop((0, 0, im.width, min(HEIGHT, im.height)))
+    return pack(im.crop((0, 0, im.width, min(HEIGHT, im.height))))
+
+
+def pack(im):
+    """an RGBA picture (at most WIDTH x HEIGHT; alpha 128 on is drawn) as a FoMT portrait: (objects, tiles, palette)"""
+    from PIL import Image
     w, h = im.size
+    assert w <= WIDTH and h <= HEIGHT, im.size
     alpha = [im.getpixel((x, y))[3] >= 128 for y in range(h) for x in range(w)]
     rgb = im.convert("RGB")
     opaque = [rgb.getpixel((i % w, i // w)) for i in range(w * h) if alpha[i]]

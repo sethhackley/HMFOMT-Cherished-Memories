@@ -25,11 +25,11 @@ typedef struct { u8 b[24]; } Record;
 #define RECS ((Record *)DS_RECORDS)
 
 // --- their pictures: animations DS_ANIM on, frames DS_FRAME on (in front of hooks.s's anim_data_hook, frame_data_hook)
-static const u16 ds_parts[4] __attribute__((aligned(4))) = { DS_BOX_Y, 0x8000 | DS_BOX_X, 0, 0 };   // one 32 x 32 part
+// each frame its objects (ds_parts from ds_part_at[k], 4 halfwords each) and its tiles (ds_tiles from ds_tile_at[k])
 void ds_anim(u32 *out, u32 k) { out[0] = (u32)&ds_steps[2 * ds_step_at[k]]; *(u16 *)(out + 1) = ds_step_count[k]; }
 void ds_frame(u32 *out, u32 k) {
-    out[0] = (u32)ds_parts; *(u16 *)(out + 1) = 1;
-    out[2] = (u32)ds_tiles[k]; *(u16 *)(out + 3) = 512;
+    out[0] = (u32)&ds_parts[4 * ds_part_at[k]]; *(u16 *)(out + 1) = ds_part_at[k + 1] - ds_part_at[k];
+    out[2] = (u32)&ds_tiles[ds_tile_at[k]]; *(u16 *)(out + 3) = 4 * (ds_tile_at[k + 1] - ds_tile_at[k]);
     out[4] = (u32)ds_pals[ds_owner[k]]; *(u16 *)(out + 5) = 32;
     out[6] = 0; *(u16 *)(out + 7) = 0;
 }
@@ -95,16 +95,20 @@ static const void *const ds_vtable[18] = {                               // 080E
     0, 0, (void *)0x080DC9CD, (void *)0x0803240D, (void *)0x0801FDC1, (void *)0x08034E8D, (void *)0x08034EB5, (void *)0x0801FE49, (void *)0x0801FF79,
     (void *)0x08034EA1, (void *)0x0801FF6D, (void *)0x0803242D, ds_create, (void *)0x08034EE1, (void *)0x08034EF9, ds_update, 0, 0 };
 // --- their friendship: FoMT's own records (+8 friendship, +9 the day's talk and present and days not talked to, +10 met),
-// kept in STORE from DS_STORE ("DSPL", 3 bytes each of the hosts, the day last seen to; then "D2" and the guests' 3 bytes
-// each, so a save from before the guests keeps its own where they were); the game's save keeps STORE.
+// kept in STORE from DS_STORE ("DSPL", 3 bytes each of the hosts, the day last seen to; then "D2" and the first two
+// guests' 3 bytes each, so a save from before the guests keeps its own where they were; then "K" and the later guests'
+// (the Harvest King's), the same way); the game's save keeps STORE.
 #define STORE(g, i) ((g)[0x9DC + 4 * (i) + 3])
 typedef struct { u8 year, season, day, weekday; } Date;                  // seasons from 0, days from 1 (husband.c)
 #define read_date F(void (*)(Date *, const u8 *), 0x0803D52C)
 #define night F(void (*)(void *, u32), 0x0809E3E8)                         // FoMT's night for a person's record
 #define rand_ F(u32 (*)(void), 0x080D11E4)
-enum { FIELDS = 3, AT = 8, LAST = DS_STORE + 4 + FIELDS * DS_HOSTS, DS_STORE2 = LAST + 2 };
+enum { FIELDS = 3, AT = 8, LAST = DS_STORE + 4 + FIELDS * DS_HOSTS, DS_STORE2 = LAST + 2, DS_STORE3 = DS_STORE2 + 2 + FIELDS * 2 };
 #define SHADOW ((u8 *)DS_RECORDS + sizeof(Record) * DS_PEOPLE)          // what STORE held when last looked at
-static int at_(int k, int j) { return k < DS_HOSTS ? DS_STORE + 4 + FIELDS * k + j : DS_STORE2 + 2 + FIELDS * (k - DS_HOSTS) + j; }
+static int at_(int k, int j) {
+    return k < DS_HOSTS ? DS_STORE + 4 + FIELDS * k + j : k < DS_HOSTS + 2 ? DS_STORE2 + 2 + FIELDS * (k - DS_HOSTS) + j
+         : DS_STORE3 + 1 + FIELDS * (k - DS_HOSTS - 2) + j;
+}
 static u32 today(const u8 *g) { Date d; read_date(&d, g + 0x10); return (d.year * 120 + d.season * 30 + d.day - 1) & 0xFFFF; }
 static u32 last_day(const u8 *g) { return STORE(g, LAST) | STORE(g, LAST + 1) << 8; }
 static void ds_sync(u8 *g) {
@@ -117,8 +121,12 @@ static void ds_sync(u8 *g) {
         for (int j = 0; j < 4; j++) STORE(g, DS_STORE + j) = magic[j];
     }
     if (STORE(g, DS_STORE2) != 'D' || STORE(g, DS_STORE2 + 1) != '2') {   // the guests' first time in this save
-        for (int k = DS_HOSTS; k < DS_PEOPLE; k++) for (int j = 0; j < FIELDS; j++) STORE(g, at_(k, j)) = 0;
+        for (int k = DS_HOSTS; k < DS_HOSTS + 2; k++) for (int j = 0; j < FIELDS; j++) STORE(g, at_(k, j)) = 0;
         STORE(g, DS_STORE2) = 'D'; STORE(g, DS_STORE2 + 1) = '2';
+    }
+    if (STORE(g, DS_STORE3) != 'K') {                                     // the later guests' first time in this save
+        for (int k = DS_HOSTS + 2; k < DS_PEOPLE; k++) for (int j = 0; j < FIELDS; j++) STORE(g, at_(k, j)) = 0;
+        STORE(g, DS_STORE3) = 'K';
     }
     for (int k = 0; k < DS_PEOPLE; k++) {
         u8 *was = SHADOW + FIELDS * k, *rec = RECS[k].b + AT, loaded = 0;

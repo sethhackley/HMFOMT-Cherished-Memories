@@ -21,16 +21,18 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import re, struct, subprocess
-from . import chara, dstext, faces, gifts, interiors, mansion, nds, places, valley
+from . import chara, dstext, faces, gifts, interiors, king, mansion, nds, places, valley
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
 # guests of a place: the game has 100 places (0-99, all taken now; the scene keeps them at fixed slots, with its own
 # fields right after), so a guest shares one with a host who never goes where the guest is: when the farmer is in one of
 # GUESTS' locations, the place holds the guest's own person (pictures, talk, day, record), elsewhere the host's (people.c)
 PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242),
-          ("Daryl", 96, 18, 1121), ("Leia", 95, 45, 1225)]
+          ("Daryl", 96, 18, 1121), ("Leia", 95, 45, 1225), ("Harvest King", 94, None, None)]
+KING = "Harvest King"                             # not HMDS's: his pictures, portrait and lines are king.py's
 LAB, LEIAS = interiors.LOCATION[interiors.LAB], interiors.LOCATION[interiors.BASEMENT]       # (BASEMENT: basement.c's flags)
-GUESTS = {"Daryl": ("Sebastian", (LAB,)), "Leia": ("Romana", (LEIAS,))}    # whose place, where
+SPRING = valley.LOCATION[17]                     # the big tree's place, his spring in it (king.py)
+GUESTS = {"Daryl": ("Sebastian", (LAB,)), "Leia": ("Romana", (LEIAS,)), KING: ("Lumina", (SPRING,))}    # whose place, where
 HOSTS = [p for p in PEOPLE if p[0] not in GUESTS]
 assert PEOPLE[:len(HOSTS)] == HOSTS and [p[1] for p in HOSTS] == list(range(HOSTS[0][1], HOSTS[0][1] + len(HOSTS)))
 EXTRA = 100                                      # the guests' records (Func07F...), past the places: people.c's ds_friend_hook
@@ -48,8 +50,9 @@ DOWN, UP, LEFT, RIGHT = range(4)
 # +10, then the day last seen to (2 bytes). The basement's first level clears STORE only below WIPE_END in this build.
 STORE_AT = 713
 WIPE_END = STORE_AT
-STORE_END = STORE_AT + 4 + 3 * len(HOSTS) + 2 + 2 + 3 * len(GUESTS)   # the guests' after the last day (people.c's DS_STORE2)
-assert STORE_END <= 1000                         # basement.c's MAGIC
+# the first two guests' after the last day (people.c's DS_STORE2), then a mark ("K") and the later guests' (DS_STORE3)
+STORE_END = STORE_AT + 4 + 3 * len(HOSTS) + 2 + 2 + 3 * len(GUESTS) + 1
+assert STORE_END <= 740                          # patches.py's STORE_AT
 BASEMENT = [f"-DWIPE_END={WIPE_END}"]
 BIRTHDAYS = 0x0215A6D0                           # HMDS arm9: a person's birthday, season * 30 + day - 1, by 020A7834's number
 HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7, "Daryl": 22, "Leia": 49}   # HMDS's numbers for people (their scripts' own: call 0x6a)
@@ -63,6 +66,7 @@ def birthdays():
     a = nds.arm9(); index = {5: 3, 6: 4, 7: 5, 22: 20, 49: 47}   # 020A7834: person -> row, from its code (HMDS person - 2 for these)
     out = []
     for name, *_ in PEOPLE:
+        if name == KING: out.append(king.BIRTHDAY); continue
         b = a[BIRTHDAYS - 0x02000000 + index[HMDS_PERSON[name]]]; out.append((b // 30, b % 30 + 1))
     return out
 
@@ -160,7 +164,8 @@ def days():
     lab, bath = spot(LAB, 25, 10, UP), spot(LEIAS, 24, 10, DOWN)       # at his desk; in her bath (36's 25, 10; 37's tank)
     return {
         "Daryl": ([(0, lab), night], [(0, lab), night]),
-        "Leia": ([(0, bath)], [(0, bath)]),                                   # a mermaid in a bath: there day and night
+        "Leia": ([(0, bath)], [(0, bath)]),
+        KING: ([(0, AWAY)], [(0, AWAY)]),                                     # in his spring: out of it only in his scene                                   # a mermaid in a bath: there day and night
         "Lumina": ([(0, piano)] + lumina + [night], [(0, piano), night]),
         "Romana": ([(0, desk)] + romana + [night], [(0, desk), night]),
         "Sebastian": ([(0, kitchen)] + sebastian + [(CLOCK(17), kitchen), (CLOCK(21), bed), night],
@@ -614,18 +619,33 @@ def frames_of(b, block):
     return tiles, palette_row(b, ext, rows.pop())
 
 
+KING_EXTRA = ("talk", "hover")                   # his animations after everyone's standing and walking: 4 facings each
+
+
+def king_anim(kind): return ANIM + 8 * len(PEOPLE) + 4 * KING_EXTRA.index(kind)
+
+
 def pictures():
-    """steps of each animation (frame number, frames shown), the frames' tiles, which person's palette each frame takes"""
+    """steps of each animation (frame number, frames shown), the frames (objects (attr0, attr1, first tile), tiles), which
+    person's palette each frame takes"""
     b, blocks = chara.blocks(); anims, tiles, pals, owner = [], [], [], []
-    for who, (_, _, k, _) in enumerate(PEOPLE):
+    one = [(BOX[1] & 255, 0x8000 | BOX[0] & 511, 0)]                     # HMDS's people: one 32 x 32 part
+    extra = []
+    for who, (name, _, k, _) in enumerate(PEOPLE):
+        if name == KING:
+            first = len(tiles); tiles += king.pictures(); pals.append(king.palette()); owner += [who] * (len(tiles) - first)
+            a = king.animations(FRAME + first)
+            anims += a["stand"] + a["walk"]; extra += [x for kind in KING_EXTRA for x in a[kind]]
+            continue
         block = blocks[k]; cells, ds_anims = block[1], block[2]
         assert len(cells) >= 12 and len(ds_anims) >= 8
-        t, p = frames_of(b, block); first = len(tiles); tiles += t; pals.append(p); owner += [who] * len(t)
+        t, p = frames_of(b, block); first = len(tiles); tiles += [(one, [x[32 * i:32 * i + 32] for i in range(16)]) for x in t]
+        pals.append(p); owner += [who] * len(t)
         for base in (0, 4):                                                  # standing, walking
             for f in range(4):
                 assert all(cell < 12 for cell, _ in ds_anims[base + DS_FACING[f]])
                 anims.append([(FRAME + first + cell, shown) for cell, shown in ds_anims[base + DS_FACING[f]]])
-    return anims, tiles, pals, owner
+    return anims + extra, tiles, pals, owner
 
 
 # --- the code
@@ -634,11 +654,17 @@ def data_header(anims, tiles, pals, owner, names):
     out.append("static const u16 ds_steps[] = {" + ", ".join(f"{f}, {n}" for a in anims for f, n in a) + "};\n")
     starts, k = [], 0
     for a in anims: starts.append(k); k += len(a)
-    out.append("static const u8 ds_step_at[] = {" + ", ".join(map(str, starts)) + "};\n")
+    out.append("static const u16 ds_step_at[] = {" + ", ".join(map(str, starts)) + "};\n")
     out.append("static const u8 ds_step_count[] = {" + ", ".join(str(len(a)) for a in anims) + "};\n")
     out.append("static const u8 ds_owner[] = {" + ", ".join(map(str, owner)) + "};\n")
-    out.append("static const u32 ds_tiles[][128] __attribute__((aligned(4))) = {\n" + ",\n".join(
-        "{" + ", ".join(f"{w:#x}" for w in struct.unpack("<128I", t)) + "}" for t in tiles) + "};\n")
+    parts, part_at, tile_at, words = [], [], [], []          # each frame's objects (its tiles counted from its first), tiles
+    for objs, ts in tiles:
+        part_at.append(len(parts) // 4); tile_at.append(len(words))
+        parts += [v for a0, a1, t in objs for v in (a0, a1, t, 0)]; words += struct.unpack(f"<{8 * len(ts)}I", b"".join(ts))
+    out.append("static const u16 ds_parts[] __attribute__((aligned(4))) = {" + ", ".join(map(str, parts)) + "};\n")
+    out.append("static const u16 ds_part_at[] = {" + ", ".join(map(str, part_at + [len(parts) // 4])) + "};\n")
+    out.append("static const u32 ds_tile_at[] = {" + ", ".join(map(str, tile_at + [len(words)])) + "};\n")
+    out.append("static const u32 ds_tiles[] __attribute__((aligned(4))) = {" + ", ".join(f"{w:#x}" for w in words) + "};\n")
     out.append("static const u16 ds_pals[][16] __attribute__((aligned(4))) = {\n" + ",\n".join(
         "{" + ", ".join(f"{w:#x}" for w in struct.unpack("<16H", p)) + "}" for p in pals) + "};\n")
     out.append("__attribute__((used)) const char *const ds_names[] = {" + ", ".join(f'"{n}"' for n in names) + "};\n")
@@ -707,7 +733,11 @@ interiors.PRESS[interiors.LAB] = {cell: hatch for cell in interiors.HATCH}
 def add_people(rom, b):
     """b: places.Builder (after the mansion's). Their talk scripts now, the code when the places are put in."""
     first_face = struct.unpack_from("<H", rom, FACES_PACK - 0x08000000)[0]      # after FoMT's portraits
-    talks = [b.script(talk(name, place, RECORD[name], NAME + i, first_face)) for i, (name, place, _, _) in enumerate(PEOPLE)]
+    talks = [b.script(king.talk(place, RECORD[name], NAME + i, king_face(rom)) if name == KING else talk(name, place, RECORD[name], NAME + i, first_face))
+             for i, (name, place, _, _) in enumerate(PEOPLE)]
+    k = [p[0] for p in PEOPLE].index(KING)                                # his scene at the spring (valley.PRESS_WATER)
+    b.scripts[valley.SCRIPTS[17, "water", "spring"]] = king.spring(
+        PEOPLE[k][1], RECORD[KING], NAME + k, king_face(rom), king_anim("hover"))
     b.extra.append(lambda rom, space: install(rom, space, talks))
 
 
@@ -723,8 +753,8 @@ def read_pack(rom, at):
 def add_faces(rom, space):
     """FoMT's portraits with theirs after them (faces.fomt_face: HMDS's, scaled down), put in anew; the code pointed at it"""
     o = FACES_PACK - 0x08000000; pack = read_pack(rom, o)
-    for name, e in faces_used():
-        objects, tiles, palette = faces.fomt_face(FACE_SECTION[name], e)
+    for name, e in faces_used() + [(KING, 0)]:
+        objects, tiles, palette = king.portrait() if name == KING else faces.fomt_face(FACE_SECTION[name], e)
         pack[0].append(struct.pack("<HH", 1, len(pack[6]))); pack[6].append(struct.pack("<HH", len(pack[1]), 0))
         pack[1].append(struct.pack("<8H", len(objects), len(pack[2]), len(tiles), len(pack[3]), 1, len(pack[4]), 0, 0))
         pack[2] += [struct.pack("<4H", a0, a1, t, 0) for a0, a1, t in objects]; pack[3] += tiles; pack[4].append(palette)
@@ -732,7 +762,12 @@ def add_faces(rom, space):
     at = space.put(blob)
     for ref in FACES_REFS:
         assert places.u32(rom, ref) == FACES_PACK, hex(ref); struct.pack_into("<I", rom, ref, at)
-    return len(faces_used())
+    return len(faces_used()) + 1
+
+
+def king_face(rom):
+    """Proc030's number for his portrait (after FoMT's and the HMDS people's: add_faces)"""
+    return struct.unpack_from("<H", rom, FACES_PACK - 0x08000000)[0] + len(faces_used())
 
 
 def install(rom, space, talks):
