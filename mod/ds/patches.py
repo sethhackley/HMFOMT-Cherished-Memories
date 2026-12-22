@@ -187,6 +187,9 @@ def summary():
 # --- into the ROM: the code and its hooks, each in front of what is there (basement.c's, people.c's)
 PLOT_JUMP, FARM_STUB, DAY_JUMP, FRAME_SLOT, LOAD_SLOT, OVERLAY_SLOT, DRAW_FUNC = 0x1C0F8, 0x1C100, 0x9C6C, 0xE8328, 0xE8330, 0xE833C, 0xAA6D0
 DRAW_OLD = bytes.fromhex("f0b557464e464546e0b483b0071c0091")
+SWEEPS = (("OLD_HAMMER_SWEEP", 0xE5FB0, 0x0801CBB1, "patches_hammer_sweep"), ("OLD_AXE_SWEEP", 0xE5FB4, 0x0801CFB9, "patches_axe_sweep"))
+EFFECTS = (0x1C982, 0x1C9A2, 0x1C9C2, 0x1C9E2, 0x1CA02, 0x1CEAE, 0x1CEE0)   # the hammer's and axe's, by the farm's places
+EFFECT_STUB = 0x1C108                            # in the plot lookup's old body (basement.py jumps from its start)
 
 
 def add_patches(rom, b):
@@ -204,7 +207,13 @@ def install(rom, space):
     for name, at, ins in (("OLD_PLOT", PLOT_JUMP, (0x4B00, 0x4718)), ("OLD_FARM", FARM_STUB, (0x4900, 0x4708)), ("OLD_DAY", DAY_JUMP, (0x4B00, 0x4718))):
         assert struct.unpack_from("<HH", rom, at) == ins, (name, rom[at:at + 4].hex()); old[name] = u32(at + 4)
     old["OLD_FRAME"], old["OLD_LOAD"], old["OLD_OVERLAY"] = u32(FRAME_SLOT), u32(LOAD_SLOT), u32(OVERLAY_SLOT)
+    for name, at, was, _ in SWEEPS:
+        assert u32(at) == was, (name, hex(u32(at))); old[name] = was
     assert all(v & 1 and v >= 0x08000000 for v in old.values()), old
+    far = lambda a, to: struct.pack("<HH", 0xF000 | (to - a - 4) >> 12 & 0x7FF, 0xF800 | (to - a - 4) >> 1 & 0x7FF)
+    for a in EFFECTS: assert rom[a:a + 4] == far(a, 0xAB68C), hex(a)
+    base = (places.ROOT / "fomt/baserom.gba").read_bytes()
+    assert rom[EFFECT_STUB:EFFECT_STUB + 16] == base[EFFECT_STUB:EFFECT_STUB + 16]
     assert rom[DRAW_FUNC:DRAW_FUNC + 16] == DRAW_OLD, rom[DRAW_FUNC:DRAW_FUNC + 16].hex()
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
@@ -219,6 +228,9 @@ def install(rom, space):
     struct.pack_into("<I", rom, FRAME_SLOT, sym["patches_frame"] | 1)
     struct.pack_into("<I", rom, LOAD_SLOT, sym["patches_load"] | 1)
     struct.pack_into("<I", rom, OVERLAY_SLOT, sym["patches_overlay"] | 1)
+    for _, at, _, name in SWEEPS: struct.pack_into("<I", rom, at, sym[name] | 1)
+    struct.pack_into("<6HI", rom, EFFECT_STUB, 0xB410, 0x4C02, 0x46A4, 0xBC10, 0x4760, 0x46C0, sym["patches_effect"] | 1)
+    for a in EFFECTS: rom[a:a + 4] = far(a, EFFECT_STUB)
     # 080AA6D0: push {r4} / ldr r4, [pc, #8] / mov r12, r4 / pop {r4} / bx r12 / nop / .word patches_draw
     struct.pack_into("<6HI", rom, DRAW_FUNC, 0xB410, 0x4C02, 0x46A4, 0xBC10, 0x4760, 0x46C0, sym["patches_draw"] | 1)
     print(f"patches: {sum(summary().values())} spots in {len(pieces())} places, {len((d / 'patches.bin').read_bytes())} bytes")

@@ -5,7 +5,9 @@
 // STORE) wait in IWRAM and go back before another map is loaded, when a map's frame finds another place, and before the
 // night. The window is put where a tool is used. The game's own drawing of plots does nothing there (some of it draws
 // by the farm's places, some only on the farm): each frame the spots that changed are drawn again, in the place's own
-// copy of the debris tiles, and a cell with debris on it is solid (weeds are not). Cleared spots are kept in the save.
+// copy of the debris tiles, and a cell with debris on it is solid. Cleared spots are kept in the save.
+// The hammer's and the axe's breaking effects are put by the field's place on the farm: moved to the window's place. The
+// blessed tools' full charge sweeps the whole field, on the farm only: here, the whole place, a window at a time.
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;
 #define F(type, at) ((type)((at) | 1))
 
@@ -30,6 +32,8 @@ typedef u32 (*FarmFn)(Scene *);
 typedef void (*MapFn)(Map *);
 typedef void (*LoadFn)(Map *, u32, u32, u32);
 typedef void (*DayFn)(u8 *, u32, const void *);
+typedef u32 (*SweepFn)(Scene *, u32, void *);
+#define effect F(void (*)(void *, int, int, u32), 0x080AB68C)
 
 static u32 *field(u8 *g) { return (u32 *)(g + FIELD); }
 static const Piece *piece_of(u32 location) {
@@ -129,7 +133,7 @@ static void draw_spot(Map *m, const Piece *pc, u32 i, int on) {
             for (u32 c = 0; c < 2; c++) {
                 u32 at = (y + r) * w + x + c;
                 m->layer[1][at] = on ? ours(pic[2 + 2 * r + c]) : 0x3FF;
-                if (on && s->kind != 0x15) m->codes[at] |= 1; else m->codes[at] &= ~1u;
+                if (on) m->codes[at] |= 1; else m->codes[at] &= ~1u;
             }
     }
     u8 *b = &st->drawn[(pc->first + i) / 8];
@@ -216,6 +220,30 @@ void patches_frame(Map *m) {
     }
     ((MapFn)OLD_FRAME)(m);
 }
+
+// the hammer's and the axe's effects, put where the field's plot is on the farm (tile 34 + 2 x, 22 + 2 y): in the window's place
+void patches_effect(void *a, int x, int y, u32 kind) {
+    State *st = STATE;
+    if (st->active && st->window) { x += 16 * st->wx - 8 * 34; y += 16 * st->wy - 8 * 22; }
+    effect(a, x, y, kind);
+}
+
+// the blessed hammer's and axe's full charge (in: the location; on the farm, 2, the whole field): here the whole place
+static u32 sweep(Scene *sc, u32 at, void *data, u32 old) {
+    const Piece *pc = piece_of(at); State *st = STATE;
+    if (!pc || !st->active || &piece_at[st->active - 1] != pc) return ((SweepFn)old)(sc, at, data);
+    u8 *g = *(u8 **)((u8 *)sc + 0x1038);
+    u32 xs = pc->gw > COLS ? pc->gw - COLS : 0, ys = pc->gh > ROWS ? pc->gh - ROWS : 0, r = 0;
+    for (u32 j = 0; j < 2; j++)
+        for (u32 i = 0; i < 2; i++) {
+            if ((i && !xs) || (j && !ys)) continue;
+            note(g, pc, st); fill(g, pc, st, i ? xs : 0, j ? ys : 0);
+            r |= ((SweepFn)old)(sc, 2, data);
+        }
+    return r;
+}
+u32 patches_hammer_sweep(Scene *sc, u32 at, void *data) { return sweep(sc, at, data, OLD_HAMMER_SWEEP); }
+u32 patches_axe_sweep(Scene *sc, u32 at, void *data) { return sweep(sc, at, data, OLD_AXE_SWEEP); }
 
 // the night: the farm's plots back, then some cleared spots grow back
 void patches_day(u8 *farm, u32 weather, const void *date) {
