@@ -117,12 +117,16 @@ def stamped(s, season):
     if season is None or season == WINTER: return {}
     w, h, words = crop_stamps(s)[season]; assert (w, h) == (2, 3) and len({v >> 12 for v in words}) == 1
     assert not any(v & 0xC00 for v in words)
+    top = 0
+    if season == FALL:                           # FoMT's eggplant (below): 4 rows, its foot where the stamp's is
+        h, top, words = 4, -1, [n | EGGPLANT_P << 12 for n in EGGPLANT_TILES]
     out = {}
     for px, py, pw, ph in CROP_PLOTS:
-        for y in range(py, py + ph - 2, 2):
+        for y in range(py + top, py + top + ph - 2, 2):
             for x in range(px, px + pw - 1, 2):
                 for r in range(h):
-                    for c in range(w): out.setdefault((1, x + c, y + r), []).append(words[r * w + c])
+                    for c in range(w):
+                        if words[r * w + c] and y + r >= py: out.setdefault((1, x + c, y + r), []).append(words[r * w + c])
     return {key: tuple(v) for key, v in out.items()}
 
 
@@ -161,8 +165,67 @@ def tile_pixels(s, L, n):
     return to4(t[0x8000 + 64 * n:0x8000 + 64 * n + 64])
 
 
+# Vesta's eggplants (Seth saw them yellow at the Harvest Festival, 2026-12-21; then, purpled, still strange: "Why not use
+# FoMT Grown Eggplant Sprites"): the map's fall stamp is an eggplant drawn in ground palette 13, whose colours are yellow
+# (in every ground.bin set and in the map's own palettes: nothing in HMDS's files makes it purple). So in fall each stamp
+# is FoMT's own ripe eggplant instead, as its farm draws it: two of the farm's fall crop table's entries (2x2 tiles each),
+# 25 (its leaves and green top) over 26 (the fruit; Seth saw 26 alone as purple circles with no tops), from the farm's
+# fall crop tiles (basement_art.crops), in the fall crop palette 14; 4 rows, its foot on the stamp's last row, its top
+# over the fruit of the one above (as the DS stamps, and as FoMT's own field). They go into map 8's tiles at numbers it does not use, in a palette of
+# their own, 14 (map 8's tiles use none of 8-15). By night their colours shift as HMDS's night palette shifts ground
+# palette 13's (channel by channel, fitted on its 15 colours), halfway to that palette's night grey of the same brightness.
+FOMT_FALL_CROPS, EGGPLANT_ENTRIES = 0x698B80, (25, 26)   # the farm's fall crop table (4 tile words an entry); its ripe eggplant
+EGGPLANT_P, EGGPLANT_TILES = 14, tuple(range(1012, 1020))
+
+
+@functools.lru_cache(maxsize=None)
+def fomt_eggplant():
+    """(8 tiles as DS 8bpp, 2 a row, top left first; FoMT's 16 colours)"""
+    import pathlib, sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+    import basement_art
+    rom = (pathlib.Path(__file__).resolve().parent.parent.parent / "fomt/baserom.gba").read_bytes()
+    tiles, pals = basement_art.crops(rom, FALL)
+    words = [w for e in EGGPLANT_ENTRIES for w in struct.unpack_from("<4H", rom, FOMT_FALL_CROPS + 8 * e)]
+    assert len({w >> 12 for w in words}) == 1 and not any(w & 0xC00 for w in words), words
+    out = []
+    for w in words:
+        d = tiles[32 * ((w & 0x3FF) - 0x2FE):][:32]
+        out.append(bytes(v for b in d for v in (b & 15, b >> 4)))
+    pal = list(struct.unpack_from("<16H", pals, 32 * ((words[0] >> 12) - 9)))
+    return out, pal
+
+
+def with_eggplants(s):
+    """map 8's sections with FoMT's eggplant in its tiles"""
+    t = bytearray(s["tiles"])
+    for n, d in zip(EGGPLANT_TILES, fomt_eggplant()[0]):
+        assert not any(t[0x8000 + 64 * n:0x8000 + 64 * n + 64]); t[0x8000 + 64 * n:0x8000 + 64 * n + 64] = d
+    return {**s, "tiles": bytes(t)}
+
+
+def eggplants(s, time):
+    pal = fomt_eggplant()[1]
+    if time == maps.DAY: return [0] + pal[1:]
+    day, now = pal16(s, 1, 13, maps.DAY), pal16(s, 1, 13, time)
+    out = [0]
+    for c in pal[1:]:
+        new, lum = 0, ((c & 31) * 3 + (c >> 5 & 31) * 6 + (c >> 10 & 31)) / 10
+        grey = min(range(1, 16), key=lambda i: abs(((day[i] & 31) * 3 + (day[i] >> 5 & 31) * 6 + (day[i] >> 10 & 31)) / 10 - lum))
+        for sh in (0, 5, 10):
+            xs, ys = [d >> sh & 31 for d in day[1:]], [n >> sh & 31 for n in now[1:]]
+            mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+            vx = sum((x - mx) ** 2 for x in xs)
+            a = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / vx if vx else 1
+            fit = max(0, min(31, my + a * ((c >> sh & 31) - mx)))
+            new |= round((fit + (now[grey] >> sh & 31)) / 2) << sh
+        out.append(new)
+    return out
+
+
 def pal16(s, kind, p, time):
     """the 16 colours (15-bit) of the DS palette (kind 0 normal: layer 0, 1 extended: layers 1, 2) number p"""
+    if kind == 1 and p == EGGPLANT_P and s["k"] in CROPS: return eggplants(s, time)
     raw = s["pals"]
     if len(raw) == 4 * maps.PALSET:              # indoors: one set, whatever the time (checked on the mansion's hall)
         time = 0; indoors = True
@@ -233,47 +296,71 @@ REACH = 3                                         # rows above her feet her head
 # foot, but her head reaches into the foliage's last rows beside it, which covered it. So a tree's foliage in the REACH
 # rows above its trunk's foot is drawn under her too; and so that from behind the tree she is not drawn over that, the
 # open ground under those rows (tight behind the trunk) is closed: one walks behind a tree a little further back.
-TREE_SPAN = 4                                     # columns either side of a trunk its foliage reaches at head height
+TREE_SPAN = 4                                     # columns either side of a trunk its crown reaches
+TREE_TALL = 14                                    # rows above its foot a tree's crown reaches
 
 
 @functools.lru_cache(maxsize=None)
 def trees(k):
-    """(the upper-layer tiles to draw under the player, the cells closed) of DS map k's trees (the walls: its spring-to-fall
-    map's). A trunk: solid runs at most 2 wide one under the other, the top one under an upper-layer tile; its foot: the
-    lowest. The foliage at head height: the upper-layer tiles over the trunk within the REACH rows above the foot, and
-    those joined to them in those rows, TREE_SPAN columns either side."""
+    """(the upper-layer tiles to draw under the player, the cells closed, the tiles of trees' crowns) of DS map k (the
+    walls: its spring-to-fall map's). A trunk: a solid run at most 2 wide under an upper-layer tile; its foot: the lowest
+    row of the solid below it, as long as that is at most 3 wide (a trunk can lean: map 3's big trees; a fence is wider);
+    or, for a trunk with no top of its own (against a hedge), a solid run at most 2 wide with open ground under it and an
+    upper-layer tile over it, at most REACH rows up the solid.
+    Its crown: the upper-layer tiles joined to its top, TREE_SPAN columns either side, TREE_TALL rows up. Where crowns
+    overlap a tile is the crown of the tree in front (its foot further south: Seth saw her over the top of a tree whose
+    crown was another's lower part, 2026-12-21); drawn under her are the crowns' tiles in the REACH rows above their own
+    tree's foot."""
     s = maps.sections(k); W, H = maps.size(s)
     base = maps.sections(k - 79 if k >= 79 else k)["attr"]
     up = lambda x, y: 0 <= x < W and 0 <= y < H and maps.entry(s, 2, x, y) & 1023
     solid = lambda x, y: not (0 <= x < W and 0 <= y < H) or base[y * W + x] not in WALKABLE
-    def narrow(x, y):                            # a solid run at most 2 wide through (x, y)
-        if not solid(x, y): return False
+    def run(x, y):                               # the solid run through (x, y), at most 4 either side
         l, r = x, x
-        while solid(l - 1, y) and x - l < 3: l -= 1
-        while solid(r + 1, y) and r - x < 3: r += 1
-        return r - l < 2
-    lower, closed = set(), set()
-    for y in range(1, H):
+        while solid(l - 1, y) and x - l < 4: l -= 1
+        while solid(r + 1, y) and r - x < 4: r += 1
+        return l, r
+    feet = {}                                    # foot: (the column of the trunk's top, the row over its top)
+    for y in range(1, H):                        # down each trunk from its top (a trunk can lean: map 3's big trees)
         for x in range(W):
-            if not (narrow(x, y) and up(x, y - 1)) or narrow(x, y - 1): continue   # a trunk's top: foliage over it
+            if not (solid(x, y) and up(x, y - 1)) or solid(x, y - 1): continue
+            l, r = run(x, y)
+            if r - l >= 2: continue                                          # not a trunk's top
             f = y
-            while narrow(x, f + 1): f += 1                                 # its foot
-            starts = [(cx, cy) for cy in range(f - REACH, f) for cx in (x - 1, x, x + 1) if up(cx, cy)]
-            band, todo = set(), starts
-            while todo:
-                c = todo.pop(); cx, cy = c
-                if c in band or not up(cx, cy) or not (f - REACH <= cy < f) or abs(cx - x) > TREE_SPAN: continue
-                band.add(c); todo += [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]
-            lower |= band
-            closed |= {c for c in band if not solid(*c)}
-    return frozenset(lower), frozenset(closed)
+            while f + 1 < H:
+                below = [c for c in range(l - 1, r + 2) if solid(c, f + 1)]
+                if not below: break
+                nl, nr = run(below[0], f + 1)
+                if nr - nl >= 3: break
+                l, r, f = nl, nr, f + 1
+            feet[x, f] = (x, y - 1)
+    for f in range(H - 1):                       # and up from its foot (a trunk against a hedge has no top of its own)
+        for x in range(W):
+            l, r = run(x, f)
+            if not solid(x, f) or r - l >= 2 or any(solid(c, f + 1) for c in range(l, r + 1)): continue
+            top = next((y for y in range(f - 1, f - 1 - REACH, -1) if any(up(c, y) for c in range(l, r + 1))), None)
+            if top is None or not all(solid(c, y) for c in range(l, r + 1) for y in range(top + 1, f)): continue
+            if not any((c, f) in feet for c in range(l - 1, r + 2)): feet[x, f] = (x, top)
+    owner = {}                                   # crown tile: the foot of the tree in front that has it
+    for (_, f), (x, top) in sorted(feet.items()):
+        crown, todo = set(), [(c, top) for c in range(x - 1, x + 2)]
+        while todo:
+            c = todo.pop(); cx, cy = c
+            if c in crown or not up(cx, cy) or abs(cx - x) > TREE_SPAN or cy < f - TREE_TALL or cy >= f: continue
+            crown.add(c); todo += [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]
+        for c in crown:
+            if owner.get(c, -1) < f: owner[c] = f
+    lower = {(x, y) for (x, y), f in owner.items() if y >= f - REACH}
+    closed = {c for c in lower if not solid(*c)}
+    return frozenset(lower), frozenset(closed), frozenset(owner)
 
 
 def lowered(k, x, y, crops=False):
-    """whether DS map k's upper-layer tile at (x, y) goes under the player: a tree's foliage at head height by its trunk's
-    foot (trees); else something solid starts within REACH rows below it, and the open ground just south of that is
+    """whether DS map k's upper-layer tile at (x, y) goes under the player: a tree's crown as trees() says; else something
+    solid starts within REACH rows below it, and the open ground just south of that is
     within REACH rows of it"""
-    if (x, y) in trees(k)[0]: return True
+    lower, _, crowns = trees(k)
+    if (x, y) in crowns: return (x, y) in lower   # a tree's: as trees() says
     H = height(k); r = y + 1
     while r < H and r <= y + REACH and walkable(k, x, r, crops): r += 1
     if r > y + REACH or r >= H: return False                      # nothing solid under it near enough
@@ -286,6 +373,7 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
     x0..x1-1 (with Vesta's crops of a season, if given); animations: (first GBA tile, the frames' tiles one after the
     other, tiles a frame, delay), for places"""
     s = maps.sections(k); y1 = height(k) if y1 is None else y1
+    if k in CROPS and season == FALL: s = with_eggplants(s)
     over = stamped(s, season) if k in CROPS else {}
     def raw(L, x, y):
         v = over.get((L, x, y))
