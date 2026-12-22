@@ -244,6 +244,12 @@ EGGPLANT_P, EGGPLANT_TILES = 14, tuple(range(1012, 1020))
 
 
 @functools.lru_cache(maxsize=None)
+def fomt_rom():
+    import pathlib
+    return (pathlib.Path(__file__).resolve().parent.parent.parent / "fomt/baserom.gba").read_bytes()
+
+
+@functools.lru_cache(maxsize=None)
 def fomt_eggplant():
     """(8 tiles as DS 8bpp, 2 a row, top left first; FoMT's 16 colours)"""
     import pathlib, sys
@@ -547,7 +553,9 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
             p2 = pack(o, rnd.random() < 0.7)
             if len(p2) < len(pals): pals = p2
             if len(pals) <= 15: break
-    if len(pals) > 15 and k in REDUCE: pals = fewest_palettes(pals, sets, 15)
+    from . import patches                        # the places with the valley's yellow patches keep 2 palettes for the debris
+    debris = patches.reserves(k); most = patches.PAL0 - 1 if debris else 15
+    if len(pals) > most and (k in REDUCE or debris): pals = fewest_palettes(pals, sets, most)
     assert len(pals) <= 15, (k, x0, len(pals))                                   # as FoMT's own maps 22, 25, 26, 34, 54
     def near(q, c): return min(range(len(q)), key=lambda i: colour_distance(q[i], c))
     def gpal(key):
@@ -606,12 +614,20 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
                     t = flipped(t, flip) if flip else t
                 if t not in tile_at: tile_at[t] = len(tiles); tiles.append(t)
                 layers[L].append(tile_at[t] | (e & 0xC00) ^ flip | gp << 12)
-    if len(tiles) >= 0x3FF and k in REDUCE:      # too many: the most alike two plain tiles made one, till they fit
-        tiles, layers = fewer_tiles(tiles, layers, len(out) and out[-1][0] + out[-1][2], 0x3FE)
-    assert len(tiles) < 0x3FF, len(tiles)
+    room = patches.TILE0 if debris else 0x3FE     # tiles one may use
+    if len(tiles) > room and (k in REDUCE or debris):    # too many: the most alike two plain tiles made one, till they fit
+        tiles, layers = fewer_tiles(tiles, layers, len(out) and out[-1][0] + out[-1][2], room)
+    assert len(tiles) <= room, len(tiles)
     day, night = [0] * 240, [0] * 240
     for g, q in enumerate(pals):
         for i, (dc, nc) in enumerate(q): day[16 * g + 1 + i], night[16 * g + 1 + i] = dc, nc
+    if debris:                                   # the farm's debris: its tiles and its two palettes (by night as the place's)
+        art, dpals = patches.debris_art(fomt_rom(), k in patches.WINTER)
+        dark = patches.night_of([c for q in pals for c in q])
+        tiles = tiles + [bytes(32)] * (patches.TILE0 - len(tiles)) + [art[32 * n:32 * n + 32] for n in range(patches.FOMT_TILES)]
+        for j, q in enumerate(dpals):
+            g = patches.PAL0 - 1 + j
+            for c in range(1, 16): day[16 * g + c], night[16 * g + c] = q[c], dark(q[c])
     img = b"".join(tiles) + bytes(32 * (1024 - len(tiles)))                         # tile 0x3FF: empty
     return img, struct.pack("<240H", *day), struct.pack("<240H", *night), layers, out
 
