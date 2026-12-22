@@ -18,12 +18,28 @@ def count():
     b = nds.files()["map/map.bin"]; return struct.unpack_from("<I", b, 0)[0] // 4
 
 
+# Changes to HMDS's maps: {map: ([(layer, x, y, tile word)], [(x, y, cell code)])}
+# Kate's room (20; Seth, 2026-12-21: the south part of its stair railing should be as in Wally and Hugh's room, 18):
+# HMDS's map has the railing's corner post but not its front, and has one step off the stairs below where the front
+# goes. Here the front as in 18 (18's tiles 0x7a-0x7d, 0x9a, 0x9b, 0xba, 0xbb are 20's 0x22e-0x231, 0x24e, 0x24f,
+# 0x26e, 0x26f; 18's right end is behind its tall plant, so its balusters repeated there), and one steps off on row 12 as in 18, rows 13 and 14 under the railing solid
+EDITS = {20: ([(1, x, 13, 0x3000 | t) for x, t in zip(range(27, 31), (0x22E, 0x22F, 0x230, 0x231))]
+              + [(1, x, y, 0x3000 | t) for y, ts in ((14, (0x24E, 0x24F)), (15, (0x26E, 0x26F))) for x, t in zip(range(27, 31), ts * 2)],
+              [(x, 12, 0x10) for x in range(27, 31)] + [(x, y, 3) for y in (13, 14) for x in range(27, 31)])}
+
+
 @functools.lru_cache(maxsize=None)              # read-only: callers copy before changing (render)
 def sections(k):
     b, offs, h = raw(k)
     get = lambda o: (lz10(b, o) or (None,))[0]
-    return {"head": h, "tiles": get(h[1]), "pals": b[h[2]:h[3]], "map": get(h[3]), "attr": get(h[4]),
-            "s4": b[h[5]:h[6]], "s6": b[h[8]:h[9]], "s7": b[h[9]:offs[k + 1]], "k": k}
+    s = {"head": h, "tiles": get(h[1]), "pals": b[h[2]:h[3]], "map": get(h[3]), "attr": get(h[4]),
+         "s4": b[h[5]:h[6]], "s6": b[h[8]:h[9]], "s7": b[h[9]:offs[k + 1]], "k": k}
+    if k in EDITS:
+        W, H = size(s); m, a = bytearray(s["map"]), bytearray(s["attr"])
+        for L, x, y, w in EDITS[k][0]: struct.pack_into("<H", m, 2 * (L * W * H + y * W + x), w)
+        for x, y, c in EDITS[k][1]: a[y * W + x] = c
+        s["map"], s["attr"] = bytes(m), bytes(a)
+    return s
 
 
 def size(s):

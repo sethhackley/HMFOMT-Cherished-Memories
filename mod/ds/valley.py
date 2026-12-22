@@ -67,6 +67,40 @@ MIN_H = 20                                        # nor lower (FoMT's own maps: 
 VALLEY = places.FIRST_PLACE + 1                   # 581, after the trail
 LOCATION = {i: VALLEY + ORDER.index(i) + (MANSION_ROOMS if i >= FIRST_BATCH else 0) for i in range(len(PIECES))}
 ARRIVE = 2                                        # one arrives this many tiles in from a place's side
+# maps whose colours do not fit FoMT's 15 palettes as they are: once 15 are full, a tile whose colours none holds takes the
+# one nearest them, each colour it lacks as its nearest there (dropping a bit of every colour instead speckled the yurt's
+# floor; making the closest colours one did not bring it down)
+REDUCE = {38}                                    # Gustafa's yurt: 18 palettes as it is
+
+
+def flipped(t, f):
+    """a 4bpp tile mirrored: 0x400 left to right, 0x800 top to bottom, 0xC00 both"""
+    rows = [[t[4 * r + c // 2] >> 4 * (c & 1) & 15 for c in range(8)] for r in range(8)]
+    if f & 0x400: rows = [r[::-1] for r in rows]
+    if f & 0x800: rows = rows[::-1]
+    return bytes(r[c] | r[c + 1] << 4 for r in rows for c in range(0, 8, 2))
+
+
+def fewer_tiles(tiles, layers, keep, most):
+    """tiles from keep on (the animations' before them stay) merged two by two, the pairs with the fewest pixels unlike
+    first, till there are most; layers' words pointed at what is left"""
+    v = [int.from_bytes(t, "little") for t in tiles]; low = int("1" * 64, 16)       # each pixel's lowest bit
+    unlike = lambda x: bin((x | x >> 1 | x >> 2 | x >> 3) & low).count("1")
+    pairs = sorted((unlike(v[i] ^ v[j]), i, j) for i in range(keep, len(v)) for j in range(i + 1, len(v)))
+    into = {}
+    for _, i, j in pairs:
+        if len(tiles) - len(into) <= most: break
+        if i in into or j in into: continue
+        into[j] = i
+    kept = [i for i in range(len(tiles)) if i not in into]; new = {i: n for n, i in enumerate(kept)}
+    word = lambda w: w if w & 0x3FF == 0x3FF else new[into.get(w & 0x3FF, w & 0x3FF)] | w & 0xFC00
+    return [tiles[i] for i in kept], [[word(w) for w in l] for l in layers]
+
+
+def colour_distance(a, b):
+    """two (day, night) colours apart, by their RGB"""
+    rgb = lambda c: (c & 31, c >> 5 & 31, c >> 10 & 31)
+    return sum((p - q) ** 2 for x, y in zip(a, b) for p, q in zip(rgb(x), rgb(y)))
 PACK_TRIES = 3000                                 # orders tried when a place's colours are hard to fit
 MIN_W = 30                                        # no place narrower than the screen (FoMT's own maps: 30 at least)
 WATER = range(956, 960)                           # the DS maps' animated water tiles
@@ -480,8 +514,23 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
             p2 = pack(o, rnd.random() < 0.7)
             if len(p2) < len(pals): pals = p2
             if len(pals) <= 15: break
+    if len(pals) > 15 and k in REDUCE:
+        full = [q for q in pals if True][:0]
+        for c in sets:                           # the biggest first, as pack(); past 15, none new
+            if any(c <= set(q) for q in full): continue
+            fit = [q for q in full if len(set(q) | c) <= 15]
+            if fit: q = min(fit, key=lambda q: len(c - set(q))); q += sorted(c - set(q))
+            elif len(full) < 15: full.append(sorted(c))
+        pals = full
     assert len(pals) <= 15, (k, x0, len(pals))                                   # as FoMT's own maps 22, 25, 26, 34, 54
-    gpal = lambda key: next(i for i, q in enumerate(pals) if need[key] <= set(q)) + 1
+    def near(q, c): return min(range(len(q)), key=lambda i: colour_distance(q[i], c))
+    def gpal(key):
+        exact = next((i for i, q in enumerate(pals) if need[key] <= set(q)), None)
+        if exact is not None: return exact + 1
+        return min(range(len(pals)), key=lambda i: sum(colour_distance(pals[i][near(pals[i], c)], c) for c in need[key])) + 1
+    class Pal(list):                             # .index(): the colour's place, or its nearest's (REDUCE)
+        def index(self, c): return list.index(self, c) if c in self else near(self, c)
+    pals = [Pal(q) for q in pals]
     def place(key, d, kind, p):                  # (GBA palette, renumbered tile)
         g = gpal(key); return g, renumber(d, {v: pals[g - 1].index(colour(kind, p)[v]) + 1 for v in values(d)})
     # the animations first: for each, its tiles once for each DS palette it is shown in, frame 0 in the image
@@ -525,8 +574,14 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
                     if L: layers[L].append(0x3FF); continue
                     t, gp = bytes(32), 1
                 else: gp, t = place((kind, n, p), uses[kind, n, p], kind, p)
+                flip = 0
+                if t not in tile_at and k in REDUCE:     # a flipped one already there: that one, flipped back (FoMT's bits 10, 11)
+                    flip = next((f for f in (0x400, 0x800, 0xC00) if flipped(t, f) in tile_at), 0)
+                    t = flipped(t, flip) if flip else t
                 if t not in tile_at: tile_at[t] = len(tiles); tiles.append(t)
-                layers[L].append(tile_at[t] | e & 0xC00 | gp << 12)
+                layers[L].append(tile_at[t] | (e & 0xC00) ^ flip | gp << 12)
+    if len(tiles) >= 0x3FF and k in REDUCE:      # too many: the most alike two plain tiles made one, till they fit
+        tiles, layers = fewer_tiles(tiles, layers, len(out) and out[-1][0] + out[-1][2], 0x3FE)
     assert len(tiles) < 0x3FF, len(tiles)
     day, night = [0] * 240, [0] * 240
     for g, q in enumerate(pals):
