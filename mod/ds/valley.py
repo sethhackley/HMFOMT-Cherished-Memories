@@ -298,6 +298,9 @@ REACH = 3                                         # rows above her feet her head
 # open ground under those rows (tight behind the trunk) is closed: one walks behind a tree a little further back.
 TREE_SPAN = 4                                     # columns either side of a trunk its crown reaches
 TREE_TALL = 14                                    # rows above its foot a tree's crown reaches
+# The beach's (maps 4 and 83) only "trees" are its two parasols: their canopies are overhead, so they stay over her
+# wherever she is, and she walks under them (Seth saw her drawn over their lower halves, 2026-12-21)
+OVERHEAD = (4, 83)
 
 
 @functools.lru_cache(maxsize=None)
@@ -350,6 +353,7 @@ def trees(k):
             crown.add(c); todo += [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]
         for c in crown:
             if owner.get(c, -1) < f: owner[c] = f
+    if k in OVERHEAD: return frozenset(), frozenset(), frozenset(owner)            # all over her, none closed
     lower = {(x, y) for (x, y), f in owner.items() if y >= f - REACH}
     closed = {c for c in lower if not solid(*c)}
     return frozenset(lower), frozenset(closed), frozenset(owner)
