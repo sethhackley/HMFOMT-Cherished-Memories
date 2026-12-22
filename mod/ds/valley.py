@@ -130,6 +130,7 @@ def colour_distance(a, b):
 PACK_TRIES = 3000                                 # orders tried when a place's colours are hard to fit
 MIN_W = 30                                        # no place narrower than the screen (FoMT's own maps: 30 at least)
 WATER = range(956, 960)                           # the DS maps' animated water tiles
+POND = range(952, 956)                            # the ponds' (maps 3 and 9: animations())
 WATER_DELAY = 16                                  # frames between water frames, as the DS game
 WINDMILLS = range(629, 700)                       # Vesta's windmills' animated tiles (layers 1 and 2)
 WINDMILL_DELAY = 6
@@ -205,11 +206,15 @@ def animations(s):
     (layer kind: 0 layer 0, 1 layers 1 and 2; the DS tiles; frames: for each, the tiles' 4bpp pixels; delay);
     all from the map's animation section (s4):
       - the water: tiles 956-959, 8 frames of 4 (4bpp), a new frame every 16 (the mansion's fountain: 4 frames);
-      - the windmills (Vesta's): layers 1 and 2's tiles 629-699, 8 frames of 71 (8bpp) after the water's, every 6"""
+      - the windmills (Vesta's): layers 1 and 2's tiles 629-699, 8 frames of 71 (8bpp) after the water's, every 6;
+      - the ponds (maps 3 and 9: the pond by the lab, the spring by the big tree; Seth, 2026-12-22: still): tiles 952-955,
+        4 frames of 4 after the water's (their first the same as the water's), every 16 as the fountain's 4"""
     a, out = s["s4"], []
     nw = 8 if len(a) >= 1024 else len(a) // 128
     if nw:
         out.append((0, WATER, [[a[32 * (4 * f + i):32 * (4 * f + i + 1)] for i in range(4)] for f in range(nw)], WATER_DELAY))
+    if len(a) == 1536:
+        out.append((0, POND, [[a[1024 + 32 * (4 * f + i):1024 + 32 * (4 * f + i + 1)] for i in range(4)] for f in range(4)], WATER_DELAY))
     if len(a) >= 1024 + 8 * len(WINDMILLS) * 64:
         m = len(WINDMILLS); b = a[1024:]
         out.append((1, WINDMILLS, [[to4(b[64 * (m * f + i):64 * (m * f + i + 1)]) for i in range(m)] for f in range(8)], WINDMILL_DELAY))
