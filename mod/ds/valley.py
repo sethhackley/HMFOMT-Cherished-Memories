@@ -97,6 +97,32 @@ def fewer_tiles(tiles, layers, keep, most):
     return [tiles[i] for i in kept], [[word(w) for w in l] for l in layers]
 
 
+def fewest_palettes(pals, sets, most):
+    """pals (each of 15 colours at most, every colour set of sets within one) brought down to most: again and again the
+    two whose colours, made one palette, cost the least (each set's colours as their nearest in it: Seth saw a bed and
+    a dresser in the yurt discoloured when the sets past 15 palettes each took the nearest whole palette); a palette of
+    more than 15 colours keeps those most used, each one let go as its nearest kept"""
+    def squeeze(cs):
+        cs = set(cs); use = {c: sum(c in t for t in sets) for c in cs}
+        while len(cs) > 15:                      # of the two closest, the one less used goes
+            a, b = min(((a, b) for a in cs for b in cs if a < b), key=lambda p: colour_distance(*p))
+            cs.discard(min((a, b), key=lambda c: (use[c], c)))
+        return sorted(cs)
+    def cost(q, c): return sum(min(colour_distance(x, y) for x in q) for y in c)
+    groups = [[t for t in sets if t <= set(q)] for q in pals]       # each set in the first palette holding it
+    seen = set()
+    for g in groups: g[:] = [t for t in g if t not in seen]; seen |= set(g)
+    groups = [g for g in groups if g]; pals = [squeeze(set().union(*g)) for g in groups]
+    while len(pals) > most:
+        best = None
+        for i in range(len(pals)):
+            for j in range(i + 1, len(pals)):
+                q = squeeze(set(pals[i]) | set(pals[j])); e = sum(cost(q, c) for c in groups[i] + groups[j])
+                if best is None or e < best[0]: best = e, i, j, q
+        _, i, j, q = best; groups[i] += groups.pop(j); pals.pop(j); pals[i] = q
+    return [list(q) for q in pals]
+
+
 def colour_distance(a, b):
     """two (day, night) colours apart, by their RGB"""
     rgb = lambda c: (c & 31, c >> 5 & 31, c >> 10 & 31)
@@ -275,7 +301,9 @@ def pal16(s, kind, p, time):
     out = list(struct.unpack_from("<16H", raw, 2 * i))
     # the rock piles by the waterfall and the big tree (maps 7 and 9, layers 1-2 palette 15): the spring-to-fall map
     # leaves their palette empty (the game loads it at run time: ground.bin's, grey by day), the winter map has it
-    if kind == 1 and not any(out[1:]) and s["k"] in (7, 9): return pal16(maps.sections(s["k"] + 79), kind, p, time)
+    # map 9's rock by the waterfall cave (Seth, 2026-12-22: black): neither 9 nor its winter map 88 has the palette, so
+    # map 7's winter map's (the same rock: 9's tiles are 7's), in every season
+    if kind == 1 and not any(out[1:]) and s["k"] in (7, 9, 88): return pal16(maps.sections(86), kind, p, time)
     return out
 
 
@@ -514,14 +542,7 @@ def convert(k, x0, x1, season=None, y0=0, y1=None):
             p2 = pack(o, rnd.random() < 0.7)
             if len(p2) < len(pals): pals = p2
             if len(pals) <= 15: break
-    if len(pals) > 15 and k in REDUCE:
-        full = [q for q in pals if True][:0]
-        for c in sets:                           # the biggest first, as pack(); past 15, none new
-            if any(c <= set(q) for q in full): continue
-            fit = [q for q in full if len(set(q) | c) <= 15]
-            if fit: q = min(fit, key=lambda q: len(c - set(q))); q += sorted(c - set(q))
-            elif len(full) < 15: full.append(sorted(c))
-        pals = full
+    if len(pals) > 15 and k in REDUCE: pals = fewest_palettes(pals, sets, 15)
     assert len(pals) <= 15, (k, x0, len(pals))                                   # as FoMT's own maps 22, 25, 26, 34, 54
     def near(q, c): return min(range(len(q)), key=lambda i: colour_distance(q[i], c))
     def gpal(key):

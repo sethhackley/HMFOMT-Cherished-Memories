@@ -22,8 +22,8 @@ def count():
 # Kate's room (20; Seth, 2026-12-21: the south part of its stair railing should be as in Wally and Hugh's room, 18):
 # HMDS's map has the railing's corner post but not its front, and has one step off the stairs below where the front
 # goes. Here the front as in 18 (18's tiles 0x7a-0x7d, 0x9a, 0x9b, 0xba, 0xbb are 20's 0x22e-0x231, 0x24e, 0x24f,
-# 0x26e, 0x26f; 18's right end is behind its tall plant, so its balusters repeated there), and one steps off on row 12 as in 18, rows 13 and 14 under the railing solid
-EDITS = {20: ([(1, x, 13, 0x3000 | t) for x, t in zip(range(27, 31), (0x22E, 0x22F, 0x230, 0x231))]
+# 0x26e, 0x26f; 18's right end is behind its tall plant, so the left half's tiles repeated there, its top row too: 18's top-row ends, 0x230 and 0x231, left the balusters under them cut off: Seth, 2026-12-22), and one steps off on row 12 as in 18, rows 13 and 14 under the railing solid
+EDITS = {20: ([(1, x, 13, 0x3000 | t) for x, t in zip(range(27, 31), (0x22E, 0x22F) * 2)]
               + [(1, x, y, 0x3000 | t) for y, ts in ((14, (0x24E, 0x24F)), (15, (0x26E, 0x26F))) for x, t in zip(range(27, 31), ts * 2)],
               [(x, 12, 0x10) for x in range(27, 31)] + [(x, y, 3) for y in (13, 14) for x in range(27, 31)])}
 
