@@ -5,7 +5,9 @@ give). Debris only: the plots are not tilled or sown (no room in the save for th
 
 The spots are picked here, once, the same in every game (seeded): about one yellow plot in four, never where it would
 shut a way, and only on plain ground whose upper layers are empty. The save keeps one bit a spot: cleared. Each night a
-cleared spot may grow back (weeds soonest, stumps and boulders seldom).
+cleared spot may grow back (weeds soonest, stumps and boulders seldom). Weeds, stones and branches the farmer carries
+can be put down on any such yellow plot, as on the farm's field (Seth, 2026-12-22: they vanished off the spots); the save
+keeps up to DROPS of them (3 bytes each: the place and kind, the plot), and a spot does not grow back under one.
 
 How it works in the game (mod/ds/asm/patches.c): FoMT's tools work on the farm's field (43 x 25 plots), and after one is
 used the game redraws the field's plots above and below by their field place. So while the farmer is in a valley place
@@ -30,8 +32,10 @@ SEED = 2026
 FOMT_FIRST, FOMT_TILES, FOMT_PALS = 0x302, 71, (10, 11)
 TILE0, PAL0 = 0x3FE - FOMT_TILES, 14             # 0x3B7: ours; palettes 14, 15
 CROPS, CROP_COLOURS = 0xA80D4, (0xA97F0, 0xA981C) # pointers to the farm's field tiles (from 0x2FE), palettes 9-11 (winter's last)
-STORE_AT = 740                                   # STORE 740, 741: "YP"; 742 on: a bit a spot (1: cleared)
-MAGIC = b"YP"
+STORE_AT = 740                                   # STORE 740, 741: "YP"; 742 on: a bit a spot (1: cleared); then
+MAGIC = b"YP"                                    # "YD" and the things put down, DROPS of them
+DROP_MAGIC, DROPS = b"YD", 64
+HELD = (0x30, 0x31, 0x32)                        # FoMT's articles Weeds, Stones, Branches: as the field's 0x15-0x17
 IWRAM = 0x03001000                               # the farm's plots while a valley place is in the field (3 bytes each)
 
 
@@ -155,6 +159,7 @@ def night_of(pairs, k=4):
 def header(store_at=STORE_AT):
     """patches_data.h for patches.c"""
     lines, grids, spot_rows, first = [], [], [], 0
+    assert len(pieces()) < 15
     ps = pieces()
     for i in ps:
         (k, kw), x0, x1, y0, y1 = valley.piece(i); gw, gh = (x1 - x0) // 2, (y1 - y0) // 2
@@ -163,14 +168,20 @@ def header(store_at=STORE_AT):
             for dy in ((0, 1) if kind >= STUMP else (0,)):
                 for dx in ((0, 1) if kind >= STUMP else (0,)): grid[(py + dy) * gw + px + dx] = n + 1
         grids.append(f"static const u8 grid_{i}[{gw * gh}] = {{{', '.join(map(str, grid))}}};")
+        assert gw < 256 and gh < 256
+        bits = [0] * ((gw * gh + 7) // 8)            # the plots one may put something down on
+        for px, py in _upper_clear(i, plots(i)): bits[(py * gw + px) // 8] |= 1 << ((py * gw + px) & 7)
+        grids.append(f"static const u8 open_{i}[{len(bits)}] = {{{', '.join(map(str, bits))}}};")
         spot_rows += [f"{{{px}, {py}, {kind:#x}}}" for px, py, kind in sp]
-        lines.append(f"    {{{valley.LOCATION[i]}, {first}, {len(sp)}, {gw}, {gh}, grid_{i}}},")
+        lines.append(f"    {{{valley.LOCATION[i]}, {first}, {len(sp)}, {gw}, {gh}, grid_{i}, open_{i}}},")
         first += len(sp)
-    assert first <= 1024 and store_at + 2 + (first + 7) // 8 <= 1004, first   # STORE 1004 on: the stones' (basement.c)
-    assert IWRAM + 3 * 1075 + 4 + 6 + 128 < 0x03004000                        # special.py's from there
+    drop_at = store_at + 2 + (first + 7) // 8
+    assert first <= 1024 and drop_at + 2 + 3 * DROPS <= 1004, first   # STORE 1004 on: the stones' (basement.c)
+    assert IWRAM + 3 * 1075 + 4 + 6 + 128 + 3 * DROPS < 0x03004000        # special.py's from there
     return "\n".join([
         f"enum {{ PIECES = {len(ps)}, SPOTS = {first}, STORE_AT = {store_at}, BITS_AT = {store_at + 2}, TILE0 = {TILE0:#x}, "
-        f"FOMT_FIRST = {FOMT_FIRST:#x}, PAL_SHIFT = {PAL0 - FOMT_PALS[0]}, MAGIC_A = {MAGIC[0]}, MAGIC_B = {MAGIC[1]} }};",
+        f"FOMT_FIRST = {FOMT_FIRST:#x}, PAL_SHIFT = {PAL0 - FOMT_PALS[0]}, MAGIC_A = {MAGIC[0]}, MAGIC_B = {MAGIC[1]}, "
+        f"DROP_AT = {drop_at}, DROPS = {DROPS}, DROP_A = {DROP_MAGIC[0]}, DROP_B = {DROP_MAGIC[1]}, HELD_FIRST = {HELD[0]:#x}, HELD_LAST = {HELD[-1]:#x} }};",
         f"#define BACKUP ((u8 *){IWRAM:#x})",
         f"#define STATE ((State *){IWRAM + 3 * 1075 + 3 & ~3:#x})",
         *grids,

@@ -5,7 +5,8 @@
 // STORE) wait in IWRAM and go back before another map is loaded, when a map's frame finds another place, and before the
 // night. The window is put where a tool is used. The game's own drawing of plots does nothing there (some of it draws
 // by the farm's places, some only on the farm): each frame the spots that changed are drawn again, in the place's own
-// copy of the debris tiles, and a cell with debris on it is solid. Cleared spots are kept in the save.
+// copy of the debris tiles, and a cell with debris on it is solid. Cleared spots are kept in the save, and so are the weeds,
+// stones and branches the farmer puts down on the place's yellow plots (as on the farm's field; up to DROPS of them).
 // The hammer's and the axe's breaking effects are put by the field's place on the farm: moved to the window's place. The
 // blessed tools' full charge sweeps the whole field, on the farm only: here, the whole place, a window at a time.
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;
@@ -15,9 +16,9 @@ typedef struct { u32 location, index, camera[2]; u16 *layer[3]; u8 _1c[0x29 - 0x
 typedef struct { u32 *plot; u16 tx, ty, px, py; } Found;
 typedef struct Scene { const struct { u32 _0[5]; u32 (*location)(struct Scene *); } *v; Map *map; } Scene;
 typedef struct { u8 px, py, kind; } Spot;
-typedef struct { u16 location, first, count; u8 gw, gh; const u8 *grid; } Piece;
-typedef struct { u8 active, window; u16 wx, wy; u8 drawn[(1024 + 7) / 8]; } State;   // active: piece + 1; window: put in
-                                                 // the field; drawn: a bit a spot, shown in the place
+typedef struct { u16 location, first, count; u8 gw, gh; const u8 *grid, *open; } Piece;
+typedef struct { u8 active, window; u16 wx, wy; u8 drawn[(1024 + 7) / 8]; u8 shown[64][3]; } State;
+// active: piece + 1; window: put in the field; drawn: a bit a spot, shown in the place; shown: the things put down, as drawn
 
 #include "patches_data.h"
 
@@ -44,11 +45,17 @@ static int size_of(u32 kind) { return kind >= 0x1B ? 2 : 1; }
 static u32 family(u32 kind) { return kind >= 0x23 ? 0x23 : kind >= 0x1F ? 0x1F : kind >= 0x1B ? 0x1B : kind; }
 static u32 kind_index(u32 kind) { return kind <= 0x17 ? kind - 0x15 : kind == 0x1B ? 3 : kind == 0x1F ? 4 : 5; }
 
-// the save's bit for spot n (1: cleared)
+// the save's bit for spot n (1: cleared); the things put down (3 bytes: piece + 1 | kind - 0x14 << 4, plot x, plot y)
+#define DROP(g, k, b) STORE(g, DROP_AT + 2 + 3 * (k) + (b))
 static void ready(u8 *g) {
-    if (STORE(g, STORE_AT) == MAGIC_A && STORE(g, STORE_AT + 1) == MAGIC_B) return;
-    for (u32 i = 0; i < (SPOTS + 7) / 8; i++) STORE(g, BITS_AT + i) = 0;
-    STORE(g, STORE_AT) = MAGIC_A; STORE(g, STORE_AT + 1) = MAGIC_B;
+    if (STORE(g, STORE_AT) != MAGIC_A || STORE(g, STORE_AT + 1) != MAGIC_B) {
+        for (u32 i = 0; i < (SPOTS + 7) / 8; i++) STORE(g, BITS_AT + i) = 0;
+        STORE(g, STORE_AT) = MAGIC_A; STORE(g, STORE_AT + 1) = MAGIC_B;
+    }
+    if (STORE(g, DROP_AT) != DROP_A || STORE(g, DROP_AT + 1) != DROP_B) {
+        for (u32 i = 0; i < 3 * DROPS; i++) STORE(g, DROP_AT + 2 + i) = 0;
+        STORE(g, DROP_AT) = DROP_A; STORE(g, DROP_AT + 1) = DROP_B;
+    }
 }
 static int cleared(u8 *g, u32 n) { return STORE(g, BITS_AT + n / 8) >> (n & 7) & 1; }
 static void set_cleared(u8 *g, u32 n, int on) {
@@ -62,21 +69,61 @@ static u32 debris(u32 kind) {
     return (v & ~(7u << 17)) | hits_of(&v) << 17;
 }
 static void put_low(u32 *p, u32 v) { *p = (*p & 0xFF000000u) | (v & 0xFFFFFF); }
+static int is_debris(u32 v) { return (v >> 8 & 15) == 8; }
+static int small(u32 v) { return is_debris(v) && (v >> 2 & 63) >= 0x15 && (v >> 2 & 63) <= 0x17; }
+static int is_open(const Piece *pc, u32 px, u32 py) { u32 n = py * pc->gw + px; return pc->open[n / 8] >> (n & 7) & 1; }
+// the thing put down on a plot (its number), or -1
+static int drop_at(u8 *g, const Piece *pc, u32 px, u32 py) {
+    u32 me = pc - piece_at + 1;
+    for (u32 k = 0; k < DROPS; k++)
+        if ((DROP(g, k, 0) & 15) == me && DROP(g, k, 1) == px && DROP(g, k, 2) == py) return k;
+    return -1;
+}
+// whether the farmer is putting something down (Weeds, Stones, Branches): the game asks for the plot twice, at 0801D8A2
+// while it is in her hands (may it go there?), then at 0801D7CE with her hands already empty (put it there); the tools
+// ask from elsewhere, so they find nothing on a bare yellow plot (a hoe there would till soil no one sees)
+static int putting(u8 *g, u32 from) {
+    const u8 *h = g + 0x1BD8 + 0x54;
+    if (from == 0x0801D8A7) return h[0] == 1 && h[2] >= HELD_FIRST && h[2] <= HELD_LAST;
+    return from == 0x0801D7D3;
+}
 
 // --- the window: which of the place's plots are in the field
 static int in_window(const State *st, const Spot *s) {
     u32 n = size_of(s->kind);
     return s->px >= st->wx && s->py >= st->wy && s->px + n <= st->wx + COLS && s->py + n <= st->wy + ROWS;
 }
-// what the tools did in the window, into the save
-static void note(u8 *g, const Piece *pc, State *st) {
+// what the tools and the farmer did in the window, into the save: the spots (cleared, or there again), the things put down
+static int spot_here(const Piece *pc, u32 px, u32 py, u32 v) {   // v on that plot is its spot's own (a 1-plot spot)
+    u32 at = pc->grid[py * pc->gw + px];
+    if (!at) return 0;
+    const Spot *s = &spot_at[pc->first + at - 1];
+    return size_of(s->kind) == 1 && is_debris(v) && family(v >> 2 & 63) == s->kind;
+}
+static void sync(u8 *g, const Piece *pc, State *st) {
     if (!st->window) return;
     for (u32 i = 0; i < pc->count; i++) {
         const Spot *s = &spot_at[pc->first + i];
-        if (!in_window(st, s) || cleared(g, pc->first + i)) continue;
+        if (!in_window(st, s)) continue;
         u32 v = field(g)[(s->py - st->wy) * COLS + s->px - st->wx];
-        if ((v >> 8 & 15) != 8 || family(v >> 2 & 63) != s->kind) set_cleared(g, pc->first + i, 1);
+        set_cleared(g, pc->first + i, !(is_debris(v) && family(v >> 2 & 63) == s->kind));
     }
+    u32 me = pc - piece_at + 1;
+    for (u32 k = 0; k < DROPS; k++) {                  // those taken away, or now a spot's own
+        if ((DROP(g, k, 0) & 15) != me) continue;
+        u32 px = DROP(g, k, 1), py = DROP(g, k, 2);
+        if (px < st->wx || py < st->wy || px >= st->wx + COLS || py >= st->wy + ROWS) continue;
+        u32 v = field(g)[(py - st->wy) * COLS + px - st->wx];
+        if (!small(v) || spot_here(pc, px, py, v)) DROP(g, k, 0) = 0;
+        else DROP(g, k, 0) = me | ((v >> 2 & 63) - 0x14) << 4;
+    }
+    for (u32 y = 0; y < ROWS && st->wy + y < pc->gh; y++)   // those put down
+        for (u32 x = 0; x < COLS && st->wx + x < pc->gw; x++) {
+            u32 v = field(g)[y * COLS + x], px = st->wx + x, py = st->wy + y;
+            if (!small(v) || !is_open(pc, px, py) || spot_here(pc, px, py, v) || drop_at(g, pc, px, py) >= 0) continue;
+            for (u32 k = 0; k < DROPS; k++)
+                if (!DROP(g, k, 0)) { DROP(g, k, 0) = me | ((v >> 2 & 63) - 0x14) << 4; DROP(g, k, 1) = px; DROP(g, k, 2) = py; break; }
+        }
 }
 static void fill(u8 *g, const Piece *pc, State *st, u32 wx, u32 wy) {
     st->wx = wx; st->wy = wy; st->window = 1;
@@ -88,10 +135,17 @@ static void fill(u8 *g, const Piece *pc, State *st, u32 wx, u32 wy) {
         for (u32 q = 0; q < n * n; q++)
             put_low(&field(g)[(s->py - wy + q / n) * COLS + s->px - wx + q % n], debris(s->kind + (n > 1 ? q : 0)));
     }
+    u32 me = pc - piece_at + 1;
+    for (u32 k = 0; k < DROPS; k++) {
+        if ((DROP(g, k, 0) & 15) != me) continue;
+        u32 px = DROP(g, k, 1), py = DROP(g, k, 2);
+        if (px < wx || py < wy || px >= wx + COLS || py >= wy + ROWS) continue;
+        put_low(&field(g)[(py - wy) * COLS + px - wx], debris(0x14 + (DROP(g, k, 0) >> 4)));
+    }
 }
 static u32 clamp(int v, int most) { return v < 0 ? 0 : v > most ? most : v; }
 static void window_on(u8 *g, const Piece *pc, State *st, u32 px, u32 py) {
-    note(g, pc, st);
+    sync(g, pc, st);
     fill(g, pc, st, clamp((int)px - COLS / 2, pc->gw > COLS ? pc->gw - COLS : 0), clamp((int)py - ROWS / 2, pc->gh > ROWS ? pc->gh - ROWS : 0));
 }
 
@@ -105,7 +159,7 @@ static void farm_back(u8 *g) {
 static void leave(u8 *g) {
     State *st = STATE;
     if (!st->active) return;
-    note(g, &piece_at[st->active - 1], st);
+    sync(g, &piece_at[st->active - 1], st);
     farm_back(g); st->active = 0; st->window = 0;
 }
 
@@ -116,39 +170,57 @@ static u16 ours(u16 w) {
     if ((w & 0x3FF) == 0x3FF) return 0x3FF;
     return ((w & 0x3FF) - FOMT_FIRST + TILE0) | (w & 0xC00) | ((w >> 12) + PAL_SHIFT) << 12;
 }
-static int present(u8 *g, const State *st, const Piece *pc, u32 i) {
-    const Spot *s = &spot_at[pc->first + i];
-    if (!st->window || !in_window(st, s)) return !cleared(g, pc->first + i);
-    u32 v = field(g)[(s->py - st->wy) * COLS + s->px - st->wx];
-    return (v >> 8 & 15) == 8 && family(v >> 2 & 63) == s->kind;
+static int present(u8 *g, const Piece *pc, u32 i) { return !cleared(g, pc->first + i); }
+// a plot's debris on layer 1 (kind 0: none), its cells solid
+static void draw_plot(Map *m, u32 px, u32 py, u32 kind) {
+    u32 w = *(const u16 *)(map_info(m->index) + 0x20), v = debris(kind);
+    const u16 *pic = kind ? plot_picture(&v, 0, 0) : 0;
+    for (u32 r = 0; r < 2; r++)
+        for (u32 c = 0; c < 2; c++) {
+            u32 at = (2 * py + r) * w + 2 * px + c;
+            m->layer[1][at] = kind ? ours(pic[2 + 2 * r + c]) : 0x3FF;
+            if (kind) m->codes[at] |= 1; else m->codes[at] &= ~1u;
+        }
+    m->dirty = 1;
 }
 static void draw_spot(Map *m, const Piece *pc, u32 i, int on) {
     const Spot *s = &spot_at[pc->first + i]; State *st = STATE;
-    u32 w = *(const u16 *)(map_info(m->index) + 0x20), n = size_of(s->kind);
-    for (u32 q = 0; q < n * n; q++) {
-        u32 v = debris(s->kind + (n > 1 ? q : 0));
-        const u16 *pic = plot_picture(&v, 0, 0);
-        u32 x = 2 * (s->px + q % n), y = 2 * (s->py + q / n);
-        for (u32 r = 0; r < 2; r++)
-            for (u32 c = 0; c < 2; c++) {
-                u32 at = (y + r) * w + x + c;
-                m->layer[1][at] = on ? ours(pic[2 + 2 * r + c]) : 0x3FF;
-                if (on) m->codes[at] |= 1; else m->codes[at] &= ~1u;
-            }
-    }
+    u32 n = size_of(s->kind);
+    for (u32 q = 0; q < n * n; q++) draw_plot(m, s->px + q % n, s->py + q / n, on ? s->kind + (n > 1 ? q : 0) : 0);
     u8 *b = &st->drawn[(pc->first + i) / 8];
     *b = on ? *b | 1 << ((pc->first + i) & 7) : *b & ~(1 << ((pc->first + i) & 7));
-    m->dirty = 1;
+}
+// the things put down, drawn again where they changed (a spot's plot under one taken away: the spot again, if it is there)
+static void draw_drops(Map *m, const Piece *pc) {
+    State *st = STATE; u8 *g = m->game; u32 me = pc - piece_at + 1;
+    for (u32 k = 0; k < DROPS; k++) {
+        u8 now[3] = {DROP(g, k, 0), DROP(g, k, 1), DROP(g, k, 2)};
+        if ((now[0] & 15) != me) now[0] = now[1] = now[2] = 0;
+        u8 *was = st->shown[k];
+        if (was[0] == now[0] && was[1] == now[1] && was[2] == now[2]) continue;
+        if (was[0]) {
+            draw_plot(m, was[1], was[2], 0);
+            u32 n = pc->grid[was[2] * pc->gw + was[1]];
+            if (n && (st->drawn[(pc->first + n - 1) / 8] >> ((pc->first + n - 1) & 7) & 1)) draw_spot(m, pc, n - 1, 1);
+        }
+        if (now[0]) draw_plot(m, now[1], now[2], 0x14 + (now[0] >> 4));
+        was[0] = now[0]; was[1] = now[1]; was[2] = now[2];
+    }
 }
 static void draw_all(Map *m, const Piece *pc) {
-    for (u32 i = 0; i < pc->count; i++) draw_spot(m, pc, i, present(m->game, STATE, pc, i));
+    State *st = STATE;
+    for (u32 i = 0; i < pc->count; i++) draw_spot(m, pc, i, present(m->game, pc, i));
+    for (u32 k = 0; k < DROPS; k++) st->shown[k][0] = st->shown[k][1] = st->shown[k][2] = 0;
+    draw_drops(m, pc);
 }
 static void draw_changed(Map *m, const Piece *pc) {
     State *st = STATE;
+    sync(m->game, pc, st);
     for (u32 i = 0; i < pc->count; i++) {
-        int on = present(m->game, st, pc, i);
+        int on = present(m->game, pc, i);
         if (on != (st->drawn[(pc->first + i) / 8] >> ((pc->first + i) & 7) & 1)) draw_spot(m, pc, i, on);
     }
+    draw_drops(m, pc);
 }
 
 // --- the hooks
@@ -165,6 +237,7 @@ void patches_draw(Map *m, u32 x, u32 y, const u32 *p, const u16 *pic) {
 
 // 0801C0F8, the plot a tool is used on: in a valley place, a spot's plot in the window (put where it is used)
 int patches_plot(Scene *sc, const u16 *pos, Found *out) {
+    u32 from = (u32)__builtin_return_address(0);
     u32 at = pos[0] & 0x3FF; const Piece *pc = piece_of(at); State *st = STATE;
     if (!pc) return ((PlotFn)OLD_PLOT)(sc, pos, out);
     if (!st->active || &piece_at[st->active - 1] != pc) return 0;
@@ -174,13 +247,18 @@ int patches_plot(Scene *sc, const u16 *pos, Found *out) {
     u32 px = x / 2, py = y / 2;
     if (px >= pc->gw || py >= pc->gh) return 0;
     u32 n = pc->grid[py * pc->gw + px];
-    if (!n) return 0;
+    if (!n && !is_open(pc, px, py)) return 0;
     u8 *g = *(u8 **)((u8 *)sc + 0x1038);
-    const Spot *s = &spot_at[pc->first + n - 1];
-    if (cleared(g, pc->first + n - 1)) return 0;
-    if (!st->window || !in_window(st, s) || px < st->wx + 1 || py < st->wy + 1 || px + 2 > st->wx + COLS || py + 2 > st->wy + ROWS)
+    const Spot *s = n ? &spot_at[pc->first + n - 1] : 0;
+    // something there (in the window: as the field has it), or the farmer putting something down on a yellow plot
+    int there = st->window && px >= st->wx && py >= st->wy && px < st->wx + COLS && py < st->wy + ROWS
+        ? is_debris(field(g)[(py - st->wy) * COLS + px - st->wx])
+        : (s && !cleared(g, pc->first + n - 1)) || drop_at(g, pc, px, py) >= 0;
+    if (!there && !putting(g, from)) return 0;
+    if (s && !there) s = 0;                          // putting down on a cleared spot's plot: just that plot
+    if (!st->window || (s && !in_window(st, s)) || px < st->wx + 1 || py < st->wy + 1 || px + 2 > st->wx + COLS || py + 2 > st->wy + ROWS)
         window_on(g, pc, st, px, py);
-    if (!in_window(st, s)) return 0;
+    if (s ? !in_window(st, s) : (px < st->wx || py < st->wy || px >= st->wx + COLS || py >= st->wy + ROWS)) return 0;
     out->plot = &field(g)[(py - st->wy) * COLS + px - st->wx];
     out->tx = 2 * px; out->ty = 2 * py; out->px = px - st->wx; out->py = py - st->wy;
     return 1;
@@ -207,7 +285,7 @@ void patches_overlay(Map *m) {
     ready(g);
     if (st->active && &piece_at[st->active - 1] != pc) leave(g);
     if (!st->active) { keep_farm(g); st->active = pc - piece_at + 1; st->window = 0; fill(g, pc, st, 0, 0); }
-    else note(g, pc, st);                        // drawn again after a tool's sweep: what it cleared first
+    else sync(g, pc, st);                        // drawn again after a tool's sweep: what it cleared first
     draw_all(m, pc);
 }
 
@@ -237,7 +315,7 @@ static u32 sweep(Scene *sc, u32 at, void *data, u32 old) {
     for (u32 j = 0; j < 2; j++)
         for (u32 i = 0; i < 2; i++) {
             if ((i && !xs) || (j && !ys)) continue;
-            note(g, pc, st); fill(g, pc, st, i ? xs : 0, j ? ys : 0);
+            sync(g, pc, st); fill(g, pc, st, i ? xs : 0, j ? ys : 0);
             r |= ((SweepFn)old)(sc, 2, data);
         }
     return r;
@@ -245,11 +323,18 @@ static u32 sweep(Scene *sc, u32 at, void *data, u32 old) {
 u32 patches_hammer_sweep(Scene *sc, u32 at, void *data) { return sweep(sc, at, data, OLD_HAMMER_SWEEP); }
 u32 patches_axe_sweep(Scene *sc, u32 at, void *data) { return sweep(sc, at, data, OLD_AXE_SWEEP); }
 
-// the night: the farm's plots back, then some cleared spots grow back
+// the night: the farm's plots back, then some cleared spots grow back (not under something put down)
+static int covered(u8 *g, u32 n) {
+    const Piece *pc = piece_at;
+    while (pc + 1 < piece_at + PIECES && n >= pc[1].first) pc++;
+    const Spot *s = &spot_at[n]; u32 k = size_of(s->kind);
+    for (u32 q = 0; q < k * k; q++) if (drop_at(g, pc, s->px + q % k, s->py + q / k) >= 0) return 1;
+    return 0;
+}
 void patches_day(u8 *farm, u32 weather, const void *date) {
     u8 *g = farm - 0x14;
     leave(g); ready(g);
     for (u32 n = 0; n < SPOTS; n++)
-        if (cleared(g, n) && (rand_() >> 8) % regrow[kind_index(spot_at[n].kind)] == 0) set_cleared(g, n, 0);
+        if (cleared(g, n) && !covered(g, n) && (rand_() >> 8) % regrow[kind_index(spot_at[n].kind)] == 0) set_cleared(g, n, 0);
     ((DayFn)OLD_DAY)(farm, weather, date);
 }

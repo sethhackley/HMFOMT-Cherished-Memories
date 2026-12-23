@@ -254,7 +254,7 @@ def portrait():
 
 
 # --- his lines (Seth's choice, 2026-12-22: new, proud and gruff); 28 characters a line (the farmer's name as 12), 3 a page
-BIRTHDAY = (2, 1)                                # (season from 0, day): Fall 1, the harvest's first day (ours: no game gives one)
+BIRTHDAY = (3, 25)                               # (season from 0, day): Winter 25 (Seth, 2026-12-22)
 INTRO = (r"Who dares disturb my\r\nspring?!\x05\x0CHmph. An offering, is it?\r\nAt least you know your\r\nmanners.\x05\x0C"
          r"I am the Harvest King,\r\nlord of this valley's\r\nharvests!\x05\x0CRemember my name,\r\n\xFF!.\x05\x0C"
          r"Bring me offerings, and I\r\nmay look kindly on your\r\nfields.\x05")
