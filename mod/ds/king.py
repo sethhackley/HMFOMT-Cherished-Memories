@@ -1,9 +1,9 @@
 """The Harvest King (Seth's wish, 2026-12-22): his pictures, his portrait and his scene at the spring by the big tree.
 
-His sprite is Seth's own design (2026-12-22; his exception to the rule of the games' own graphics), read once from his
-picture and shaded in FoMT's way: front, back and his left side are pixel grids in mod/data/harvest_king.txt (23 x 39,
-23 x 40, 21 x 40; a head taller than the Goddess, as Seth wished). His frames go as the Goddess's: standing; walking
-(stand, A, stand, B at 12: a forearm swung, the hem swayed, a pixel's bob); C (his mouth open, for talking) with standing
+His sprite is Seth's own design (2026-12-22, his second; his exception to the rule of the games' own graphics), read
+once from his picture, his colours kept: front, back and his left side are pixel grids in mod/data/harvest_king.txt
+(18 x 32, 18 x 33, 17 x 32: about the Goddess's size). His frames go as the Goddess's: standing; walking
+(stand, A, stand, B at 12: a forearm swung, from the side only the hem, the hem swayed, a pixel's bob); C (his mouth open, for talking) with standing
 at 24; over the spring three raised frames (1, 2, 3, 2 at 12). The right is the left mirrored.
 His portrait is made at build time from Seth's picture of him (ROOT / "Harvest King.png", never in the repository)."""
 import pathlib, struct
@@ -11,19 +11,19 @@ import pathlib, struct
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 SPRITE = ROOT / "mod" / "data" / "harvest_king.txt"
 KING = [None,
-        (252, 168, 72), (240, 96, 24), (200, 56, 16), (120, 32, 8),     # 1-4 hair: light, base, shade, outline
-        (255, 220, 160), (232, 164, 104), (112, 56, 24),                # 5-7 skin: light, shade; the body's outline
-        (252, 248, 232), (224, 208, 176), (168, 144, 112),              # 8-10 robe: white, shade, dark
-        (208, 40, 32), (128, 24, 24),                                   # 11-12 sash: red, dark
-        (200, 200, 200), (128, 128, 136),                               # 13-14 arm bands: light, dark
-        (40, 24, 16)]                                                   # 15 eyes
+        (242, 146, 96), (228, 102, 60), (200, 77, 50), (164, 65, 42),   # 1-4 hair: light, base, shade, outline
+        (251, 214, 160), (232, 172, 121), (166, 112, 78),               # 5-7 skin: light, shade; the body's outline
+        (248, 243, 231), (203, 220, 223), (147, 167, 174),              # 8-10 robe: white, shade, outline
+        (205, 50, 54), (165, 44, 48),                                   # 11-12 sash: red, dark
+        (194, 196, 200), (137, 144, 154),                               # 13-14 arm bands: light, dark
+        (106, 49, 34)]                                                  # 15 eyes
 
 
 # --- his three views, on canvases W x H, the lowest row (the shoes' outline) on BOTTOM
 W, H = 24, 44
 BOTTOM = 42
-OUT = {1: 4, 2: 4, 3: 4, 5: 7, 6: 7, 8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7, 14: 7}   # a fill's outline, as his own
-LEFT = {"front": 0, "back": 0, "side": 2}        # where each view starts on the canvas: his middle on column 11-12
+OUT = {1: 4, 2: 4, 3: 4, 5: 7, 6: 7, 8: 10, 9: 10, 13: 7, 14: 7}   # a fill's outline, as his own (his sash ends bare, as Seth drew it)
+LEFT = {"front": 3, "back": 3, "side": 4}        # where each view starts on the canvas: his middle on column 11-12
 
 
 def views():
@@ -58,10 +58,10 @@ def outline(g):
 
 
 # --- his frames. Rows are counted in each view's grid (as in harvest_king.txt), columns on the canvas.
-def move(g, x0, x1, y0, y1, dx, dy, fill=0):
-    """move what is drawn in a box; with fill, only what is not robe, the robe drawn where it leaves"""
-    got = [(x, y, g[y][x]) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1) if g[y][x] and not (fill and g[y][x] in (8, 9, 10))]
-    for x, y, v in got: g[y][x] = fill if fill and any(g[y][a] for a in range(x)) and any(g[y][a] for a in range(x + 1, W)) else 0
+def move(g, x0, x1, y0, y1, dx, dy):
+    """move what is drawn in a box"""
+    got = [(x, y, g[y][x]) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1) if g[y][x]]
+    for x, y, v in got: g[y][x] = 0
     for x, y, v in got:
         if 0 <= x + dx < W and 0 <= y + dy < H: g[y + dy][x + dx] = v
 
@@ -71,12 +71,12 @@ def shift_rows(g, y0, dx):
         r = g[y]; g[y] = ([0] * dx + r[:W - dx]) if dx > 0 else (r[-dx:] + [0] * (-dx)) if dx < 0 else r
 
 
-# each view's forearms (columns, first and last row) swung as he walks, the row his hem sways from, his open mouth
-ARMS = {"front": [((0, 4), (22, 31)), ((19, 22), (22, 31))],
-        "back": [((0, 4), (22, 32)), ((18, 22), (22, 32))],
-        "side": [((10, 15), (23, 33))]}
-HEM = {"front": 33, "back": 34, "side": 35}
-MOUTH = {"front": [(11, 16), (12, 16)], "back": [], "side": [(2, 16)]}
+# each view's forearms (its columns, first and last row) swung as he walks, the row his hem sways from, his open mouth
+ARMS = {"front": [((0, 3), (20, 25)), ((15, 17), (20, 25))],
+        "back": [((0, 3), (20, 25)), ((15, 17), (20, 25))],
+        "side": []}
+HEM = {"front": 26, "back": 26, "side": 26}
+MOUTH = {"front": [(9, 13)], "back": [], "side": [(1, 12)]}
 
 
 def frame(view, pose):
@@ -84,11 +84,10 @@ def frame(view, pose):
     if pose in "AB":
         sway = 1 if pose == "A" else -1
         if view == "side":
-            (x0, x1), (y0, y1) = ARMS[view][0]
-            move(g, x0, x1, t + y0, t + y1, -sway, 0, fill=9)
+            pass                                  # his arm is drawn over his robe: moved, it smears it; the hem sways
         else:
             (x0, x1), (y0, y1) = ARMS[view][0 if pose == "A" else 1]
-            move(g, x0, x1, t + y0, t + y1, 0, -1)
+            move(g, LEFT[view] + x0, LEFT[view] + x1, t + y0, t + y1, 0, -1)
         shift_rows(g, t + HEM[view], sway)
         g.insert(0, [0] * W); g.pop()
     if pose == "C":
@@ -110,7 +109,7 @@ def frames(direction):
 # --- over the spring, as the Goddess's 1915-1926 (played 1, 2, 3, 2 at 12): raised 9, 8, 7 pixels, below his hands a
 # wisp of robe, longer as he sinks. On a canvas RISE rows taller, the standing frames' feet at the same place.
 RISE = 9
-CUT = {"front": 32, "back": 33, "side": 34}     # in the view's grid: the first row below his hands
+CUT = {"front": 26, "back": 26, "side": 26}     # in the view's grid: the first row below his hands
 
 
 def hover(view, k):
@@ -118,12 +117,12 @@ def hover(view, k):
     g = canvas(view); cut = top(view) + CUT[view]
     for y in range(cut, H): g[y] = [0] * W
     edge = [x for x in range(W) if g[cut - 1][x] in (8, 9, 10)]
-    if view == "side": edge = [x for x in edge if x < LEFT[view] + 15]
+    if view == "side": edge = [x for x in edge if x < LEFT[view] + 13]
     x0, x1 = min(edge), max(edge); L = min(4 + k, 39 - CUT[view]); mid = (x0 + x1) / 2
     for i in range(L + 1):
         y = cut + i; half = (x1 - x0 + 2) / 2 * (1 - i / (L + 1))
         a, b = round(mid - half), round(mid + half)
-        for x in range(a, b + 1): g[y][x] = 7 if x in (a, b) or i == L else 9 if x >= b - 2 else 8
+        for x in range(a, b + 1): g[y][x] = 10 if x in (a, b) or i == L else 9 if x >= b - 2 else 8
     g = outline(g)
     tall = [[0] * W for _ in range(RISE)] + g
     raised = RISE - k
