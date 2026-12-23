@@ -261,12 +261,37 @@ INTRO = (r"Who dares disturb my\r\nspring?!\x05\x0CHmph. An offering, is it?\r\n
          r"Bring me offerings, and I\r\nmay look kindly on your\r\nfields.\x05")
 GREETINGS = [
     r"Hmph. You again,\r\n\xFF!?\x05\x0CVery well. Your offering\r\nis accepted.\x05",
-    r"An offering! Not bad.\r\nNot bad at all.\x05\x0CDon't let it go to your\r\nhead, farmer.\x05",
+    r"Back again, are you?\x05\x0CGood. A farmer should know\r\nwho rules the harvest.\x05",
     r"The Harvest Goddess has\r\nher spring, and I have mine.\x05\x0CMine is better. Don't tell\r\nher I said that.\x05",
     r"Work your fields well. I am\r\nwatching, \xFF!.\x05\x0CAlways watching.\x05",
     r"Hm? The soil here grows\r\nricher with every harvest.\x05\x0CThat's my doing, of course.\r\nYou're welcome.\x05",
 ]
-KEPT = (37, 38, 39, 40, 59, 60, 61, 62, 63, 89, 90, 94)   # not thrown into water (fishpond.KEPT: the game's own refusals)
+KEPT = (37, 38, 39, 40, 59, 60, 61, 62, 63, 89, 94)   # not thrown into water (fishpond.KEPT: the game's own refusals), but
+                                                         # Golden Lumber (90): his favourite (Seth, 2026-12-22)
+
+# --- what he thinks of an offering (Seth, 2026-12-22: as the Harvest Goddess, but he loves Golden Lumber): her tables in
+# vanilla script 571 (by the held item's number, foods and articles; what is in none is nothing to her: no word, no
+# friendship), her answers' kinds and what each is worth to her friendship, the day's first offering and later ones
+# (her love points left for marrying him). On his birthday 5 times, wrapped a quarter more, as hers.
+GOLDEN = 12                                      # his own kind: Golden Lumber
+SAID = {"food": {1: (3, 9),
+                 2: (0, 1, 2, 4, 5, 6, 7, 8, *range(10, 21), *range(28, 34), 70),
+                 3: (*range(21, 28), *range(34, 45), *range(46, 56), 71, 72, 73, 160, 161, 162),
+                 4: (45, *range(57, 70), *range(74, 160), *range(163, 171))},
+        "article": {2: range(0, 5), 3: (*range(5, 17), 40, 41, 42, 43), 4: (*range(17, 37), *range(48, 54), 89, 91, 92),
+                    5: (54, 55, 56, 57, 58), 6: (37, 38, 39, *range(59, 79), 80, 82, 84, 93),
+                    9: (44, 45, 46, 47), 10: (85, 86, 87, 88), 11: (81,), GOLDEN: (90,)}}
+WORTH = {1: (9, 3), 2: (3, 1), 3: (1, 0), 4: (-3, -3), 5: (-9, -9), 6: (0, 0), 9: (-3, -3), 10: (-3, -3), 11: (-3, -3),
+         GOLDEN: (9, 3)}                         # (the day's first, a later one): hers, Golden Lumber as what she loves
+THINKS = {1: r"Hmph. That offering...\r\nI liked it. Very much.\x05\x0CDon't let it go to your\r\nhead, mortal!\x05",
+          2: r"That offering was not bad.\r\nNot bad at all. Hmph.\x05",
+          3: r"That offering? It was\r\nneither here nor there.\x05",
+          4: r"That offering? I didn't\r\ncare for it one bit.\x05",
+          5: r"You call THAT an offering?!\r\nI hated it!\x05\x0CNever throw such a thing\r\ninto my spring again!\x05",
+          6: r"That offering left me cold.\r\nWhat use is it to a king?\x05",
+          GOLDEN: r"Golden Lumber?! Ha ha ha!\r\nNow THAT is an offering!\x05\x0CThe townsfolk grumble at\r\nit, but what do they know?\x05\x0C"
+                  r"It shines like the harvest\r\nsun! You have fine taste,\r\n\xFF!.\x05"}
+ANSWER = {**{c: c for c in THINKS}, 9: 4, 10: 4, 11: 4}   # her 9-11 (jewellery, ...) get her "didn't like" answer
 
 
 def check(text):
@@ -277,8 +302,62 @@ def check(text):
 
 
 def consts():
-    for t in [INTRO] + GREETINGS: check(t)
-    return f'    const INTRO = "{INTRO}"\n' + "".join(f'    const HELLO_{i} = "{t}"\n' for i, t in enumerate(GREETINGS))
+    for t in [INTRO] + GREETINGS + list(THINKS.values()): check(t)
+    return f'    const INTRO = "{INTRO}"\n' + "".join(f'    const HELLO_{i} = "{t}"\n' for i, t in enumerate(GREETINGS)) + \
+        "".join(f'    const THINKS_{c} = "{t}"\n' for c, t in THINKS.items())
+
+
+def cases(table, indent, body):
+    """a switch's cases: body(key) for each key of table, its numbers"""
+    return "".join(f"{indent}case {', '.join(map(str, table[k] if isinstance(table, dict) else k))}\n{indent}{{\n{body(k)}{indent}}}\n"
+                   for k in table)
+
+
+def judged(indent):
+    """var_1: what he thinks of the held item (SAID's kinds, 0 nothing), var_3: wrapped; before it is thrown"""
+    i2 = indent + "        "
+    kind = lambda k: cases(SAID[k], i2, lambda c: f"{i2}    var_1 = {c}\n")
+    return (f"{indent}var_1 = 0\n{indent}var_3 = Func042()\n"
+            f"{indent}if Func041() == 0\n{indent}{{\n{indent}    switch Func043()\n{indent}    {{\n{kind('food')}{indent}    }}\n{indent}}}\n"
+            f"{indent}else\n{indent}{{\n{indent}    switch Func044()\n{indent}    {{\n{kind('article')}{indent}    }}\n{indent}}}\n")
+
+
+def answer(indent):
+    """what he says of it"""
+    by = {}
+    for c, a in ANSWER.items(): by.setdefault(a, []).append(c)
+    table = {a: cs for a, cs in by.items()}
+    return f"{indent}switch var_1\n{indent}{{\n" + cases(table, indent, lambda a: f"{indent}    TalkMessage(THINKS_{a})\n") + f"{indent}}}\n"
+
+
+def worth(rec, indent):
+    """the friendship it is worth to him, as the Goddess's (people.py's record calls: Func088 a present today, Proc087)"""
+    pick = lambda k: f"{indent}    switch var_1\n{indent}    {{\n" + "".join(
+        f"{indent}    case {c}\n{indent}    {{\n{indent}        var_2 = {w[k]}\n{indent}    }}\n" for c, w in WORTH.items()) + f"{indent}    }}\n"
+    return f"""{indent}if var_1 != 0
+{indent}{{
+{indent}    var_2 = 0
+{indent}    if Func088({rec}) == 0
+{indent}    {{
+{pick(0).replace(chr(10) + indent, chr(10) + indent + "    ")[:-1].replace(indent + "    switch", indent + "        switch", 1)}
+{indent}    }}
+{indent}    else
+{indent}    {{
+{pick(1).replace(chr(10) + indent, chr(10) + indent + "    ")[:-1].replace(indent + "    switch", indent + "        switch", 1)}
+{indent}    }}
+{indent}    if Func07E({rec})
+{indent}    {{
+{indent}        var_2 *= 5
+{indent}    }}
+{indent}    if var_3
+{indent}    {{
+{indent}        var_2 = var_2 + var_2 / 4
+{indent}    }}
+{indent}    Proc080({rec}, var_2)
+{indent}    Proc087({rec})
+{indent}}}
+{indent}var_2 = Func07F({rec})
+"""
 
 
 def hello(indent):
@@ -326,7 +405,8 @@ def spring(place, rec, title, face, facing):
     appear = branch(lambda f: f"        SetEntityPosition({place}, {at(f, GLIDE[0])[0]}, {at(f, GLIDE[0])[1]}, {toward[f]})\n        {look(f)}\n")
     glide_in = branch(lambda f: f"        {move(f, GLIDE[1])}\n        {look(f)}\n")
     leave = branch(lambda f: f"        {move(f, GLIDE[2])}\n        {look(f)}\n")
-    return f"""{consts()}    if Func064() == 1
+    return f"""{consts()}    var var_1, var_2, var_3
+    if Func064() == 1
     {{
         exit
     }}
@@ -338,7 +418,7 @@ def spring(place, rec, title, face, facing):
     {{
         exit
     }}
-    PlaySong(0, 108)
+{judged("    ")}    PlaySong(0, 108)
     Proc04E()
     PlaySong(0, 109)
     SetEntityAnim(0, 402)
@@ -358,9 +438,9 @@ def spring(place, rec, title, face, facing):
     else
     {{
 {hello("        ")}    }}
-    TalkClose()
+{answer("    ")}    TalkClose()
     Proc083({rec})
-{leave}    Proc034(1, 1)
+{worth(rec, "    ")}{leave}    Proc034(1, 1)
     PlaySong(0, 190)
     Proc037(30)
     Proc00F({place})
