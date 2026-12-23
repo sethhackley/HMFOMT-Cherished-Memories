@@ -619,10 +619,11 @@ def frames_of(b, block):
     return tiles, palette_row(b, ext, rows.pop())
 
 
-KING_EXTRA = ("talk", "hover")                   # his animations after everyone's standing and walking: 4 facings each
+KING_EXTRA = ("talk", "hover", "facing")         # his animations after everyone's standing and walking: 4 facings each
+                                                 # ("facing": 4 groups of 4, king.animations)
 
 
-def king_anim(kind): return ANIM + 8 * len(PEOPLE) + 4 * KING_EXTRA.index(kind)
+def king_anim(kind): return ANIM + 8 * len(PEOPLE) + 4 * KING_EXTRA.index(kind)    # "facing" last: 16 of them
 
 
 def pictures():
@@ -737,7 +738,7 @@ def add_people(rom, b):
              for i, (name, place, _, _) in enumerate(PEOPLE)]
     k = [p[0] for p in PEOPLE].index(KING)                                # his scene at the spring (valley.PRESS_WATER)
     b.scripts[valley.SCRIPTS[17, "water", "spring"]] = king.spring(
-        PEOPLE[k][1], RECORD[KING], NAME + k, king_face(rom), king_anim("hover"))
+        PEOPLE[k][1], RECORD[KING], NAME + k, king_face(rom), king_anim("facing"))
     b.extra.append(lambda rom, space: install(rom, space, talks))
 
 
