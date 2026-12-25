@@ -16,7 +16,8 @@ FIRST = valley.VALLEY + len(valley.PIECES) + valley.MANSION_ROOMS      # 605: af
 
 # (what it is, its door: (DS outdoor map, the door's left column, its threshold row: attribute 0x12/0x16), its rooms)
 BUILDINGS = [
-    ("the mansion's greenhouse", (0, 8, 14), [47]),
+    ("the Witch Princess's hut", (0, 8, 14), [16]),     # the blue-roofed hut beside the mansion (Seth, 2026-12-23: her hut, not
+                                                   # a greenhouse; 47, the field under glass first guessed here, is HMDS's farm's)
     ("the house west on the road", (2, 60, 22), [17, 18]),           # dumbbells upstairs: Wally, Chris and Hugh?
     ("the house in the middle of the road", (2, 81, 22), [19, 20]),  # a teddy bear upstairs: a little girl's family?
     ("the doctor's house, east on the road", (2, 103, 22), [21]),    # (Seth, 2026-12-21: not 23 and 24, which are the bar's)
@@ -43,11 +44,11 @@ LINKS = [
     ((39, (14, 11)), (40, (14, 14))),
     ((25, (11, 7)), (27, (14, 27))), ((25, (33, 7)), (32, (14, 29))),
     ((25, (40, 19)), (28, (28, 22))), ((28, (26, 0)), (29, (38, 29))),           # the inn's stairs; upstairs, 28's corridor to 29
-    ((28, (8, 15)), (26, (14, 23))), ((28, (8, 32)), (33, (14, 29))),
-    ((29, (11, 15)), (30, (14, 23))), ((29, (32, 15)), (31, (14, 23))),
+    ((28, (8, 15)), (26, (14, 23))), ((28, (8, 32)), (31, (14, 23))),           # 31 Rock's (HMDS Cute's 216 leaves the
+    ((29, (11, 15)), (30, (14, 23))), ((29, (32, 15)), (33, (14, 29))),           # farmer below 28's door at row 32)
 ]
-# their locations, from FIRST in this order: as first made (605-626), then the rooms Seth's corrections added
-ROOMS = [47, 17, 18, 19, 20, 23, 24, 22, 25, 27, 32, 29, 30, 31, 35, 34, 36, 42, 39, 40, 41, BASEMENT, 21, 28, 26, 33, 38, 44]
+# their locations, from FIRST in this order: as first made (605-626), then the rooms Seth's corrections added (605: first the greenhouse 47, now the hut 16)
+ROOMS = [16, 17, 18, 19, 20, 23, 24, 22, 25, 27, 32, 29, 30, 31, 35, 34, 36, 42, 39, 40, 41, BASEMENT, 21, 28, 26, 33, 38, 44]
 assert sorted(ROOMS) == sorted([k for _, _, rooms in BUILDINGS for k in rooms] + [BASEMENT, 34])   # 34: the fireworks hut (ROPE)
 PRESS = {}                                       # {map: {cell: f(rom) -> press-A script body}}: people.py's hatch
 LOCATION = {k: FIRST + i for i, k in enumerate(ROOMS)}
@@ -92,7 +93,7 @@ def kind(k, cell):
 
 
 def piece_of(m, x, y):
-    for i in range(len(valley.PIECES)):
+    for i in (i for i in range(len(valley.PIECES)) if i not in valley.JOINED):
         ks, x0, x1, y0, y1 = valley.piece(i)
         if ks[0] == m and x0 <= x < x1 and y0 <= y < y1: return i, x0, y0
     raise ValueError((m, x, y))
@@ -176,9 +177,12 @@ def terrain(k, script, rom):
     return out
 
 
+MADE = {}                                        # {step-on body: its script} (rock.py wraps his room's door)
+
+
 def add_interiors(rom, b):
     """b: places.Builder (after the valley's and the mansion's)"""
-    made = {}
+    made = MADE
     def script(body):
         if body not in made: made[body] = b.script(body)
         return made[body]

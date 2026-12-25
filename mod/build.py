@@ -40,6 +40,7 @@ PEOPLE, MFOMT_PEOPLE, MFOMT_SHA1 = 0x58BA28, 0x522C48, "3aa4d46cbbf152e440942acd
 GIRL_OUTFITS, GIRL_PACK = 0x08918000, 0x08920000
 HEADS, MFOMT_HEADS = 0x7537D0, 0x6F950C  # small icons, with the farmer's head
 GIRL_BLUES = {6: 0x5D42, 3: 0x7602, 8: 0x7EE8}  # dark, middle, light
+DRESS = 17  # her pack's palette for the wedding dress
 
 def read_pack(rom, at):
     out = []
@@ -84,6 +85,11 @@ def add_girl(rom):
         np, p = struct.unpack("<4x4x2H4x", data)
         assert not pals & set(range(p, p + np)) or all(boy[4][i] == girl[4][i] for i in range(p, p + np)), f
     for p in pals: boy[4][p] = girl[4][p]
+    # The wedding dress (her animations 126-137, palette 17 alone): More Friends draws her face in its colour 14,
+    # which there is the light blue of a dot on the veil, so the bride had a blue face (Seth, 2026-12-23). Her skin
+    # colour 14 of her other palettes; the dot becomes skin-coloured too.
+    dress = list(struct.unpack("<16H", boy[4][DRESS])); assert dress[14] == 0x730A and DRESS in pals
+    dress[14] = struct.unpack("<16H", boy[4][3])[14]; boy[4][DRESS] = struct.pack("<16H", *dress)
     assert len(boy[0]) == romance.FIRST_ANIM
     for a in romance.ANIM_SOURCES:  # the bachelors asleep in bed, only in More Friends
         n, s = struct.unpack("<HH", girl[0][a]); boy[0].append(struct.pack("<HH", n, len(boy[6])))
@@ -101,7 +107,7 @@ def add_girl(rom):
         block = list(boy[4][3:3 + 0xEE0 // 32])
         for i, data in enumerate(block):
             pal = list(struct.unpack("<16H", data))
-            if all(pal[k] == v for k, v in GIRL_BLUES.items()) and pal[14] != 0x730A:  # not the wedding dress
+            if all(pal[k] == v for k, v in GIRL_BLUES.items()) and 3 + i != DRESS:  # not the wedding dress
                 for k, c in zip(GIRL_BLUES, colors): pal[k] = bgr(c)
                 block[i] = struct.pack("<16H", *pal); changed += 1
         at = GIRL_OUTFITS - 0x08000000 + n * 0xEE0

@@ -73,8 +73,49 @@ def size(name):
     return f"{m[1]} {'S' if m[2] == 'S' else 'M' if m[2] == 'M' else 'L'}" if m else name
 
 
+# Rock's (Seth, 2026-12-23: HMDS Cute's list, not HMDS's table): by FoMT's names ("name#n": FoMT's item n of that name; a name
+# with FoMT's quality letters counts for each); what the list has no FoMT item for (Yogurt, Risotto, Doria, the curries...)
+# is left out, and everything not listed is fine to him (3). Categories as HMDS's: 0 his favourite, 1 loved, 2 liked,
+# 3 fine, 4 disliked, 5 hated, 6 the worst, 9 the coloured grasses (his own line for them, disliked), 10 jewellery,
+# 11 the beauty things, 12 Perfume (his own lines; jewellery and Perfume loved, the beauty things liked)
+SETH = {"Rock": {
+    0: ["Cheese Fondue"],
+    1: ["Truffle", "Cheese", "Diamond", "Pink Diamond", "French Fries", "Butter"],
+    2: ["Wild Grapes", "Apple", "SUGDW Apple", "HMSGB Apple", "AEPFE Apple", "Moon Drop Grass", "Toy Flower", "Red Magic Grass",
+        "Emerald", "Ruby", "Topaz", "Peridot", "Amethyst", "Wine", "Chocolate", "Ball", "Fried Noodles#137", "Noodles",
+        "Curry Noodles", "Buckwheat Noodles", "Tempura Rice", "Egg Over Rice", "Curry Rice", "Pizza", "Cheese Cake",
+        "Grape Juice", "Wild Grape Juice", "Strawberry Milk", "Fruit Juice", "Fruit Latte", "Mixed Juice", "Mixed Latte",
+        "Curry Bread", "Salad"],
+    4: ["Wool", "Yarn", "Agate", "Fluorite", "Weeds", "Stones", "Lumber", "Happy Eggplant", "Fried Noodles#134", "Tempura",
+        "Pumpkin Stew", "Greens", "Tempura Noodles", "Noodles w/ Tempura"],
+    5: ["Poisonous Mushroom", "Pirate Treasure", "Fossil of Fish", "Mythic Stone", "Lithograph", "Fish Bones", "Empty Can",
+        "Boots", "Branches", "Golden Lumber", "Animal Fodder", "Chicken Feed", "Bodigizer", "Turbojolt", "Bodigizer XL",
+        "Turbojolt XL", "Pickled Turnip", "Pickles"],
+    6: ["Elli Leaves"],
+    9: ["Blue Grass", "Green Grass", "Red Grass", "Yellow Grass", "Orange Grass", "Purple Grass", "Indigo Grass", "Black Grass", "White Grass"],
+    10: ["Bracelet", "Necklace", "Earrings", "Broach"],
+    11: ["Dress", "Facial Pack", "Skin Lotion", "Sunblock"],
+    12: ["Perfume"],
+}}
+
+
+def listed(person):
+    """SETH's list as {(kind, FoMT number): category}: every name must be one of FoMT's"""
+    out, found = {}, set()
+    for kind in (0, 1):
+        for number, name in fomt_items("food" if kind == 0 else "article"):
+            plain = re.sub(r" \([SMLGPX]\)$", "", name)
+            for c, ns in SETH[person].items():
+                for n in ns:
+                    if n == f"{name}#{number}" or ("#" not in n and n in (name, plain)): out[kind, number] = c; found.add(n)
+    missing = [n for ns in SETH[person].values() for n in ns if n not in found]
+    assert not missing, missing
+    return out
+
+
 def categories(person):
     """{(0 food | 1 article, FoMT number): HMDS category} for person; items HMDS lacks are left out"""
+    if person in SETH: return listed(person)
     a9 = nds.arm9(); hm = names(); index = {}
     for i, n in enumerate(hm): index.setdefault(n, i)
     col = COLUMN[person]; out = {}

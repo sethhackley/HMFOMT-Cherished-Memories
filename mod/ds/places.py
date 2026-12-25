@@ -3,7 +3,7 @@
 A place is a location number from FIRST_PLACE with two maps, spring-to-fall and winter, after the basement's (maps 66-69).
 DS content lives from BASE (the main build's last 4 MB, empty there) to the DS build's end (32 MB).
 """
-import pathlib, struct, subprocess, sys
+import pathlib, re, struct, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "mod"))
@@ -51,7 +51,7 @@ def record(space, img, pal, night, layers, codes, terrain, w, h, flag):
 
 class Builder:
     """Collects the DS build's places, map changes and scripts from each addition; install() puts them in once."""
-    def __init__(s): s.space, s.maps, s.scripts, s.like, s.changed, s.anims, s.extra = Space(), [], {}, [], {}, [], []
+    def __init__(s): s.space, s.maps, s.scripts, s.like, s.changed, s.anims, s.extra, s.raw, s.wraps = Space(), [], {}, [], {}, [], [], {}, {}
     def script(s, body=""):
         """a new script number (its body can be set later with s.scripts[n] = ...)"""
         n = romance.COUNT + len(s.scripts); s.scripts[n] = body; return n
@@ -76,13 +76,14 @@ class Builder:
             s.anims.append(made[m])
         return FIRST_PLACE + len(s.like) - 1
     def change(s, n, record): s.changed[n] = record
-    def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed, s.anims, s.extra)
+    def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed, s.anims, s.extra, s.raw, s.wraps)
 
 
-def install(rom, space, maps, scripts, like, changed=None, anims=None, extra=()):
+def install(rom, space, maps, scripts, like, changed=None, anims=None, extra=(), raw=None, wraps=None):
     """maps: [record] four per place (spring, summer, fall, winter); like: for each place, the game's own location whose music
     it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT;
-    extra: more code, each extra(rom, space) after the places' (people.py).
+    extra: more code, each extra(rom, space) after the places' (people.py); raw: {number: compiled script} in place of a body;
+    wraps: {a script there: (flag, another)}: while the script flag is 1 the script runs the other instead (king_scenes.py).
     The hooks, tables and data are put in place."""
     assert len(like) == len(maps) // 4
     # the map table: what is there (the game's 66 and the basement's 4) and ours
@@ -94,8 +95,15 @@ def install(rom, space, maps, scripts, like, changed=None, anims=None, extra=())
     # the script table: the main build's and ours
     old = u32(rom, SCRIPT_TABLE_REFS[0]) - 0x08000000; n = romance.COUNT
     table = bytearray(rom[old:old + 4 * n]); assert len(scripts) == 0 or min(scripts) == n
-    for k in range(n, n + len(scripts)):
-        table += struct.pack("<I", space.put(romance.compile_text(HEAD.format(k) + scripts[k] + "}\n")))
+    moved = {f"MOVED({k})": str(n + len(scripts) + i) for i, k in enumerate(wraps or {})}   # a wrapping script's way on to
+    for k in range(n, n + len(scripts)):                                  # the one it wraps (lumina.py's morning visit)
+        text = re.sub(r"MOVED\(\d+\)", lambda m: moved[m[0]], scripts[k])
+        table += struct.pack("<I", space.put((raw or {})[k] if k in (raw or {}) else romance.compile_text(HEAD.format(k) + text + "}\n")))
+    for k, (flag, other) in (wraps or {}).items():                       # the script itself goes on under a new number
+        assert k < n and other >= n; moved = len(table) // 4; table += table[4 * k:4 * k + 4]
+        assert moved == n + len(scripts) + list(wraps).index(k)
+        body = f"    if Func03E({flag}) == 1\n    {{\n        Proc038({other})\n    }}\n    else\n    {{\n        Proc038({moved})\n    }}\n"
+        struct.pack_into("<I", table, 4 * k, space.put(romance.compile_text(HEAD.format(k) + body + "}\n")))
     at = space.put(bytes(table))
     for a in SCRIPT_TABLE_REFS:
         assert u32(rom, a) - 0x08000000 == old; struct.pack_into("<I", rom, a, at)

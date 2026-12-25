@@ -10,7 +10,9 @@ SECTIONS = 90
 
 
 def section(k):
-    b = nds.files()["console/face.bin"]
+    """k: a section of HMDS's face.bin, or ("cute", k) of HMDS Cute's (Rock's six expressions: HMDS has three of his)"""
+    if isinstance(k, tuple): b = nds.cute_files()["console/face.bin"]; k = k[1]
+    else: b = nds.files()["console/face.bin"]
     o = struct.unpack_from("<I", b, 4 * k)[0]
     pal = [struct.unpack_from("<H", b, o + 2 * i)[0] for i in range(32)]
     tab = struct.unpack_from("<18I", b, o + 0x40)

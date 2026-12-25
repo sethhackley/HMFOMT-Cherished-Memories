@@ -6,7 +6,7 @@ once from his picture, his colours kept: front, back and his left side are pixel
 (stand, A, stand, B at 12: a forearm swung, from the side only the hem, the hem swayed, a pixel's bob); C (his mouth open, for talking) with standing
 at 24; over the spring three raised frames (1, 2, 3, 2 at 12). The right is the left mirrored.
 His portrait is made at build time from Seth's picture of him (ROOT / "Harvest King.png", never in the repository)."""
-import pathlib, struct
+import os, pathlib, struct
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 SPRITE = ROOT / "mod" / "data" / "harvest_king.txt"
@@ -185,10 +185,48 @@ def animations(first):
             "hover": [[(f(d, "H0"), 12), (f(d, "H1"), 12), (f(d, "H2"), 12), (f(d, "H1"), 12)] for d in ORDER],
             # over the spring facing one way whichever way the game turns him (it turns one who moves the way he goes):
             # for each of ORDER, that way's hover in all 4 facings
-            "facing": [[(f(d, p), 12) for p in ("H0", "H1", "H2", "H1")] for d in ORDER for _ in ORDER]}
+            "facing": [[(f(d, p), 12) for p in ("H0", "H1", "H2", "H1")] for d in ORDER for _ in ORDER],
+            "bed": [[(first + len(ORDER) * len(POSES), 0)] for d in ORDER]}      # bed_frame(), after pictures()
 
 
-PICTURE = ROOT / "Harvest King.png"              # Seth's: official art, so read at build time and never committed
+# --- asleep in bed at the farm (married to the girl, Seth 2026-12-22): the Kappa's bed (special.py's picture, 1-8 its
+# colours) with his head from Seth's front view on the pillow, eyes shut; 32 x 32, one part as hooks.s's BED_PARTS
+BED_HEAD = 14                                    # rows of his front view: his hair and face
+HEAD_COLOURS = {1: 9, 2: 10, 3: 11, 4: 12, 5: 13, 6: 14, 7: 15, 8: 13, 13: 10, 14: 11, 15: 15}   # his eyes shut: a line
+def bed_rows():
+    import special
+    rows = [[0 if c == "." else int(c, 16) for c in r] for r in (ROOT / "mod/data/kappa_bed.txt").read_text().split()]
+    pillow = ["7" * 24] + ["787888888888888888888757"] * 4 + ["777555555666666677777767", "766777777888888877777777"]
+    out = [[0] * 32 for _ in range(8)] + [[0] * 4 + [int(c, 16) for c in l] + [0] * 4 for l in pillow] + rows[15:]
+    assert len(out) == 32 and all(v <= 8 for r in out for v in r)
+    head = views()["front"][:BED_HEAD]; x0 = (32 - len(head[0])) // 2
+    for y, r in enumerate(head):
+        for x, v in enumerate(r):
+            if v: out[y][x0 + x] = HEAD_COLOURS[v]
+    return out
+def head():
+    """his head on the status screen's family page (husband.c's HEADS: 4 tiles of 16 x 16, then 16 colours): the top of
+    his front view, his own colours"""
+    g = views()["front"][:16]; x0 = (len(g[0]) - 16) // 2
+    v = [[r[x0 + x] for x in range(16)] for r in g]
+    tiles = b"".join(bytes(v[ty * 8 + y][tx * 8 + x] | v[ty * 8 + y][tx * 8 + x + 1] << 4 for x in range(0, 8, 2))
+                     for ty in range(2) for tx in range(2) for y in range(8))
+    return tiles + palette()
+
+
+def bed_palette():
+    import special
+    return struct.pack("<16H", 0, *((r >> 3) | (g >> 3) << 5 | (b >> 3) << 10 for r, g, b in special.KAPPA_PALETTE[1:9] + [KING[k] for k in (1, 2, 3, 4, 5, 6, 7)]))
+def bed_frame():
+    v = bed_rows(); tiles = []
+    for ty in range(4):
+        for tx in range(4):
+            tiles.append(b"".join(bytes(v[ty * 8 + y][tx * 8 + x] | v[ty * 8 + y][tx * 8 + x + 1] << 4 for x in range(0, 8, 2)) for y in range(8)))
+    return [(96, 0x8000 | 0x1FC, 0)], tiles
+
+
+PICTURE = pathlib.Path(os.environ.get("HARVEST_KING_PNG", ROOT / "Harvest King.png"))   # Seth's: official art, so read at build
+                                                 # time and never committed (HARVEST_KING_PNG: from elsewhere)
 FIGURE = (470, 40, 840, 688)                     # the King in it, the tops of his hair included
 ROCK = (0, 150, 30, 340)                         # in FIGURE: the rock behind him on the left, grey, touching his hair
 PORTRAIT = (5, 0, 345, 300)                      # in FIGURE: his head with all his hair and his shoulders, on nothing, as
@@ -282,6 +320,8 @@ SAID = {"food": {1: (3, 9),
                     9: (44, 45, 46, 47), 10: (85, 86, 87, 88), 11: (81,), GOLDEN: (90,)}}
 WORTH = {1: (9, 3), 2: (3, 1), 3: (1, 0), 4: (-3, -3), 5: (-9, -9), 6: (0, 0), 9: (-3, -3), 10: (-3, -3), 11: (-3, -3),
          GOLDEN: (9, 3)}                         # (the day's first, a later one): hers, Golden Lumber as what she loves
+LOVE = {1: 500, 2: 300, 3: 100, 4: -500, 5: -800, 6: 0, 9: -500, 10: -500, 11: -500, GOLDEN: 500}   # her love points, the day's
+                                                 # first only; his for the girl (Seth, 2026-12-22: she may marry him)
 THINKS = {1: r"Hmph. That offering...\r\nI liked it. Very much.\x05\x0CDon't let it go to your\r\nhead, mortal!\x05",
           2: r"That offering was not bad.\r\nNot bad at all. Hmph.\x05",
           3: r"That offering? It was\r\nneither here nor there.\x05",
@@ -290,6 +330,62 @@ THINKS = {1: r"Hmph. That offering...\r\nI liked it. Very much.\x05\x0CDon't let
           6: r"That offering left me cold.\r\nWhat use is it to a king?\x05",
           GOLDEN: r"Golden Lumber?! Ha ha ha!\r\nNow THAT is an offering!\x05\x0CThe townsfolk grumble at\r\nit, but what do they know?\x05\x0C"
                   r"It shines like the harvest\r\nsun! You have fine taste,\r\n\xFF!.\x05"}
+# --- the Blue Feather (Seth, 2026-12-22: the girl may marry him; she holds it at his spring once his heart is red). As the
+# bachelors' proposals: her love 60000 or more (his heart red), the Large Bed in the house (flag 25: the big house's), and
+# no one else she is engaged or married to. Used on his spring as the Goddess's feather on hers (a tool,
+# used with B as the tools are, as on the Goddess's spring: people.c's ds_feather_hook starts spring(feather=True)); yes: she has chosen him
+# (people.CHOSEN_FLAG), engaged by the Kappa's flag (romance's 378: people.c gives her scripts his own copy of the Kappa's
+# flags once she has chosen him), the feather his (Proc052, as the bachelors' 33 take theirs); otherwise she keeps it
+FEATHER = 75                                     # the Blue Feather (vanilla 993: Func04F() == 75)
+PROPOSAL = {
+    "YES": r"A Blue Feather...?\x05\x0CYou would give your heart\r\nto the King of the Harvest?\x05\x0C......\r\nVery well. I accept it.\x05\x0C"
+           r"Prepare yourself,\r\n\xFF!. A king's\r\nwedding is no small thing!\x05",
+    "NO": r"A Blue Feather? Hmph.\x05\x0CYou are not ready to stand\r\nbeside a king. Not yet.\x05",
+    "TAKEN": r"You already wear another's\r\npromise, \xFF!.\x05\x0CGo to him. A king does\r\nnot share.\x05",
+    "KEPT": r"You have my word already.\r\nKeep your feather.\x05",
+    "BOY": r"A Blue Feather? Ha!\x05\x0CGive it to some lucky\r\ngirl, farmer. Not to me!\x05",
+    "HOME": r"The spring is still.\x05\x0CThe Harvest King must be\r\nat home.\x05",
+}
+def free():
+    """she is engaged or married to no one (romance's numbers of More Friends' flags: the bachelors', Won's, the Gourmet's,
+    the Kappa's; the King's are the Kappa's once she has chosen him)"""
+    import romance
+    return " && ".join(f"Func03E({romance.FLAG.get(m, m)}) == 0" for m in (79, 80, 89, 90, 99, 100, 108, 109, 118, 119, 378, 379, 389, 390, 400, 401))
+def proposal(face, indent):
+    import romance
+    from . import people, rock
+    k, married = romance.FLAG[378], romance.FLAG[379]
+    i = indent
+    return f"""{i}if Func03E(568) != 1
+{i}{{
+{i}    TalkMessage(P_BOY)
+{i}}}
+{i}else if Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({rock.CHOSEN_FLAG}) == 1
+{i}{{
+{i}    TalkMessage(P_TAKEN)
+{i}}}
+{i}else if Func03E({people.CHOSEN_FLAG}) == 1
+{i}{{
+{i}    TalkMessage(P_KEPT)
+{i}}}
+{i}else if !({free()})
+{i}{{
+{i}    TalkMessage(P_TAKEN)
+{i}}}
+{i}else if Func089({face}) >= 60000 && Func03E(25) == 1
+{i}{{
+{i}    TalkMessage(P_YES)
+{i}    Proc08A({face}, 3000)
+{i}    var_5 = 2
+{i}    Proc052()
+{i}    Proc03F({people.CHOSEN_FLAG}, 1)
+{i}    Proc03F({k}, 2)
+{i}}}
+{i}else
+{i}{{
+{i}    TalkMessage(P_NO)
+{i}}}
+"""
 ANSWER = {**{c: c for c in THINKS}, 9: 4, 10: 4, 11: 4}   # her 9-11 (jewellery, ...) get her "didn't like" answer
 
 
@@ -301,9 +397,9 @@ def check(text):
 
 
 def consts():
-    for t in [INTRO] + GREETINGS + list(THINKS.values()): check(t)
+    for t in [INTRO] + GREETINGS + list(THINKS.values()) + list(PROPOSAL.values()): check(t)
     return f'    const INTRO = "{INTRO}"\n' + "".join(f'    const HELLO_{i} = "{t}"\n' for i, t in enumerate(GREETINGS)) + \
-        "".join(f'    const THINKS_{c} = "{t}"\n' for c, t in THINKS.items())
+        "".join(f'    const THINKS_{c} = "{t}"\n' for c, t in THINKS.items()) + "".join(f'    const P_{k} = "{t}"\n' for k, t in PROPOSAL.items())
 
 
 def cases(table, indent, body):
@@ -329,15 +425,20 @@ def answer(indent):
     return f"{indent}switch var_1\n{indent}{{\n" + cases(table, indent, lambda a: f"{indent}    TalkMessage(THINKS_{a})\n") + f"{indent}}}\n"
 
 
-def worth(rec, indent):
-    """the friendship it is worth to him, as the Goddess's (people.py's record calls: Func088 a present today, Proc087)"""
+def worth(rec, face, indent):
+    """the friendship it is worth to him, as the Goddess's (people.py's record calls: Func088 a present today, Proc087), and
+    for the girl the love (his love record is found by his portrait's number, face: people.c's ds_love_hook)"""
     pick = lambda k: f"{indent}    switch var_1\n{indent}    {{\n" + "".join(
         f"{indent}    case {c}\n{indent}    {{\n{indent}        var_2 = {w[k]}\n{indent}    }}\n" for c, w in WORTH.items()) + f"{indent}    }}\n"
+    i2 = indent + "        "
+    love = f"{i2}switch var_1\n{i2}{{\n" + "".join(f"{i2}case {c}\n{i2}{{\n{i2}    var_4 = {v}\n{i2}}}\n" for c, v in LOVE.items()) + f"{i2}}}"
     return f"""{indent}if var_1 != 0
 {indent}{{
 {indent}    var_2 = 0
+{indent}    var_4 = 0
 {indent}    if Func088({rec}) == 0
 {indent}    {{
+{love}
 {pick(0).replace(chr(10) + indent, chr(10) + indent + "    ")[:-1].replace(indent + "    switch", indent + "        switch", 1)}
 {indent}    }}
 {indent}    else
@@ -347,12 +448,18 @@ def worth(rec, indent):
 {indent}    if Func07E({rec})
 {indent}    {{
 {indent}        var_2 *= 5
+{indent}        var_4 *= 5
 {indent}    }}
 {indent}    if var_3
 {indent}    {{
 {indent}        var_2 = var_2 + var_2 / 4
+{indent}        var_4 = var_4 + var_4 / 4
 {indent}    }}
 {indent}    Proc080({rec}, var_2)
+{indent}    if Func03E(568) == 1
+{indent}    {{
+{indent}        Proc08A({face}, var_4)
+{indent}    }}
 {indent}    Proc087({rec})
 {indent}}}
 {indent}var_2 = Func07F({rec})
@@ -367,16 +474,82 @@ def hello(indent):
     return f"{indent}switch Func03D(0, {n - 1})\n{indent}{{\n{cases}{indent}}}\n"
 
 
+# --- at home, married to her (Seth, 2026-12-22): a line a day, and what she gives him (his tastes, worth friendship and love)
+HOME = [r"Welcome home, \xFF!.\x05\x0CYour King has kept the\r\nhouse in order. Hmph.\x05",
+        r"The fields look fine today.\x05\x0COf course they do. I'm\r\nhere.\x05",
+        r"Don't work yourself too\r\nhard. A king's wife must\r\nrest too.\x05",
+        r"I visited my spring this\r\nmorning. The Goddess says\r\nhello.\x05\x0C...She also says I'm\r\nspoiled. Hmph.\x05",
+        r"Ha! This little house\r\nfeels like a palace with\r\nyou in it.\x05"]
+ANIMAL = r"A fine creature. Raise it\r\nwell, \xFF!.\x05"
+
+
+def married():
+    import romance
+    from . import people
+    return f"Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({romance.FLAG[379]}) == 2"
+
+
+def unwed():
+    """she is married to no one (the heart by his name is shown only then, as the game's bachelorettes')"""
+    import romance
+    return " && ".join(f"Func03E({romance.FLAG.get(m, m)}) == 0" for m in (80, 90, 100, 109, 119, 379, 390, 401))
+
+
 def talk(place, rec, title, face):
-    """people.py's talk script for him (he is in his spring all day: only for a scene that leaves him out)"""
-    return f"""{consts()}    var var_0
+    """people.py's talk script for him: married to her, at home; else he is in his spring all day (only for a scene that
+    leaves him out)"""
+    for t in HOME + [ANIMAL]: check(t)
+    home = "".join(f"                case {i}\n                {{\n                    TalkMessage(HOME_{i})\n                }}\n" for i in range(len(HOME) - 1)) + \
+        f"                default\n                {{\n                    TalkMessage(HOME_{len(HOME) - 1})\n                }}\n"
+    lines = "".join(f'    const HOME_{i} = "{t}"\n' for i, t in enumerate(HOME)) + f'    const ANIMAL = "{ANIMAL}"\n'
+    return consts() + lines + f"""    var var_0, var_1, var_2, var_3, var_4
     var_0 = GetEntityFacing({place})
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
-    TalkOpen()
-    Proc02D({title})
-    Proc030({face})
-{hello("    ")}    TalkClose()
-    Proc083({rec})
+    if {married()}
+    {{
+        var_1 = 0
+        if Func041() == 2 || Func041() == 3
+        {{
+            var_1 = 100
+        }}
+        else if Func041() == 0 || Func041() == 1
+        {{
+{judged("            ")}        }}
+        TalkOpen()
+        Proc02D({title})
+        Proc030({face})
+        if var_1 == 100
+        {{
+            TalkMessage(ANIMAL)
+        }}
+        else if var_1 == 0
+        {{
+            switch Func03D(0, {len(HOME) - 1})
+            {{
+{home}            }}
+        }}
+        else
+        {{
+{answer("            ")}        }}
+        TalkClose()
+        Proc083({rec})
+        if var_1 != 0 && var_1 != 100
+        {{
+{worth(rec, face, "            ")}            Proc046()
+        }}
+    }}
+    else
+    {{
+        TalkOpen()
+        Proc02D({title})
+        Proc030({face})
+        if {unwed()}
+        {{
+            Proc032({face})
+        }}
+{hello("        ")}        TalkClose()
+        Proc083({rec})
+    }}
     SetEntityFacing({place}, var_0)
 """
 
@@ -384,13 +557,15 @@ def talk(place, rec, title, face):
 GLIDE = (16, 32, 132)                            # pixels from the farmer: where he comes up, stops, and goes (as hers)
 
 
-def spring(place, rec, title, face, facing):
+def spring(place, rec, title, face, facing, feather=False):
     """The spring's water (valley.PRESS_WATER): something thrown in (what the game lets one throw into water, as
     fishpond.py's), then he rises as the Goddess does from hers (vanilla script 571: two flashes, a fade to white with her
     chime, there 16 pixels in front of the farmer, gliding 16 more), says who he is the first time (FoMT's met mark,
     Func086 / Proc083, on his record), after that one of his greetings, and goes back as she does (away 100, a fade to
     white, gone). Facing the farmer all the while, as she does (Seth, 2026-12-22): the game turns one who moves the way
-    he goes, so his animation then is one that shows him facing her whichever way he is turned (animations()'s "facing"). place: his place (the scripts' entity), facing: his first "facing" animation (people.king_anim)"""
+    he goes, so his animation then is one that shows him facing her whichever way he is turned (animations()'s "facing"). place: his place (the scripts' entity), facing: his first "facing" animation (people.king_anim);
+    feather: the Blue Feather used on his spring (a tool, used with B, as on the Goddess's: people.c's ds_feather_hook starts
+    this one), his answer to it (proposal) instead of an offering (Seth, 2026-12-23)"""
     X, Y = "GetEntityX(0)", "GetEntityY(0)"
     away = {0: (0, 1), 1: (0, -1), 2: (-1, 0), 3: (1, 0)}       # by the farmer's facing (down, up, left, right)
     toward = {0: 1, 1: 0, 2: 3, 3: 2}                           # the way he faces: back at her
@@ -404,23 +579,44 @@ def spring(place, rec, title, face, facing):
     appear = branch(lambda f: f"        SetEntityPosition({place}, {at(f, GLIDE[0])[0]}, {at(f, GLIDE[0])[1]}, {toward[f]})\n        {look(f)}\n")
     glide_in = branch(lambda f: f"        {move(f, GLIDE[1])}\n        {look(f)}\n")
     leave = branch(lambda f: f"        {move(f, GLIDE[2])}\n        {look(f)}\n")
-    return f"""{consts()}    var var_1, var_2, var_3
-    if Func064() == 1
-    {{
+    import romance
+    from . import people, lumina                 # SCENE_FLAG 2: the spring's place his for the scene (Lumina's while she stands there)
+    start = """    var_5 = 1
+""" if feather else """    if Func064() == 1
+    {
         exit
-    }}
+    }
+    var_5 = 0
     if Func040() == 1 || Func041() > 1
+    {
+        exit
+    }
+"""
+    return f"""{consts()}    var var_1, var_2, var_3, var_4, var_5
+{start}    if Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({romance.FLAG[379]}) == 2
+    {{
+        TalkOpen()
+        TalkMessage(P_HOME)
+        TalkClose()
+        exit
+    }}
+    if var_5 == 0 && Func041() == 1 && ({" || ".join(f"Func044() == {a}" for a in KEPT)})
     {{
         exit
     }}
-    if Func041() == 1 && ({" || ".join(f"Func044() == {a}" for a in KEPT)})
+    var_1 = 0
+    if var_5 == 0
     {{
-        exit
+{judged("        ")}    }}
+    if var_5 == 0
+    {{
+        PlaySong(0, 108)
+        Proc04E()
+        PlaySong(0, 109)
+        SetEntityAnim(0, 402)
     }}
-{judged("    ")}    PlaySong(0, 108)
-    Proc04E()
-    PlaySong(0, 109)
-    SetEntityAnim(0, 402)
+    Proc03F({lumina.SCENE_FLAG}, 2)
+    Proc037(4)
     Proc036(1, 0)
     Proc036(1, 0)
     Proc034(1, 1)
@@ -430,7 +626,14 @@ def spring(place, rec, title, face, facing):
     TalkOpen()
     Proc02D({title})
     Proc030({face})
-    if Func086({rec}) == 0
+    if {unwed()}
+    {{
+        Proc032({face})
+    }}
+    if var_5 == 1
+    {{
+{proposal(face, "        ")}    }}
+    else if Func086({rec}) == 0
     {{
         TalkMessage(INTRO)
     }}
@@ -439,9 +642,10 @@ def spring(place, rec, title, face, facing):
 {hello("        ")}    }}
 {answer("    ")}    TalkClose()
     Proc083({rec})
-{worth(rec, "    ")}{leave}    Proc034(1, 1)
+{worth(rec, face, "    ")}{leave}    Proc034(1, 1)
     PlaySong(0, 190)
     Proc037(30)
     Proc00F({place})
+    Proc03F({lumina.SCENE_FLAG}, 0)
     Proc035(1, 1)
 """

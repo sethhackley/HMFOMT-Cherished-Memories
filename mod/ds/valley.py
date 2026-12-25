@@ -32,10 +32,10 @@ ROAD, VESTA, MANSION = (2, 81), (8, 87), (0, 79)  # DS maps (spring to fall, win
                                                   # Lumina's mansion (Romana's house), up the stairs north of the road
 CROPS = (8,)                                      # the DS maps with Vesta's crops
 PIECES = [(ROAD, 0, 64), (ROAD, 64, 106), (ROAD, 106, 136), (ROAD, 136, 192),  # each place: a DS map's columns (and
-          (VESTA, 0, 58), (VESTA, 58, 160),                                       # rows); the road and Vesta's west to
-          (MANSION, 0, 64, 0, 20), (MANSION, 0, 64, 20, 44), (MANSION, 0, 64, 44, 78)]   # east, side by side; the
-# mansion's grounds top to bottom (its colours need three places: the house and garden, the fountain's courtyard,
-# the way down from the gate at row 44)
+          (VESTA, 0, 160), (VESTA, 0, 160),                                       # rows); the road and Vesta's west to
+          (MANSION, 0, 64, 0, 20), (MANSION, 0, 64, 20, 78), (MANSION, 0, 64, 20, 78)]   # east, side by side; the
+# mansion's grounds top to bottom (its colours need two places: the house and garden; the fountain's courtyard with the
+# way down from the gate at row 44)
 # The rest of the valley outdoors (Seth's wish, 2026-12-19; HMDS's festivals are mostly on the beach): HMDS's maps 3
 # (south of the road: Galen and Nina's, Daryl's lab, Gustafa's yurt, the ranch), 4 (the beach, south of it), 6 (south of
 # Vesta's: Carter's dig site), 7 (north of Vesta's: the waterfall, Carter's tent, the mine) and 9 (west of 7: the big tree,
@@ -49,16 +49,21 @@ D3, BEACH, D6, D7, D9 = (3, 82), (4, 83), (6, 85), (7, 86), (9, 88)
 PIECES += [(D3, 0, 70), (D3, 70, 116), (D3, 116, 192),                         # 9-11
            (BEACH, 0, 64),                                                       # 12
            (D6, 0, 96), (D6, 96, 192),                                           # 13-14
-           (D7, 0, 58), (D7, 58, 96),                                            # 15-16
+           (D7, 0, 96), (D7, 0, 96),                                             # 15-16
            (D9, 0, 96)]                                                          # 17
 FIRST_BATCH = 9                                   # pieces made before the mansion's rooms (their numbers stay as they were)
 MANSION_ROOMS = 6                                 # mansion.ROOMS: the pieces after them come after their numbers
-ROW = 6                                           # PIECES[:ROW]: the road and Vesta's, joined east to west; the trail east of it
-EAST = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5),   # (piece, the piece east of it): on the same DS rows
-        (9, 10), (10, 11), (13, 14), (15, 16), (17, 15)]
-NORTH = [(0, 8, 0), (8, 7, 0), (7, 6, 0),         # (piece, the piece north of it, north's DS column - south's): the road's
+# Joined (Seth, 2026-12-23: fewer loads, the camera scrolls on instead): Vesta's two halves, the mansion's courtyard and
+# its way down, the waterfall and the mine, each now one place (their colours squeezed into 15 palettes as REDUCE's: the
+# previews showed no change to be seen). The second of each keeps its number and its place (so every place after it keeps
+# its number), the same as the first, which nothing goes to: JOINED, {that piece: the one it is part of}
+JOINED = {5: 4, 8: 7, 16: 15}
+EAST_END = 4                                      # Vesta's: the trail east of it
+EAST = [(0, 1), (1, 2), (2, 3), (3, 4),           # (piece, the piece east of it): on the same DS rows
+        (9, 10), (10, 11), (13, 14), (17, 15)]
+NORTH = [(0, 7, 0), (7, 6, 0),                    # (piece, the piece north of it, north's DS column - south's): the road's
          (10, 1, 0), (11, 3, 0), (12, 11, 96),    # stairs and the mansion's way down meet in the same DS columns (23-40)
-         (13, 4, 0), (14, 5, 0), (5, 15, -64), (3, 17, -160)]
+         (13, 4, 0), (14, 4, 0), (4, 15, -64), (3, 17, -160)]
 ORDER = [3, 2, 1, 0, 4, 5, 8, 7, 6] + list(range(FIRST_BATCH, len(PIECES)))   # the order they are made in (the east end of
                                                                                 # the road: 581, as before)
 STEPS = {}                                        # {piece: {(DS x, y): step-on script body}}: more ways out, set
@@ -70,7 +75,7 @@ ARRIVE = 2                                        # one arrives this many tiles 
 # maps whose colours do not fit FoMT's 15 palettes as they are: once 15 are full, a tile whose colours none holds takes the
 # one nearest them, each colour it lacks as its nearest there (dropping a bit of every colour instead speckled the yurt's
 # floor; making the closest colours one did not bring it down)
-REDUCE = {38}                                    # Gustafa's yurt: 18 palettes as it is
+REDUCE = {38, 8, 87, 0, 79}                      # Gustafa's yurt: 18 palettes as it is; Vesta's and the mansion's (JOINED)
 
 
 def flipped(t, f):
@@ -92,8 +97,11 @@ def fewer_tiles(tiles, layers, keep, most):
         if len(tiles) - len(into) <= most: break
         if i in into or j in into: continue
         into[j] = i
+    def root(i):
+        while i in into: i = into[i]
+        return i
     kept = [i for i in range(len(tiles)) if i not in into]; new = {i: n for n, i in enumerate(kept)}
-    word = lambda w: w if w & 0x3FF == 0x3FF else new[into.get(w & 0x3FF, w & 0x3FF)] | w & 0xFC00
+    word = lambda w: w if w & 0x3FF == 0x3FF else new[root(w & 0x3FF)] | w & 0xFC00
     return [tiles[i] for i in kept], [[word(w) for w in l] for l in layers]
 
 
@@ -690,12 +698,12 @@ def passage(south, north, dx=0, crops=False):
 
 def to_trail_rows():
     """the rows on which the road leaves Vesta's east side (the DS game's way out to Mineral Town)"""
-    (k, _), _, x1, _, H = piece(ROW - 1)
+    (k, _), _, x1, _, H = piece(EAST_END)
     return [y for y in range(2, H - 2) if all(walkable(k, x, z) for x in range(x1 - ARRIVE - 2, x1) for z in (y - 1, y, y + 1))]
 
 
-ON_ROAD_EAST = (8 * (width(ROW - 1) - 1 - ARRIVE), 8 * 13)   # where one arrives from the trail
-trail.VALLEY_ENTRY = (LOCATION[ROW - 1], *ON_ROAD_EAST)
+ON_ROAD_EAST = (8 * (width(EAST_END) - 1 - ARRIVE), 8 * 13)   # where one arrives from the trail
+trail.VALLEY_ENTRY = (LOCATION[EAST_END], *ON_ROAD_EAST)
 
 
 def terrain(i, script, crops=False):
@@ -707,10 +715,11 @@ def terrain(i, script, crops=False):
     for p, q in EAST:
         if q == i: west.update({y: (p, ra) for y, (rb, ra) in crossing(p, i, crops).items()})
         if p == i: east.update({y: (q, rb) for y, (rb, ra) in crossing(i, q, crops).items()})
-    if i == ROW - 1: east = {y: None for y in to_trail_rows()}
+    if i == EAST_END: east = {y: None for y in to_trail_rows()}
     for p, q, dx in NORTH:
         if p == i: north.update({x: (q, cn) for x, (cn, cs) in passage(i, q, dx, crops).items()})
         if q == i: south.update({x + dx: (p, cs) for x, (cn, cs) in passage(p, i, dx, crops).items()})
+    shore = press_shore(i, k, a, w, crops)
     for y in range(y0, y1):
         for x in range(x0, x1):
             v = a[y * w + x]
@@ -723,6 +732,7 @@ def terrain(i, script, crops=False):
             edge = x in (x0, x1 - 1) or y in (y0, y1 - 1)
             press = [name for (a, b, c, d), name in PRESS_WATER.get(i, []) if a <= x < b and c <= y < d]
             if v in RIVER and press: out.append(script("water", press[0]) << 17 | WATER_CODE); continue
+            if (x, y) in shore: out.append(script("water", shore[x, y]) << 17 | SOLID); continue
             out.append(WATER_CODE if v in RIVER else SOLID if not walkable(k, x, y, crops) or edge else 0)
     return out
 
@@ -730,6 +740,22 @@ def terrain(i, script, crops=False):
 # water that runs a script when the farmer presses A at it or throws something in (as fishpond.py's): {piece: [((DS columns
 # from, to, rows from, to), name)]}; the script's body is set by whoever named it (b.scripts[SCRIPTS[piece, "water", name]])
 PRESS_WATER = {17: [((15, 34, 8, 21), "spring")]}    # the Harvest King's spring (king.py, people.py)
+
+
+def press_shore(i, k, a, w, crops):
+    """{cell: name}: the solid shore round pressable water (PRESS_WATER) that the farmer can face from open ground: its
+    edge is drawn as water but solid, and facing it from where the ground meets it A found nothing (Seth, 2026-12-23: the
+    feather at the spring's sides); within 2 cells of that water and of open ground"""
+    out = {}
+    for (x0, x1, y0, y1), name in PRESS_WATER.get(i, []):
+        water = {(x, y) for y in range(y0, y1) for x in range(x0, x1) if a[y * w + x] in RIVER}
+        near = lambda c, cells: any((c[0] + dx, c[1] + dy) in cells for dx in range(-2, 3) for dy in range(-2, 3))
+        ground = {(x, y) for y in range(y0 - 3, y1 + 3) for x in range(x0 - 3, x1 + 3) if walkable(k, x, y, crops)}
+        for y in range(y0 - 2, y1 + 2):
+            for x in range(x0 - 2, x1 + 2):
+                if (x, y) not in water and not walkable(k, x, y, crops) and near((x, y), water) and near((x, y), ground):
+                    out[x, y] = name
+    return out
 
 
 def body(i, kind, to):
@@ -765,16 +791,23 @@ def add_pieces(b, order):
         if (i, kind, to) not in SCRIPTS: SCRIPTS[i, kind, to] = b.script(body(i, kind, to))
         return SCRIPTS[i, kind, to]
     for i in order:
-        seasons, x0, x1, y0, y1 = piece(i); tall(i)
-        records, anims = [], []
-        k, kw = seasons                          # with crops or trees: a map for each season (spring, summer, fall)
-        for k, season in ([(k, SPRING), (k, SUMMER), (k, FALL)] if k in CROPS or has_trees(k) else [(k, None)]) + [(kw, None)]:
-            img, day, night, layers, frames = convert(k, x0, x1, season, y0, y1)
-            codes, index = trail.codes_of(terrain(i, lambda kind, y: script(i, kind, y), season in (SPRING, SUMMER, FALL)))
-            anims.append(tuple(frames))
-            at = [b.space.put(places.pack(d)) for d in (img, day, night)]
-            records.append(places.record(b.space, *at, layers, codes, index, x1 - x0, y1 - y0, 0))
+        h = JOINED.get(i, i)                     # a JOINED piece: the place of the one it is part of, again (nothing goes to it)
+        if h not in BUILT:
+            seasons, x0, x1, y0, y1 = piece(h); tall(h)
+            records, anims = [], []
+            k, kw = seasons                      # with crops or trees: a map for each season (spring, summer, fall)
+            for k, season in ([(k, SPRING), (k, SUMMER), (k, FALL)] if k in CROPS or has_trees(k) else [(k, None)]) + [(kw, None)]:
+                img, day, night, layers, frames = convert(k, x0, x1, season, y0, y1)
+                codes, index = trail.codes_of(terrain(h, lambda kind, y: script(h, kind, y), season in (SPRING, SUMMER, FALL)))
+                anims.append(tuple(frames))
+                at = [b.space.put(places.pack(d)) for d in (img, day, night)]
+                records.append(places.record(b.space, *at, layers, codes, index, x1 - x0, y1 - y0, 0))
+            BUILT[h] = records, anims
+        records, anims = BUILT[h]
         assert b.place(records, 0, anims) == LOCATION[i]                            # music: as the trail's for now
+
+
+BUILT = {}                                       # {piece: (its records, animations)}
 
 
 def preview(path, winter=False, night=False, pieces=None):

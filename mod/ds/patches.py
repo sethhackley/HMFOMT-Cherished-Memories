@@ -34,7 +34,7 @@ TILE0, PAL0 = 0x3FE - FOMT_TILES, 14             # 0x3B7: ours; palettes 14, 15
 CROPS, CROP_COLOURS = 0xA80D4, (0xA97F0, 0xA981C) # pointers to the farm's field tiles (from 0x2FE), palettes 9-11 (winter's last)
 STORE_AT = 740                                   # STORE 740, 741: "YP"; 742 on: a bit a spot (1: cleared); then
 MAGIC = b"YP"                                    # "YD" and the things put down, DROPS of them
-DROP_MAGIC, DROPS = b"YD", 64
+DROP_MAGIC, DROPS = b"YD", 60                  # (STORE 983 on: the Harvest King's, people.KING_STORE)
 HELD = (0x30, 0x31, 0x32)                        # FoMT's articles Weeds, Stones, Branches: as the field's 0x15-0x17
 IWRAM = 0x03001000                               # the farm's plots while a valley place is in the field (3 bytes each)
 
@@ -45,12 +45,13 @@ def reserves(k):
 
 
 def pieces():
-    return [i for i in range(len(valley.PIECES)) if valley.piece(i)[0][0] in MAPS and spots(i)]
+    return [i for i in range(len(valley.PIECES)) if i not in valley.JOINED and valley.piece(i)[0][0] in MAPS and spots(i)]
 
 
-def plots(i):
-    """{(plot x, plot y) in piece i (2 tiles a plot): True} of its yellow plots one may put something on"""
-    (k, kw), x0, x1, y0, y1 = valley.piece(i)
+def plots(i, cols=None):
+    """{(plot x, plot y) in piece i (2 tiles a plot): True} of its yellow plots one may put something on (cols: of those
+    DS columns only, kept clear of their sides as of the piece's)"""
+    (k, kw), x0, x1, y0, y1 = valley.piece(i); c0, c1 = cols or (x0, x1)
     from . import maps
     s = maps.sections(k); W = maps.size(s)[0]
     codes = codes_of(i)
@@ -60,7 +61,7 @@ def plots(i):
         for x in range(x0, x1 - 1, 2):
             if (x - x0) % 2 or (y - y0) % 2: continue
             if tuple(maps.entry(s, 0, x + dx, y + dy) & 0x3FF for dy in (0, 1) for dx in (0, 1)) != YELLOW: continue
-            if not (MARGIN <= x - x0 and x + 2 <= x1 - MARGIN and MARGIN <= y - y0 and y + 2 <= y1 - MARGIN): continue
+            if not (MARGIN <= x - c0 and x + 2 <= c1 - MARGIN and MARGIN <= y - y0 and y + 2 <= y1 - MARGIN): continue
             if any(codes[(y + dy - y0) * w + x + dx - x0] for dy in (0, 1) for dx in (0, 1)): continue
             out[(x - x0) // 2, (y - y0) // 2] = True
     return out
@@ -103,16 +104,29 @@ def codes_of(i):
     return _CODES[i]
 
 
+# a piece valley.JOINED made of two: its spots picked in each as they were when it was two places (the same seeds, the
+# same count: the save has room for no more, and a save's cleared spots stay the same ones), {piece: [(its DS columns,
+# the piece they were)]}
+PARTS = {15: [((0, 58), 15), ((58, 96), 16)]}
+
+
 _SPOTS = {}
 def spots(i):
     """[(plot x, plot y, kind)] of piece i: a 2x2 kind's top left plot"""
     if i in _SPOTS: return _SPOTS[i]
-    free = _upper_clear(i, plots(i))
-    rnd = random.Random(SEED * 100 + i)
-    order = sorted(free); rnd.shuffle(order)
-    want = round(DENSITY * len(free))
     out, used, blocked = [], set(), set()
     base = _ways(i, blocked)
+    for cols, seed in PARTS.get(i, [(None, i)]): _pick(i, cols, seed, out, used, blocked, base)
+    assert len(out) < 255, (i, len(out))
+    _SPOTS[i] = out
+    return out
+
+
+def _pick(i, cols, seed, out, used, blocked, base):
+    free = _upper_clear(i, plots(i, cols))
+    rnd = random.Random(SEED * 100 + seed)
+    order = sorted(free); rnd.shuffle(order)
+    want = len(out) + round(DENSITY * len(free))
     total = sum(n for _, n in KINDS)
     for px, py in order:
         if len(out) >= want: break
@@ -127,9 +141,6 @@ def spots(i):
         if kind != WEED and _ways(i, blocked | tiles) != base: continue          # never shut a way
         if kind != WEED: blocked |= tiles
         used |= set(cells); out.append((px, py, kind))
-    assert len(out) < 255, (i, len(out))
-    _SPOTS[i] = out
-    return out
 
 
 def debris_art(rom, winter=False):
@@ -176,8 +187,9 @@ def header(store_at=STORE_AT):
         lines.append(f"    {{{valley.LOCATION[i]}, {first}, {len(sp)}, {gw}, {gh}, grid_{i}, open_{i}}},")
         first += len(sp)
     drop_at = store_at + 2 + (first + 7) // 8
-    assert first <= 1024 and drop_at + 2 + 3 * DROPS <= 1004, first   # STORE 1004 on: the stones' (basement.c)
-    assert IWRAM + 3 * 1075 + 4 + 6 + 128 + 3 * DROPS < 0x03004000        # special.py's from there
+    assert DROPS <= 64                               # patches.c's State.shown
+    assert first <= 1024 and drop_at + 2 + 3 * DROPS <= 983, first    # STORE 983 on: the Harvest King's (people.py)
+    assert IWRAM + 3 * 1075 + 4 + 12 + 128 + 3 * DROPS < 0x03004000        # special.py's from there
     return "\n".join([
         f"enum {{ PIECES = {len(ps)}, SPOTS = {first}, STORE_AT = {store_at}, BITS_AT = {store_at + 2}, TILE0 = {TILE0:#x}, "
         f"FOMT_FIRST = {FOMT_FIRST:#x}, PAL_SHIFT = {PAL0 - FOMT_PALS[0]}, MAGIC_A = {MAGIC[0]}, MAGIC_B = {MAGIC[1]}, "

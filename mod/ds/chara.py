@@ -40,6 +40,7 @@ def is_block(b, o):
     if o + 8 > len(b): return False
     ao, to, f = struct.unpack_from("<3H", b, o)
     if not (0x20 < ao < to < 0x2000 and 4 <= f < ao and f % 2 == 0): return False
+    if o + ao + 2 > len(b): return False
     offs = struct.unpack_from(f"<{f // 2}H", b, o + 4)
     if list(offs) != sorted(offs) or offs[-1] >= ao: return False
     a0 = struct.unpack_from("<H", b, o + ao)[0]

@@ -17,7 +17,7 @@ typedef struct { u32 *plot; u16 tx, ty, px, py; } Found;
 typedef struct Scene { const struct { u32 _0[5]; u32 (*location)(struct Scene *); } *v; Map *map; } Scene;
 typedef struct { u8 px, py, kind; } Spot;
 typedef struct { u16 location, first, count; u8 gw, gh; const u8 *grid, *open; } Piece;
-typedef struct { u8 active, window; u16 wx, wy; u8 drawn[(1024 + 7) / 8]; u8 shown[64][3]; } State;
+typedef struct { u8 active, window, scan, put_x, put_y, spare[3]; u16 wx, wy; u8 drawn[(1024 + 7) / 8]; u8 shown[64][3]; } State;   // DROPS of them at most
 // active: piece + 1; window: put in the field; drawn: a bit a spot, shown in the place; shown: the things put down, as drawn
 
 #include "patches_data.h"
@@ -100,7 +100,15 @@ static int spot_here(const Piece *pc, u32 px, u32 py, u32 v) {   // v on that pl
     const Spot *s = &spot_at[pc->first + at - 1];
     return size_of(s->kind) == 1 && is_debris(v) && family(v >> 2 & 63) == s->kind;
 }
-static void sync(u8 *g, const Piece *pc, State *st) {
+// something small put down on a yellow plot of the window (not a spot's own): kept (in a free drop)
+static void put_down(u8 *g, const Piece *pc, State *st, u32 me, u32 px, u32 py) {
+    if (px < st->wx || py < st->wy || px >= st->wx + COLS || py >= st->wy + ROWS || px >= pc->gw || py >= pc->gh) return;
+    u32 v = field(g)[(py - st->wy) * COLS + px - st->wx];
+    if (!small(v) || !is_open(pc, px, py) || spot_here(pc, px, py, v) || drop_at(g, pc, px, py) >= 0) return;
+    for (u32 k = 0; k < DROPS; k++)
+        if (!DROP(g, k, 0)) { DROP(g, k, 0) = me | ((v >> 2 & 63) - 0x14) << 4; DROP(g, k, 1) = px; DROP(g, k, 2) = py; return; }
+}
+static void sync(u8 *g, const Piece *pc, State *st, int all) {
     if (!st->window) return;
     for (u32 i = 0; i < pc->count; i++) {
         const Spot *s = &spot_at[pc->first + i];
@@ -117,13 +125,13 @@ static void sync(u8 *g, const Piece *pc, State *st) {
         if (!small(v) || spot_here(pc, px, py, v)) DROP(g, k, 0) = 0;
         else DROP(g, k, 0) = me | ((v >> 2 & 63) - 0x14) << 4;
     }
-    for (u32 y = 0; y < ROWS && st->wy + y < pc->gh; y++)   // those put down
-        for (u32 x = 0; x < COLS && st->wx + x < pc->gw; x++) {
-            u32 v = field(g)[y * COLS + x], px = st->wx + x, py = st->wy + y;
-            if (!small(v) || !is_open(pc, px, py) || spot_here(pc, px, py, v) || drop_at(g, pc, px, py) >= 0) continue;
-            for (u32 k = 0; k < DROPS; k++)
-                if (!DROP(g, k, 0)) { DROP(g, k, 0) = me | ((v >> 2 & 63) - 0x14) << 4; DROP(g, k, 1) = px; DROP(g, k, 2) = py; break; }
-        }
+    // those put down: the whole window looked through (1075 plots) only at the rare times all is gathered (leaving, the window
+    // moved, a tool's sweep); each frame it halved the game's speed (Seth found the valley slow, 2026-12-23), and so did it for
+    // the moments after something was put down: then only the plot it is put on (patches_plot's), for a while (st->scan)
+    if (all) {
+        for (u32 y = 0; y < ROWS && st->wy + y < pc->gh; y++)
+            for (u32 x = 0; x < COLS && st->wx + x < pc->gw; x++) put_down(g, pc, st, me, st->wx + x, st->wy + y);
+    } else if (st->scan) put_down(g, pc, st, me, st->put_x, st->put_y);
 }
 static void fill(u8 *g, const Piece *pc, State *st, u32 wx, u32 wy) {
     st->wx = wx; st->wy = wy; st->window = 1;
@@ -145,7 +153,7 @@ static void fill(u8 *g, const Piece *pc, State *st, u32 wx, u32 wy) {
 }
 static u32 clamp(int v, int most) { return v < 0 ? 0 : v > most ? most : v; }
 static void window_on(u8 *g, const Piece *pc, State *st, u32 px, u32 py) {
-    sync(g, pc, st);
+    sync(g, pc, st, 1);
     fill(g, pc, st, clamp((int)px - COLS / 2, pc->gw > COLS ? pc->gw - COLS : 0), clamp((int)py - ROWS / 2, pc->gh > ROWS ? pc->gh - ROWS : 0));
 }
 
@@ -159,7 +167,7 @@ static void farm_back(u8 *g) {
 static void leave(u8 *g) {
     State *st = STATE;
     if (!st->active) return;
-    sync(g, &piece_at[st->active - 1], st);
+    sync(g, &piece_at[st->active - 1], st, 1);
     farm_back(g); st->active = 0; st->window = 0;
 }
 
@@ -215,7 +223,8 @@ static void draw_all(Map *m, const Piece *pc) {
 }
 static void draw_changed(Map *m, const Piece *pc) {
     State *st = STATE;
-    sync(m->game, pc, st);
+    sync(m->game, pc, st, 0);
+    if (st->scan) st->scan--;
     for (u32 i = 0; i < pc->count; i++) {
         int on = present(m->game, pc, i);
         if (on != (st->drawn[(pc->first + i) / 8] >> ((pc->first + i) & 7) & 1)) draw_spot(m, pc, i, on);
@@ -254,7 +263,9 @@ int patches_plot(Scene *sc, const u16 *pos, Found *out) {
     int there = st->window && px >= st->wx && py >= st->wy && px < st->wx + COLS && py < st->wy + ROWS
         ? is_debris(field(g)[(py - st->wy) * COLS + px - st->wx])
         : (s && !cleared(g, pc->first + n - 1)) || drop_at(g, pc, px, py) >= 0;
-    if (!there && !putting(g, from)) return 0;
+    int put = putting(g, from);
+    if (put) { st->scan = 120; st->put_x = px; st->put_y = py; }   // what she puts down lands there in a moment (sync)
+    if (!there && !put) return 0;
     if (s && !there) s = 0;                          // putting down on a cleared spot's plot: just that plot
     if (!st->window || (s && !in_window(st, s)) || px < st->wx + 1 || py < st->wy + 1 || px + 2 > st->wx + COLS || py + 2 > st->wy + ROWS)
         window_on(g, pc, st, px, py);
@@ -285,7 +296,7 @@ void patches_overlay(Map *m) {
     ready(g);
     if (st->active && &piece_at[st->active - 1] != pc) leave(g);
     if (!st->active) { keep_farm(g); st->active = pc - piece_at + 1; st->window = 0; fill(g, pc, st, 0, 0); }
-    else sync(g, pc, st);                        // drawn again after a tool's sweep: what it cleared first
+    else sync(g, pc, st, 1);                        // drawn again after a tool's sweep: what it cleared first
     draw_all(m, pc);
 }
 
@@ -315,7 +326,7 @@ static u32 sweep(Scene *sc, u32 at, void *data, u32 old) {
     for (u32 j = 0; j < 2; j++)
         for (u32 i = 0; i < 2; i++) {
             if ((i && !xs) || (j && !ys)) continue;
-            sync(g, pc, st); fill(g, pc, st, i ? xs : 0, j ? ys : 0);
+            sync(g, pc, st, 1); fill(g, pc, st, i ? xs : 0, j ? ys : 0);
             r |= ((SweepFn)old)(sc, 2, data);
         }
     return r;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Headless mGBA (libretro) runner: emu.py ROM SAVE|- OUTPREFIX STEP...
-STEP: N = run N frames, KEY or KEY+KEY[:frames] = hold then release, shot = save PNG."""
+STEP: N = run N frames, KEY or KEY+KEY[:frames] = hold then release, shot = save PNG,
+savestate=PATH / loadstate=PATH = the core's whole state to / from a file."""
 import ctypes as C, struct, sys, zlib, pathlib
 CORE="/var/home/Seth/.var/app/org.libretro.RetroArch/config/retroarch/cores/mgba_libretro.so"
 KEYS=dict(b=0,select=2,start=3,up=4,down=5,left=6,right=7,a=8,l=10,r=11)
@@ -57,6 +58,11 @@ for st in sys.argv[4:]:
     elif st.startswith("poke="):
         a,h=st[5:].split(":"); b=bytes.fromhex(h); C.memmove(L.retro_get_memory_data(2)+int(a,16),b,len(b))
     elif st.startswith("dumpsav="): pathlib.Path(st[8:]).write_bytes(C.string_at(L.retro_get_memory_data(0),L.retro_get_memory_size(0)))
+    elif st.startswith("savestate="):
+        L.retro_serialize_size.restype=C.c_size_t; z=L.retro_serialize_size(); b=C.create_string_buffer(z)
+        assert L.retro_serialize(b,C.c_size_t(z)); pathlib.Path(st[10:]).write_bytes(b.raw)
+    elif st.startswith("loadstate="):
+        b=pathlib.Path(st[10:]).read_bytes(); assert L.retro_unserialize(C.create_string_buffer(b,len(b)),C.c_size_t(len(b))); run(2)
     elif st.startswith("down="): held.update(KEYS[x] for x in st[5:].split("+")); run(8)    # stays down until the next press ends
     elif st.isdigit(): run(int(st))
     else:

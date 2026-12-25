@@ -81,7 +81,7 @@ def check():
     for x, y in FRONT_MAT + [OUTSIDE]: assert valley.walkable(0, x, y), (x, y)
 
 
-valley.STEPS[COURTYARD] = {xy: places.step(UP, go(HALL, *HALL_IN, UP)) for xy in FRONT_MAT}
+valley.STEPS.setdefault(COURTYARD, {}).update({xy: places.step(UP, go(HALL, *HALL_IN, UP)) for xy in FRONT_MAT})
 
 
 def terrain(k, script):
@@ -94,9 +94,12 @@ def terrain(k, script):
     return out
 
 
+MADE = {}                                        # {step-on script body: its number} (people.py's Lumina adds to some)
+
+
 def add_mansion(rom, b):
     """b: places.Builder (after the valley's)"""
-    check(); made = {}
+    check(); made = MADE
     def script(key, body):
         if body not in made: made[body] = b.script(body)
         return made[body]
