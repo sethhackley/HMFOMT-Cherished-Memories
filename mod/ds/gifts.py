@@ -96,6 +96,44 @@ SETH = {"Rock": {
     10: ["Bracelet", "Necklace", "Earrings", "Broach"],
     11: ["Dress", "Facial Pack", "Skin Lotion", "Sunblock"],
     12: ["Perfume"],
+},
+    # Muffy's (Seth, 2026-12-24: HMDS's). Matsutake is FoMT's Truffle (its Japanese name); HMDS's fruit, Apples and Wild
+    # Grapes; Flour FoMT's "Flower"; Baked Yam its Baked Sweet Potato; Pickled Cucumbers its Pickles. FoMT lacks Wild Grape
+    # Wine, the curries but Curry Rice, Pot Stickers, Risotto, Hot Chocolate, the dumplings, Marmalade, Doria, Gratin,
+    # Banana and Orange Juice, Fish Stew: left out (as anything else not named: a thing she thinks fine)
+    "Muffy": {
+    0: ["Apple Pie"],
+    1: ["Diamond", "Wine", "Truffle", "Stir Fry", "Curry Rice", "Baked Sweet Potato", "Pizza", "Cake", "Chocolate Cake", "Butter",
+        "Pumpkin Pudding", "Salad", "Mushroom Rice", "Ice Cream"],
+    2: ["Apple", "SUGDW Apple", "HMSGB Apple", "AEPFE Apple", "Wild Grapes", "Moon Drop Grass", "Chocolate", "Bread", "Flower",
+        "French Fries", "Popcorn", "Corn Flakes", "French Toast", "Pancakes", "Cheese Fondue", "Relaxation Tea", "Baked Corn",
+        "Toast", "Sweet Potatoes", "Chocolate Cookies", "Cheese Cake", "Pineapple Juice", "Ketchup", "Pudding", "Sandwich",
+        "Chirashi Sushi", "Relax Tea Leaves"],
+    4: ['Blue Grass', 'Green Grass', 'Red Grass', 'Yellow Grass', 'Orange Grass', 'Purple Grass', 'Indigo Grass', 'Black Grass', 'White Grass'] + ["Stones", "Lumber", "Happy Eggplant", "Fried Noodles#134", "Fried Noodles#137", "Noodles", "Curry Noodles",
+        "Tempura Noodles", "Buckwheat Noodles", "Noodles w/ Tempura", "Vegetable Juice", "Vegetable Latte", "Pickled Turnip"] + ['Bodigizer', 'Bodigizer XL', 'Turbojolt', 'Turbojolt XL'],
+    5: ['Junk Ore', 'Copper', 'Silver', 'Gold', 'Mystrile', 'Orichalc', 'Adamantite'] + ["Moon Stone", "Sand Rose", "Pink Diamond", "Alexandrite", "Mythic Stone", "Emerald", "Ruby", "Topaz", "Peridot",
+        "Fluorite", "Agate", "Amethyst"] + ['Poisonous Mushroom', 'Pirate Treasure', 'Fossil of Fish', 'Lithograph', 'Fish Bones', 'Empty Can', 'Boots', 'Weeds', 'Branches', 'Golden Lumber', 'Animal Fodder', 'Chicken Feed'] + ["Pickles", "Elli Leaves"],
+    6: ["Small Fish"],
+    10: ["Bracelet", "Necklace", "Earrings", "Broach"],
+    11: ["Dress", "Facial Pack", "Skin Lotion", "Sunblock"],
+    12: ["Perfume"],
+},
+    # Griffin's (Seth, 2026-12-24: HMDS's). Fish: the three sizes; Porridge FoMT's Rice Gruel; the curry dishes its Curry
+    # Rice, Curry Noodles and Curry Bread; Boiled Spinach its Greens; Matsutake its Truffle. FoMT has no Fish Stew (his
+    # favourite), Risotto (his horror), Wild Grape Wine, Dry Curry, Stone Lumber, Doria, Gratin
+    "Griffin": {
+    1: ["Red Magic Grass", "Small Fish", "Medium Fish", "Large Fish", "Wine", "Grilled Fish", "Rice Gruel", "Stew", "Sushi",
+        "Sashimi", "Elli Leaves"],
+    2: ['Junk Ore', 'Copper', 'Silver', 'Gold', 'Mystrile', 'Orichalc', 'Adamantite'] + ["Curry Rice", "Curry Noodles", "Curry Bread", "Moon Drop Grass", "Blue Magic Grass", "Regular Quality Egg",
+        "Good Quality Egg", "High Quality Egg", "Golden Egg", "P Egg", "X Egg", "Moon Stone", "Sand Rose", "Alexandrite",
+        "Mythic Stone", "Diamond", "Emerald", "Ruby", "Topaz", "Pink Diamond", "Peridot", "Fluorite", "Agate", "Amethyst",
+        "Rice Cake", "French Fries", "Happy Eggplant", "Scrambled Eggs", "Tempura", "Pumpkin Stew", "Boiled Egg",
+        "Roasted Rice Cake", "Baked Sweet Potato", "Moon Dumplings"],
+    4: ['Blue Grass', 'Green Grass', 'Red Grass', 'Yellow Grass', 'Orange Grass', 'Purple Grass', 'Indigo Grass', 'Black Grass', 'White Grass'] + ["Truffle", "Stones", "Lumber"] + ['Bodigizer', 'Bodigizer XL', 'Turbojolt', 'Turbojolt XL'] + ["Pickled Turnip", "Pickles"],
+    5: ['Poisonous Mushroom', 'Pirate Treasure', 'Fossil of Fish', 'Lithograph', 'Fish Bones', 'Empty Can', 'Boots', 'Weeds', 'Branches', 'Golden Lumber', 'Animal Fodder', 'Chicken Feed'] + ["Greens", "Apple Jam", "Grape Jam", "Jam Bun", "Apple Pie", "Butter"],
+    10: ["Bracelet", "Necklace", "Earrings", "Broach"],
+    11: ["Dress", "Facial Pack", "Skin Lotion", "Sunblock"],
+    12: ["Perfume"],
 }}
 
 

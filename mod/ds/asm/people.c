@@ -27,6 +27,8 @@ static u32 ds_weekday(const u8 *g) {                                     // from
 #define ROCK_K (DS_PEOPLE - 2)                                           // Rock: the one before him (people.py's BORROWED)
 #define LUMINA_K 0                                                       // Lumina: people.py's first
 #define NAMI_K (DS_PEOPLE - 4)                                           // Nami: Rock's scenes', before Ruby (people.py)
+#define MUFFY_K (DS_HOSTS + 2)                                           // the residents added after Rock (people.py's RESIDENTS):
+#define GRIFFIN_K (MUFFY_K + 1)                                          // after the first two guests, before Nami
 
 typedef struct { u8 b[24]; } Record;
 #define RECS ((Record *)DS_RECORDS)
@@ -66,7 +68,9 @@ static int which(void *e) {                                               // +0x
 // be put where the clock says at their next update (a person just put in their place: it was not updated while out), and
 // whether a scene's end holds them where it left them till the farmer goes to another place (lumina.AGAIN)
 // lent: the game's own people whose places Rock, Nami and Ruby have while the farmer is in the valley (people.py's BORROWED)
-typedef struct { u8 *scene; void *person[DS_PEOPLE]; u32 where, frames, pending, hold; void *lent[DS_PEOPLE]; } State;
+// idle: frames since the game last updated each (ds_update), minute: the clock's minute when ds_guests last looked
+typedef struct { u8 *scene; void *person[DS_PEOPLE]; u32 where, frames, pending, hold; void *lent[DS_PEOPLE];
+                 u16 idle[DS_PEOPLE]; u32 minute, manual; } State;
 // in bed at home (special.c's special_pose, husband.c's goddess_pose): the King, and Lumina as the boy's wife (Seth,
 // 2026-12-23: she was not seen in bed: her bed picture, people.lumina_bed, was only in lumina_wife.py's scenes)
 static int ds_lumina_home(const u8 *g);
@@ -99,6 +103,7 @@ static void ds_sync(u8 *g);
 #define ST ((State *)((DS_RECORDS + 27 * DS_PEOPLE + 3) & ~3))        // after the records and their shadow
 static void ds_update(void *e, int minutes) {
     int k = which(e);
+    if (k >= 0 && k < DS_PEOPLE && !ST->manual) ST->idle[k] = 0;        // the game sees to them (ds_guests' own calls aside)
     int fresh = k >= 0 && k < DS_PEOPLE && (ST->pending >> k & 1);      // just put in its place (ds_guests)
     if (fresh) { ST->pending &= ~(1u << k); minutes = 3; }
     else if (ST->hold && k >= 0 && k < DS_PEOPLE) minutes = 0;          // where a scene left them, while the farmer is there
@@ -130,7 +135,8 @@ static const void *const ds_vtable[18] = {                               // 080E
 // kept in STORE from DS_STORE ("DSPL", 3 bytes each of the hosts, the day last seen to; then "D2" and the first two
 // guests' 3 bytes each, so a save from before the guests keeps its own where they were; then "K" and the later guests'
 // (the Harvest King's), the same way); the game's save keeps STORE.
-#define STORE(g, i) ((g)[0x9DC + 4 * (i) + 3])
+// STORE from DS_TAIL on: the save's tail (savetail.py), the bytes past FoMT's game object
+#define STORE(g, i) (*((i) >= DS_TAIL ? &(g)[DS_TAIL_AT + (i) - DS_TAIL] : &(g)[0x9DC + 4 * (i) + 3]))
 typedef struct { u8 year, season, day, weekday; } Date;                  // seasons from 0, days from 1 (husband.c)
 #define read_date F(void (*)(Date *, const u8 *), 0x0803D52C)
 #define night F(void (*)(void *, u32), 0x0809E3E8)                         // FoMT's night for a person's record
@@ -142,6 +148,7 @@ enum { FIELDS = 3, AT = 8, LAST = DS_STORE + 4 + FIELDS * DS_HOSTS, DS_STORE2 = 
 // (-1: only in Rock's scene, never talked to as friends)
 static int at_(int k, int j) {
     if (k == ROCK_K) return DS_KING_STORE + 14 + j;
+    if (k == MUFFY_K || k == GRIFFIN_K) return DS_RESIDENTS + 2 + FIELDS * (k - MUFFY_K) + j;   // people.py's RESIDENTS_STORE
     if (k == KING_K) return DS_STORE3 + 1 + j;
     if (k >= DS_HOSTS + 2) return -1;
     return k < DS_HOSTS ? DS_STORE + 4 + FIELDS * k + j : DS_STORE2 + 2 + FIELDS * (k - DS_HOSTS) + j;
@@ -156,6 +163,7 @@ enum { LOVE = 20, K_FLAGS = DS_KING_STORE + 4, K_DATE = DS_KING_STORE + 5, K_BIT
        L_EVENTS = DS_KING_STORE + 12, L_SCENE = DS_KING_STORE + 13 };     // L_SCENE: lumina.SCENE_FLAG                                 // a boy's: how many of Lumina's heart events he has seen
 #define KSHADOW ((u8 *)ST + sizeof(State))
 #define NOW_GAME (*(u8 *volatile *)0x03000CE0)
+#define LOCATION_NOW (*(const volatile u16 *)0x020027FC)                // the farmer's location (found by two dumps, 2026-12-24)
 static const u8 kept_at[4] = { 2, 3, 10, 11 };
 static int girl(const u8 *g) { return g[0x21B3] >> 6 == 1; }
 // the same STORE for Lumina as the boy's to marry (Seth, 2026-12-23): a girl's save marks it "KM" for the King, a boy's "LM"
@@ -341,6 +349,10 @@ static void ds_sync(u8 *g) {
         for (int k = DS_HOSTS; k < DS_HOSTS + 2; k++) for (int j = 0; j < FIELDS; j++) STORE(g, at_(k, j)) = 0;
         STORE(g, DS_STORE2) = 'D'; STORE(g, DS_STORE2 + 1) = '2';
     }
+    if (STORE(g, DS_RESIDENTS) != 'V' || STORE(g, DS_RESIDENTS + 1) != 'R') {   // Muffy's and Griffin's first time in this save
+        for (int i = DS_RESIDENTS + 2; i < DS_RESIDENTS_END; i++) STORE(g, i) = 0;   // (savetail.c brought a day-old save's)
+        STORE(g, DS_RESIDENTS) = 'V'; STORE(g, DS_RESIDENTS + 1) = 'R';
+    }
     if (STORE(g, DS_STORE3) != 'K') {                                     // the later guests' first time in this save
         for (int j = 0; j < FIELDS; j++) STORE(g, at_(KING_K, j)) = 0;
         STORE(g, DS_STORE3) = 'K';
@@ -426,6 +438,7 @@ static void wed_thomas(u8 *scene, u32 where, const u8 *g) {
         }
     }
 }
+enum { IDLE = 240 };                                                     // frames: some game minutes unseen to
 static void ds_guests(u8 *m, u8 *g) {
     State *s = ST; u8 *scene = s->scene;
     if (!scene || *(u8 **)(scene + 4) != m || *(u8 **)(scene + 0x1038) != g) return;   // not the scene they were made in
@@ -458,6 +471,18 @@ static void ds_guests(u8 *m, u8 *g) {
     if (settle && !s->hold)
         for (int k = 0; k < DS_PEOPLE; k++)
             if (s->pending >> k & 1 && s->person[k] && ((void **)(scene + 8))[ds_place[k]] == s->person[k]) ds_update(s->person[k], 3);
+    // and after that the game still never updates one swapped in after a save was loaded (its list of whom to update by the
+    // clock is made when a map is, from the places as they were: Muffy stayed in her room at 8:00, 2026-12-24, as Rock had
+    // till the farmer changed places): one in their place the game has left alone a while is updated here, a minute at a
+    // time as the clock goes on (the game's own update, with it, says where; one the game does update is left to it)
+    u32 minute = s->person[0] ? clock_now(s->person[0]) : 0;
+    for (int k = 0; k < DS_PEOPLE; k++) {
+        void *p = s->person[k];
+        if (!p || ((void **)(scene + 8))[ds_place[k]] != p) { s->idle[k] = 0; continue; }
+        if (s->idle[k] < IDLE) { s->idle[k]++; continue; }
+        if (minute != s->minute && !s->hold) { s->manual = 1; ds_update(p, 1); s->manual = 0; }
+    }
+    s->minute = minute;
 }
 // Each frame of a map (basement.c's frame_hook, through the maps' vtable): what talking to them changed goes into STORE
 void ds_map_frame(u8 *m) {
@@ -562,7 +587,15 @@ void *ds_make(u8 *scene, u32 place) {
     s->where = ~0u; s->frames = 0;
     for (int i = 0; i < DS_PEOPLE; i++) {
         if (ds_host[i] == BORROWED && place == DS_FIRST) {               // Rock, Nami, Ruby, with the first of ours: their places are lent
-            s->person[i] = make_one(scene, game, i); F(void (*)(void *), 0x0801FDC0)(s->person[i]); continue;
+            s->person[i] = make_one(scene, game, i); F(void (*)(void *), 0x0801FDC0)(s->person[i]);
+            // a save loaded in the valley: in their places at once, before the game makes its list of whom to update (from
+            // the places as they are); swapped in later (borrow) they were never updated till the farmer changed maps (Muffy
+            // stood in her room at 8:00, 2026-12-24). LOCATION_NOW: the farmer's location, set before the scene is made
+            void **slot = (void **)(scene + 8) + ds_place[i];
+            if ((LOCATION_NOW & 0x3FF) >= DS_FIRST_PLACE && !(i == ROCK_K && ds_rock_home(game)) && *slot && *slot != s->person[i]) {
+                s->lent[i] = *slot; *slot = s->person[i];
+            }
+            continue;
         }
         if (ds_place[i] != place) continue;
         s->person[i] = make_one(scene, game, i);

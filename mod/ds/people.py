@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import re, struct, subprocess
-from . import chara, cute, dstext, faces, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, valley
+from . import chara, cute, dstext, faces, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, valley
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -29,11 +29,12 @@ from . import lumina as lumina_mod
 # fields right after), so a guest shares one with a host who never goes where the guest is: when the farmer is in one of
 # GUESTS' locations, the place holds the guest's own person (pictures, talk, day, record), elsewhere the host's (people.c)
 PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242),
-          ("Daryl", 96, 18, 1121), ("Leia", 95, 45, 1225), ("Nami", 14, 2, None), ("Ruby", 15, 13, None), ("Rock", 13, 14, 1330),
+          ("Daryl", 96, 18, 1121), ("Leia", 95, 45, 1225), ("Muffy", 17, 1, 1232), ("Griffin", 18, 21, 1216), ("Nami", 14, 2, None), ("Ruby", 15, 13, None), ("Rock", 13, 14, 1330),
           ("Harvest King", 94, None, None)]
 # Rock (Seth, 2026-12-23) and the two his inn scene needs (Nami, Ruby: HMDS's sprites, Cute's portraits) have places of the
 # game's whose people never come to the valley (Thomas, Harris, Ellen): theirs anywhere in the valley (people.c's borrow)
-BORROWED = {"Rock": 13, "Nami": 14, "Ruby": 15}
+BORROWED = {"Rock": 13, "Nami": 14, "Ruby": 15, "Muffy": 17, "Griffin": 18}
+# Muffy and Griffin (Seth, 2026-12-24) in Jeff's and Sasha's: the Blue Bar's people, never in the valley themselves
 THOMAS_SLOT = 16                                 # rock.py's wedding: Thomas marries them in this place of the game's (people.c's wed_thomas)
 EXTRAS = ("Nami", "Ruby")                        # only in Rock's scene: away all day, one line if talked to after it
 KING = "Harvest King"                             # not HMDS's: his pictures, portrait and lines are king.py's
@@ -62,10 +63,18 @@ STORE_END = STORE_AT + 4 + 3 * len(HOSTS) + 2 + 2 + 3 * len(GUESTS) + 1
 # the Harvest King's as the girl's to marry (Seth, 2026-12-22): STORE 983-999 (before basement.c's mark at 1000), "KM" then
 # his love (2 bytes: his record's +20, as the engine's love records), the rest kept for his proposal, wedding and family
 KING_STORE, KING_STORE_END = 983, 1000
+# the valley's residents added after Rock (Muffy and Griffin, Seth 2026-12-24) in the save's tail (savetail.py: STORE
+# numbers from savetail.STORE_AT are its bytes; till the tail, STORE 937-982, the last 15 things put down's): "VR", then
+# each one's friendship, +9, +10 (people.c's at_), then the love of the one of them a save may court (Muffy the boy's,
+# Griffin the girl's: 2 bytes), then their scenes seen (events in bits 0-2, the rival scenes in bits 3-5); the rest is
+# free for more
+RESIDENTS_STORE, RESIDENTS_END = savetail.STORE_AT, savetail.STORE_AT + savetail.OLD_RESIDENTS[1] - savetail.OLD_RESIDENTS[0]
+RESIDENTS = ("Muffy", "Griffin")
+assert RESIDENTS_END - savetail.STORE_AT <= savetail.EXTRA
 assert STORE_END <= 740                          # patches.py's STORE_AT
 BASEMENT = [f"-DWIPE_END={WIPE_END}"]
 BIRTHDAYS = 0x0215A6D0                           # HMDS arm9: a person's birthday, season * 30 + day - 1, by 020A7834's number
-HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7, "Daryl": 22, "Leia": 49, "Rock": 18, "Nami": 4, "Ruby": 17}   # HMDS's numbers for people (their scripts' own: call 0x6a)
+HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7, "Daryl": 22, "Leia": 49, "Rock": 18, "Nami": 4, "Ruby": 17, "Muffy": 3, "Griffin": 4}   # HMDS's numbers for people (their scripts' own: call 0x6a)
 BIRTHDAY_FUNC = 0x9FE74                          # FoMT's birthday of a person (Func07E: the date's byte 0x11 & 0x7F, season | day - 1 << 2), 1-42
 BIRTHDAY_OLD = bytes.fromhex("f0b557464e464546")
 
@@ -73,7 +82,7 @@ BIRTHDAY_OLD = bytes.fromhex("f0b557464e464546")
 def birthdays():
     """[(season from 0, day from 1)] for PEOPLE, from HMDS's own table (Romana Spring 2, Sebastian Fall 23, Lumina Spring 29,
     Daryl Summer 29, Leia Summer 30)"""
-    a = nds.arm9(); index = {5: 3, 6: 4, 7: 5, 22: 20, 49: 47, 18: 16, 4: 2, 17: 15}   # 020A7834: person -> row, from its code (HMDS person - 2 for these)
+    a = nds.arm9(); index = {5: 3, 6: 4, 7: 5, 22: 20, 49: 47, 18: 16, 4: 2, 17: 15, 3: 1}   # 020A7834: person -> row, from its code (HMDS person - 2 for these)
     out = []
     for name, *_ in PEOPLE:
         if name == KING: out.append(king.BIRTHDAY); continue
@@ -218,6 +227,7 @@ def days():
         KING: ([(0, AWAY)], [(0, AWAY)]),                                     # in his spring: out of it only in his scene                                   # a mermaid in a bath: there day and night
         "Lumina": lumina_days(room, piano, night),
         "Rock": rock_days(),
+        **bar_days(),
         "Nami": ([(0, AWAY)], [(0, AWAY)]), "Ruby": ([(0, AWAY)], [(0, AWAY)]),       # only in his scene (rock.py)
         "Romana": ([(0, desk)] + romana + [night], [(0, desk), night]),
         "Sebastian": ([(0, kitchen)] + sebastian + [(CLOCK(17), kitchen), (CLOCK(21), bed), night],
@@ -297,6 +307,52 @@ def rock_days():
     go, _ = walk_route(CLOCK(8), way(DOOR_CELL, ROCK_SPRING), UP)
     wed_tuesday = [(0, ROCK_MANSION)] + go + to_bar + home(CLOCK(22), bar)
     return other, other, tuesday, wed_other, wed_tuesday
+
+
+# Muffy's and Griffin's days (Seth, 2026-12-24: HMDS's). The Blue Bar (interiors 22), Griffin's room behind it (23), Muffy's
+# up the ladder (24). They set out at HMDS's times; FoMT's pace (SPEED) brings them where they go when it does. On
+# Wednesdays both go to Mineral Town: out of the valley by the road east of Vesta's (to the trail), away till they come
+# back that way. Nights at the bar: HMDS's (Muffy's "17-6 inside the Blue Bar"), so no "away" at 22:00 as FoMT's people.
+WEDNESDAY = 3
+BAR, GRIFFIN_ROOM, MUFFY_ROOM = (interiors.LOCATION[k] for k in (22, 23, 24))
+MUFFY_BED = (MUFFY_ROOM, 8 * 8, 8 * 10, DOWN)    # her room
+MUFFY_BAR = (BAR, 8 * 14, 8 * 11, DOWN)          # behind the counter (its rows 12-14), facing the customers
+GRIFFIN_BAR = (BAR, 8 * 8, 8 * 11, DOWN)
+GRIFFIN_DAY = (GRIFFIN_ROOM, 8 * 12, 8 * 15, DOWN)
+MUFFY_INN = (interiors.LOCATION[25], 8 * 9, 8 * 16, DOWN)   # the inn's hall, left of the counter (Lumina's, Rock's elsewhere)
+MUFFY_BRIDGE = (3, 188, 35)                      # the bridge at the road's east end, over the river
+MUFFY_SPRING = (17, 21, 22)                      # the Goddess Pond, left of Lumina's place there, facing it
+
+
+def trail_cell():
+    """the road's end east of Vesta's, where one goes on to the mountain trail (and Mineral Town)"""
+    rows = valley.to_trail_rows(); y = rows[len(rows) // 2]
+    return (valley.EAST_END, valley.width(valley.EAST_END) - valley.ARRIVE - 3, y)
+
+
+def bar_days():
+    """{name: days}: Muffy's [sunny, rain, Wednesday sunny, Wednesday rain], Griffin's [other days, the same in rain, Wednesday]"""
+    for loc, x, y, _ in (MUFFY_BED, MUFFY_BAR, GRIFFIN_BAR, GRIFFIN_DAY, MUFFY_INN):
+        k = [k for k, l in interiors.LOCATION.items() if l == loc][0]
+        assert all(interiors.at(k, c, y // 8) in valley.WALKABLE for c in (x // 8 - 1, x // 8)), (k, x, y)
+    inn = (interiors.piece_of(2, *INN_MAT)[0], *INN_MAT); bar = (interiors.piece_of(2, *BAR_MAT)[0], *BAR_MAT)
+    trail = trail_cell()
+    def go(t, a, b, facing, inside=None, away=False):
+        """a walk from cell a at t to cell b: in at a door (inside), or out of the valley (away)"""
+        entries, end = walk_route(t, way(a, b), facing)
+        if inside: entries[-1] = (entries[-1][0], inside)
+        if away: entries[-1] = (end, AWAY)
+        return entries
+    sunny = ([(0, MUFFY_BED)] + go(CLOCK(8), bar, MUFFY_BRIDGE, UP) + go(CLOCK(11), MUFFY_BRIDGE, MUFFY_SPRING, UP)
+             + go(CLOCK(15), MUFFY_SPRING, bar, UP, MUFFY_BAR))
+    rain = [(0, MUFFY_BED)] + go(CLOCK(11, 10), bar, inn, UP, MUFFY_INN) + go(CLOCK(16), inn, bar, UP, MUFFY_BAR)
+    to_town = [(0, MUFFY_BED)] + go(CLOCK(8), bar, trail, RIGHT, away=True)
+    wed_sunny = to_town + go(CLOCK(16, 10), trail, MUFFY_SPRING, UP) + go(CLOCK(21), MUFFY_SPRING, bar, UP, MUFFY_BED)
+    wed_rain = to_town + go(CLOCK(16, 10), trail, inn, UP, MUFFY_INN) + go(CLOCK(21), inn, bar, UP, MUFFY_BED)
+    griffin = [(0, GRIFFIN_DAY), (CLOCK(17), GRIFFIN_BAR)]
+    # (Wednesdays out two minutes after Muffy: on the same road at the same pace they walked as one, 2026-12-24)
+    griffin_wed = [(0, GRIFFIN_BAR)] + go(CLOCK(8, 2), bar, trail, RIGHT, away=True) + go(CLOCK(21, 10), trail, bar, UP, GRIFFIN_BAR)
+    return {"Muffy": (sunny, rain, wed_sunny, wed_rain), "Griffin": (griffin, griffin, griffin_wed)}
 
 
 # --- the beach festivals (Seth's wish, 2026-12-19): HMDS holds most of the valley's festivals on its beach (its news on the
@@ -470,17 +526,33 @@ LINES = {                                        # each: (HMDS's line numbers, t
              "wbeach": [([88, 89], 0), ([125, 126], 0)],
              "wmansion": [([107, 108], 0), ([109], 1), ([110], 2), ([96, 97], 0), ([92, 93], 0)],
              "whome": [([90, 91], 0), ([94, 95], 0), ([98, 99], 0), ([100], 1), ([101], 1), ([102, 103], 0), ([104, 105], 0), ([106], 0)]},
+    # Muffy's (HMDS 1232: not her married talk, nor "let's go on a date sometime", nor what she says to a married man), by
+    # where she is: the bar, her room, the inn, out (the bridge, the spring, her walks)
+    "Muffy": {"bar": [([81], 0), ([85], 0), ([87], 1), ([89, 90], 1), ([91, 92], 1), ([93], 1), ([117, 118], 1), ([119], 1),
+                      ([120], 1), ([123, 124], 4)],
+              "mine": [([125, 126], 4)], "inn": [([103, 104], 0)],
+              "home": [([129, 130], 0), ([131, 132], 1), ([133, 134], 1)]},
+    # Griffin's to the girl (HMDS Cute 1216: not his married talk, nor his lines about her husband, nor "You're like the sun"
+    # for now: his romance's), at the bar, in his room, out on his Wednesday walks to Mineral Town and back
+    "Griffin": {"bar": [([124, 125], 0), ([126, 127], 0), ([128, 129], 0), ([130, 131], 0), ([132, 133], 0), ([134, 135], 0),
+                        ([138, 139], 1), ([140, 141], 0), ([115], 0), ([117], 0), ([119], 0)],
+                "mine": [([107, 108], 0)],
+                "home": [([142], 0), ([143], 1), ([144], 0), ([145], 0)]},
 }
 ROCK_WED_PLACES = {"wbeach": [valley.LOCATION[12]], "wmansion": [HALL, ROMANA_ROOM, SEBASTIAN_ROOM, KITCHEN, LUMINA_ROOM]}
-TALK_TEXT = {"Rock": lambda: cute.strings(rock.TALK)}   # whose lines are HMDS Cute's (the rest HMDS's: dstext)
+TALK_TEXT = {"Rock": lambda: cute.strings(rock.TALK), "Griffin": lambda: cute.strings(GRIFFIN_TALK)}   # whose lines are HMDS Cute's (the rest HMDS's: dstext)
 PLACE_KINDS = {"Rock": {"beach": [valley.LOCATION[12]], "spring": [valley.LOCATION[17]],
                         "bar": [interiors.LOCATION[k] for k in (22, 23, 24)],
-                        "inn": [interiors.LOCATION[k] for k in (25, 27, 32, 28, 29, 30, 31, 26, 33)]}}
+                        "inn": [interiors.LOCATION[k] for k in (25, 27, 32, 28, 29, 30, 31, 26, 33)]},
+              "Muffy": {"bar": [BAR, GRIFFIN_ROOM], "mine": [MUFFY_ROOM],
+                        "inn": [interiors.LOCATION[k] for k in (25, 27, 32, 28, 29, 30, 31, 26, 33)]},
+              "Griffin": {"bar": [BAR, MUFFY_ROOM], "mine": [GRIFFIN_ROOM]}}
 # HMDS's expressions (console/face.bin): Lumina 0 as ever, 1 laughing, 2 sulking, 4 glad, 5 shy; Romana 0, 1 laughing,
 # 2 cross; Sebastian 0, 1 laughing, 3 worried; Daryl 0, 1 laughing, 2 cross; Leia 0, 1 laughing, 2 cross, 3 sad, 4 glad,
 # 5 unsure (the others are a stand-in bear's)
 FACE_SECTION = {"Lumina": 6, "Romana": 4, "Sebastian": 5, "Daryl": 23, "Leia": 46,   # face.bin's sections
-                "Rock": ("cute", 19), "Nami": ("cute", 3), "Ruby": ("cute", 18)}      # (HMDS Cute's: Rock 0 as ever, 1 laughing,
+                "Rock": ("cute", 19), "Nami": ("cute", 3), "Ruby": ("cute", 18),
+                "Muffy": 2, "Griffin": ("cute", 26)}      # (HMDS Cute's: Rock 0 as ever, 1 laughing,
                                                  # 2 cross, 3 down, 4 shy, 5 worried; Nami's six; Ruby 0, 1, 3 worried: her 2 is a bear costume)
 FACES_PACK = 0x0852D984                          # FoMT's portraits: a pack, Proc030's number its animation
 FACES_REFS = (0xADC7C, 0xADD00, 0xADD3C)         # the code's three words that point at it
@@ -516,11 +588,18 @@ GIFTS = {
     # Rock's (Cute's 1330, his unmarried answers; Seth's categories, gifts.SETH): 9 the coloured grasses, 6 Elli Leaves
     "Rock": {0: (9, 1, 9, 3), 1: (12, 1, 9, 3), 2: (14, 1, 3, 1), 3: (15, 0, 1, 0), 4: (18, 5, -3, -3), 5: (20, 3, -9, -9),
              6: (19, 2, -20, -20), 8: (24, 1, 1, 1), 9: (21, 2, -3, -3), 10: (27, 1, 9, 3), 11: (30, 1, 3, 1), 12: (33, 1, 9, 3)},
+    # Muffy's (HMDS 1232, built as Lumina's; Seth's categories, gifts.SETH): 21 her "You didn't know I hate small fish the most?"
+    "Muffy": {0: (10, 4, 9, 3), 1: (12, 4, 9, 3), 2: (14, 1, 3, 1), 3: (15, 0, 1, 0), 4: (17, 5, -3, -3), 5: (19, 3, -9, -9),
+              6: (21, 2, -20, -20), 8: (24, 1, 1, 1), 10: (29, 0, 9, 3), 11: (32, 1, 3, 1), 12: (35, 1, 3, 1)},
+    # Griffin's (Cute 1216, built as Rock's, two lines on: Seth's categories); FoMT has neither his favourite (Fish Stew) nor
+    # what he hates most (Risotto); the jewellery he would pass on to Muffy, so worth as a thing he thinks fine
+    "Griffin": {1: (14, 1, 9, 3), 2: (16, 1, 3, 1), 3: (17, 0, 1, 0), 4: (20, 3, -3, -3), 5: (21, 3, -9, -9), 8: (26, 1, 1, 1),
+                10: (29, 0, 1, 0), 11: (32, 1, 1, 0), 12: (35, 1, 3, 1)},
 }
 # on their birthday, for a present they like or think fine (HMDS's categories 0-3, as FoMT's 1-3): then worth 5 times (both
 # games). HMDS's own lines, but Sebastian's (his line 2: "For me? Are you sure? Thank you very much.") never says it is his
 # birthday, so his is new (Seth's wish, 2026-12-19), in HMDS's way of writing (\x81c its "...")
-BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1), "Daryl": (2, 1), "Leia": (7, 4), "Rock": (4, 1),
+BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1), "Daryl": (2, 1), "Leia": (7, 4), "Rock": (4, 1), "Muffy": (5, 4), "Griffin": (7, 1),
                  "Sebastian": (b"A birthday present?\nFor me?\nOh my\x81c\x05At my age, I seldom get one.\nThank you very much, truly.\x05", 1)}
 # the first time she talks to them, as FoMT's townspeople (Func086, then Proc083 marks them met; a present waits for the next
 # talk): neither game has these (FoMT has no villa; HMDS's three never introduce themselves), so they are new (Seth's wish,
@@ -538,6 +617,11 @@ INTRO = {
     # Cute has none for Rock: new, from his own talk (the sea, not working, the inn he stays at)
     "Rock": (b"Hey there! You must be the\nfarmer from Mineral Town.\x05\x0cI'm Rock. I'm staying at the\nInner Inn.\x05\x0c"
              b"Work? Nah. Life's too short.\nI'd rather look at the sea.\x05", 1),
+    # neither game has Muffy's or Griffin's: new, from their own talk (the bar, the city, his family's bar)
+    "Muffy": (b"Oh, hi! You must be the\nfarmer from Mineral Town.\x05\x0cI'm Muffy. I work at the\nBlue Bar.\x05\x0c"
+              b"I came here from the city.\nIt's the countryside, but\nthat's what makes it nice.\x05", 1),
+    "Griffin": (b"Hm? You're the farmer from\nMineral Town, aren't you?\x05\x0cI'm Griffin. I run the\nBlue Bar.\x05\x0c"
+                b"My family's kept it for\ngenerations. Come by for\na drink sometime.\x05", 0),
     # Leia's is HMDS's own, from meeting her in the basement (script 281)
     "Leia": ([(281, 0), (281, 2), (281, 3), (281, 6), (281, 8), (281, 13)], 0),
 }
@@ -547,6 +631,7 @@ NOT_TAKEN = gifts.NONE                           # HMDS has the item but no answ
 FOMT_KEPT = [37, 38, 39, *range(59, 79), 80, 82, 84, 93, 94]   # articles FoMT's townspeople never take (vanilla script 1025's
                                                  # var_0 = 6: the jewels, the girls' things, albums, Photo, Invitation...)
 
+GRIFFIN_TALK = 1216                              # his talk to the girl (HMDS Cute's; HMDS's 1233 is to the boy)
 ROOM = {"Lumina": LUMINA_ROOM, "Romana": ROMANA_ROOM, "Sebastian": KITCHEN}
 HATCH_FRIENDS = 30                               # Daryl's friendship that opens the hatch to the basement (Seth: once a friend)
 HATCH_NO = 23                                    # his "Hey you, don't touch anything around here." (script 1121)
@@ -1023,6 +1108,8 @@ def routines_header(talks):
         if name == "Lumina": tests += f" if (!*(const u32 *)(g + 8) && ds_weekday(g) == {SATURDAY}) return 3;"   # a fine Saturday
         if name == "Rock": tests += (f" if (ds_rock_lumina(g)) return ds_weekday(g) == {TUESDAY} ? 5 : 4;"      # married to Lumina
                                      f" if (ds_weekday(g) == {TUESDAY}) return 3;")                             # Tuesdays, any weather
+        if name == "Muffy": tests += f" if (ds_weekday(g) == {WEDNESDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"   # (rain: 4)
+        if name == "Griffin": tests += f" if (ds_weekday(g) == {WEDNESDAY}) return 3;"
         if home: tests = f" if ({HOME_DAY[name]}(g)) return {n};" + tests
         out.append(f"static u32 ds_select_{who}(const u8 *g) {{ u32 d = g[0x11] & 0x7F;{tests} return ds_select(g); }}\n")
     out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select_{w}, {len(all_days[p[0]]) + 1 + sum(n == p[0] for n, _, _ in fests) + (p[0] in HOME_DAY)}, days_{w} }}" for w, p in enumerate(PEOPLE)) + "};\n")
@@ -1062,6 +1149,20 @@ def hatch(rom):
 
 
 interiors.PRESS[interiors.LAB] = {cell: hatch for cell in interiors.HATCH}
+# the Blue Bar's counter (Seth, 2026-12-24): FoMT's shopkeepers are talked to over their counters by a press-A script on the
+# counter's tiles; so here, Muffy's and Griffin's talk on its rows (DS map 22's 12-14: they stand on row 11; FoMT looks two
+# tiles ahead, so the front row alone was never asked, 2026-12-24), the
+# one in front first (Griffin columns 1-10, Muffy 11-20), the other if only they are there; TALK(name) is their talk
+# script, filled in by add_people (the press scripts are made before the talk)
+COUNTER_ROWS = (12, 13, 14)
+def counter(first, second):
+    place = lambda n: [p[1] for p in PEOPLE if p[0] == n][0]
+    return lambda rom: "".join(f"""    {'if' if i == 0 else 'else if'} GetEntityLocation({place(n)}) == {BAR}
+    {{
+        Proc038(TALK({n}))
+    }}
+""" for i, n in enumerate((first, second)))
+interiors.PRESS[22] = {(x, y): counter(*(("Griffin", "Muffy") if x <= 10 else ("Muffy", "Griffin"))) for x in range(1, 21) for y in COUNTER_ROWS}
 
 
 def add_people(rom, b):
@@ -1072,6 +1173,8 @@ def add_people(rom, b):
     talks = [b.script(king.talk(place, RECORD[name], NAME + i, king_face(rom)) if name == KING else
                       rock.extra_talk(name, place, NAME + i, face) if name in EXTRAS else talk(name, place, RECORD[name], NAME + i, first_face))
              for i, (name, place, _, _) in enumerate(PEOPLE)]
+    for body, n in interiors.MADE.items():                                 # the bar's counter (COUNTER_ROWS)
+        if "TALK(" in body: b.scripts[n] = re.sub(r"TALK\((\w+)\)", lambda m: str(talks[names.index(m.group(1))]), body)
     k = [p[0] for p in PEOPLE].index(KING)                                # his scene at the spring (valley.PRESS_WATER)
     b.scripts[valley.SCRIPTS[17, "water", "spring"]] = king.spring(
         PEOPLE[k][1], RECORD[KING], NAME + k, king_face(rom), king_anim("facing"))
@@ -1174,7 +1277,7 @@ def install(rom, space, talks):
     old["OLD_WIFE_SELECT"] = places.u32(rom, wife_select); assert old["OLD_WIFE_SELECT"] == husband["goddess_select"] | 1
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     defs = [f"-D{k}={v:#x}" for k, v in old.items()] + [f"-DDS_ANIM={ANIM}", f"-DDS_FRAME={FRAME:#x}", f"-DDS_NAME={NAME}",
-            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_KING_STORE={KING_STORE}", f"-DDS_KING_FACE={king_n}", f"-DDS_LUMINA_FACE={lumina_n}", f"-DDS_LUMINA_FLAG={lumina.FLAG}", f"-DDS_EVENTS_FLAG={lumina.EVENTS_FLAG}", f"-DDS_VISIT_FLAG={lumina.VISIT_FLAG}", f"-DDS_SCENE_FLAG={lumina.SCENE_FLAG}", f"-DDS_AGAIN_FLAG={lumina.AGAIN_FLAG}", f"-DDS_LUMINA_FEATHER={LUMINA_FEATHER}", f"-DDS_ROCK_FEATHER={ROCK_FEATHER}", f"-DDS_WEDDING_FLAG={rock.WEDDING_FLAG}", f"-DDS_ROCK_CHOSEN_FLAG={rock.CHOSEN_FLAG}", f"-DDS_LUMINA_FACES={lumina_faces}", f"-DDS_ROCK_FACE={rock_n}", f"-DDS_ROCK_FACES={len(rock_faces)}", f"-DDS_ROCK_STORE={rock.STORE}", f"-DDS_ROCK_EVENTS_FLAG={rock.EVENTS_FLAG}", f"-DDS_ROCK_RIVAL_FLAG={rock.RIVAL_FLAG}", *king_defines(), f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_EXTRA={EXTRA}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
+            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_KING_STORE={KING_STORE}", f"-DDS_RESIDENTS={RESIDENTS_STORE}", f"-DDS_RESIDENTS_END={RESIDENTS_END}", f"-DDS_TAIL={savetail.STORE_AT}", f"-DDS_TAIL_AT={savetail.SIZE:#x}", f"-DDS_KING_FACE={king_n}", f"-DDS_LUMINA_FACE={lumina_n}", f"-DDS_LUMINA_FLAG={lumina.FLAG}", f"-DDS_EVENTS_FLAG={lumina.EVENTS_FLAG}", f"-DDS_VISIT_FLAG={lumina.VISIT_FLAG}", f"-DDS_SCENE_FLAG={lumina.SCENE_FLAG}", f"-DDS_AGAIN_FLAG={lumina.AGAIN_FLAG}", f"-DDS_LUMINA_FEATHER={LUMINA_FEATHER}", f"-DDS_ROCK_FEATHER={ROCK_FEATHER}", f"-DDS_WEDDING_FLAG={rock.WEDDING_FLAG}", f"-DDS_ROCK_CHOSEN_FLAG={rock.CHOSEN_FLAG}", f"-DDS_LUMINA_FACES={lumina_faces}", f"-DDS_ROCK_FACE={rock_n}", f"-DDS_ROCK_FACES={len(rock_faces)}", f"-DDS_ROCK_STORE={rock.STORE}", f"-DDS_ROCK_EVENTS_FLAG={rock.EVENTS_FLAG}", f"-DDS_ROCK_RIVAL_FLAG={rock.RIVAL_FLAG}", *king_defines(), f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_EXTRA={EXTRA}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", *defs,
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/people.c", "-lgcc", "-o", d / "people.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "people.elf", d / "people.bin")

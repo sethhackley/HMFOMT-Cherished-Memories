@@ -4,11 +4,11 @@ Seth's plan (2026-12-18): DS locations, characters, dialogue, events and items t
 (no touch minigames, no 101 Harvest Sprites). Each addition lives here and goes into the main build only after
 Seth has tested it in the DS build.
 """
-from . import interiors, mansion, patches, people, places, trail, valley
+from . import interiors, mansion, patches, people, places, savetail, trail, valley
 
 BASEMENT = people.BASEMENT                                      # basement.c's -D: STORE that Lumina, Romana and Sebastian keep
 CHANGES = [trail.remove_lake_stone]                             # each: change(rom, place), in this order
-PLACES = [trail.add_trail, valley.add_valley, mansion.add_mansion, valley.add_more, interiors.add_interiors, people.add_people, patches.add_patches]                 # each: add(rom, builder): new places, in this order
+PLACES = [trail.add_trail, valley.add_valley, mansion.add_mansion, valley.add_more, interiors.add_interiors, people.add_people, patches.add_patches, savetail.add_savetail]                 # each: add(rom, builder): new places, in this order
 
 
 def add(rom, place):
