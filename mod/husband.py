@@ -133,7 +133,7 @@ def add(rom, other, place, end, packs):
     while len(data) % 16: data.append(0)
     heads = BASE + len(data); data += b"".join(other[h:h + 0xA0] for h in HEADS)
     base = BASE + len(data)
-    run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", f"-Wl,--defsym=HEADS={heads:#x}", f"-DPET_SCRIPT={romance.PET}", f"-DRING_HELD={rings.HELD}", f"-DRING_ANIM={rings.ANIM}", f"-DRING_NOW={rings.FIELD + 4 * rings.NOW + 3}", f"-DGODDESS_SCRIPT={romance.GODDESS}", f"-DASLEEP={goddess.ASLEEP}", *poses, "-DGET_LOVE=0x0809E498", "-DBUILTIN_NEW=0x080005D4",
+    run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", f"-Wl,--defsym=HEADS={heads:#x}", f"-DPET_SCRIPT={romance.PET}", f"-DRING_HELD={rings.HELD}", f"-DSNOW_CONE={rings.SNOW_CONE}", f"-DSNOW_CONE_ICON={rings.SNOW_CONE_ICON}", f"-DRING_ANIM={rings.ANIM}", f"-DRING_NOW={rings.FIELD + 4 * rings.NOW + 3}", f"-DGODDESS_SCRIPT={romance.GODDESS}", f"-DASLEEP={goddess.ASLEEP}", *poses, "-DGET_LOVE=0x0809E498", "-DBUILTIN_NEW=0x080005D4",
         f"-Wl,-Ttext={base:#x},-e,0,--build-id=none", ROOT / "mod/asm/husband.c", "-lgcc", "-o", d / "husband.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "husband.elf", d / "husband.bin")
     sym = {l.split()[2]: int(l.split()[0], 16) for l in run("arm-none-eabi-nm", d / "husband.elf").splitlines()}; SYM.update(sym)

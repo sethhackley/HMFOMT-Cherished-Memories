@@ -115,6 +115,7 @@ FEATHER_JUMP = 0x2FBE0
 PERSON_JUMP = 0x2FAF0                            # the feather shown to someone (special.c's hook there): people.c's ds_person_hook in front
 LUMINA_FEATHER = None                            # a tool used on water: the Goddess's spring, the Kappa's lake (special.c), ours
 ROCK_FEATHER = None
+BAR_FEATHERS = None                              # Muffy's, Griffin's, and over the counter (bar.py)
 FEATHER_SCRIPT = None
 
 
@@ -569,6 +570,7 @@ def faces_used():
     """[(name, HMDS expression)] in the order they are added to FoMT's portraits"""
     out = []
     for name in [*LINES, *EXTRAS]:
+        if name in bar.FOMT: continue                                    # Kai: FoMT's own portraits
         own = [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()] + [BIRTHDAY_LINE[name][1], INTRO[name][1]] \
             if name in LINES else [0]
         for e in own + [e for f in FESTIVALS if f[0] == name for _, _, e in f[8]] + lumina.expressions(name) + rock.expressions(name) + bar.expressions(name):
@@ -1207,6 +1209,9 @@ def add_people(rom, b):
     i = visit.index("    var var_0, var_9\n") + len("    var var_0, var_9\n")
     b.wraps[983] = (lumina.VISIT_FLAG, b.script(wc + visit[:i] + wbody + visit[i:]))
     ROCK_FEATHER = b.script(rock.feather(*who))
+    global BAR_FEATHERS
+    m, g = (b.script(bar.feather(n, *who)) for n in ("Muffy", "Griffin"))
+    BAR_FEATHERS = (m, g, b.script(bar.counter_feather(m, g, who[2])))
     k = names.index("Lumina")                                             # her wedding, their life: the Goddess's, with her
     lumina_wife.add(b, {56: face("Lumina", 0), 57: face("Lumina", 1), 58: face("Lumina", 3)}, NAME + k, PEOPLE[k][1],
                     ANIM + 8 * k, ANIM + 8 * k + 4, lumina.FLAG, LUMINA_BED)
@@ -1291,7 +1296,7 @@ def install(rom, space, talks):
     old["OLD_WIFE_SELECT"] = places.u32(rom, wife_select); assert old["OLD_WIFE_SELECT"] == husband["goddess_select"] | 1
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     defs = [f"-D{k}={v:#x}" for k, v in old.items()] + [f"-DDS_ANIM={ANIM}", f"-DDS_FRAME={FRAME:#x}", f"-DDS_NAME={NAME}",
-            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_KING_STORE={KING_STORE}", f"-DDS_RESIDENTS={RESIDENTS_STORE}", f"-DDS_RESIDENTS_END={RESIDENTS_END}", f"-DDS_TAIL={savetail.STORE_AT}", f"-DDS_TAIL_AT={savetail.SIZE:#x}", f"-DDS_KING_FACE={king_n}", f"-DDS_LUMINA_FACE={lumina_n}", f"-DDS_LUMINA_FLAG={lumina.FLAG}", f"-DDS_EVENTS_FLAG={lumina.EVENTS_FLAG}", f"-DDS_VISIT_FLAG={lumina.VISIT_FLAG}", f"-DDS_SCENE_FLAG={lumina.SCENE_FLAG}", f"-DDS_AGAIN_FLAG={lumina.AGAIN_FLAG}", f"-DDS_LUMINA_FEATHER={LUMINA_FEATHER}", f"-DDS_ROCK_FEATHER={ROCK_FEATHER}", f"-DDS_WEDDING_FLAG={rock.WEDDING_FLAG}", f"-DDS_ROCK_CHOSEN_FLAG={rock.CHOSEN_FLAG}", f"-DDS_LUMINA_FACES={lumina_faces}", f"-DDS_ROCK_FACE={rock_n}", f"-DDS_ROCK_FACES={len(rock_faces)}", f"-DDS_ROCK_STORE={rock.STORE}", f"-DDS_ROCK_EVENTS_FLAG={rock.EVENTS_FLAG}", f"-DDS_ROCK_RIVAL_FLAG={rock.RIVAL_FLAG}", f"-DDS_MUFFY_FACE={res['Muffy'][0]}", f"-DDS_MUFFY_FACES={res['Muffy'][1]}", f"-DDS_GRIFFIN_FACE={res['Griffin'][0]}", f"-DDS_GRIFFIN_FACES={res['Griffin'][1]}", f"-DDS_RES_EVENTS_FLAG={bar.EVENTS_FLAG}", f"-DDS_RES_RIVAL_FLAG={bar.RIVAL_FLAG}", f"-DDS_RES_DATE_FLAG={bar.DATE_FLAG}", *king_defines(), f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_EXTRA={EXTRA}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
+            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_KING_STORE={KING_STORE}", f"-DDS_RESIDENTS={RESIDENTS_STORE}", f"-DDS_RESIDENTS_END={RESIDENTS_END}", f"-DDS_TAIL={savetail.STORE_AT}", f"-DDS_TAIL_AT={savetail.SIZE:#x}", f"-DDS_KING_FACE={king_n}", f"-DDS_LUMINA_FACE={lumina_n}", f"-DDS_LUMINA_FLAG={lumina.FLAG}", f"-DDS_EVENTS_FLAG={lumina.EVENTS_FLAG}", f"-DDS_VISIT_FLAG={lumina.VISIT_FLAG}", f"-DDS_SCENE_FLAG={lumina.SCENE_FLAG}", f"-DDS_AGAIN_FLAG={lumina.AGAIN_FLAG}", f"-DDS_LUMINA_FEATHER={LUMINA_FEATHER}", f"-DDS_ROCK_FEATHER={ROCK_FEATHER}", f"-DDS_MUFFY_FEATHER={BAR_FEATHERS[0]}", f"-DDS_GRIFFIN_FEATHER={BAR_FEATHERS[1]}", f"-DDS_COUNTER_FEATHER={BAR_FEATHERS[2]}", f"-DDS_BAR={BAR}", f"-DDS_COUNTER_ROW={COUNTER_ROWS[0]}", f"-DDS_COUNTER_ROWS={len(COUNTER_ROWS)}", f"-DDS_WEDDING_FLAG={rock.WEDDING_FLAG}", f"-DDS_ROCK_CHOSEN_FLAG={rock.CHOSEN_FLAG}", f"-DDS_LUMINA_FACES={lumina_faces}", f"-DDS_ROCK_FACE={rock_n}", f"-DDS_ROCK_FACES={len(rock_faces)}", f"-DDS_ROCK_STORE={rock.STORE}", f"-DDS_ROCK_EVENTS_FLAG={rock.EVENTS_FLAG}", f"-DDS_ROCK_RIVAL_FLAG={rock.RIVAL_FLAG}", f"-DDS_MUFFY_FACE={res['Muffy'][0]}", f"-DDS_MUFFY_FACES={res['Muffy'][1]}", f"-DDS_GRIFFIN_FACE={res['Griffin'][0]}", f"-DDS_GRIFFIN_FACES={res['Griffin'][1]}", f"-DDS_RES_EVENTS_FLAG={bar.EVENTS_FLAG}", f"-DDS_RES_RIVAL_FLAG={bar.RIVAL_FLAG}", f"-DDS_RES_DATE_FLAG={bar.DATE_FLAG}", *king_defines(), f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_EXTRA={EXTRA}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", *defs,
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/people.c", "-lgcc", "-o", d / "people.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "people.elf", d / "people.bin")

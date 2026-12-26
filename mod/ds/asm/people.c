@@ -672,15 +672,22 @@ __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_feather_hook\nds_feath
 
 // The Blue Feather used on someone (0802FAF0: FoMT starts the script of the person in front only for its own 1-42): on
 // Lumina, people.py's feather script (lumina.py); anyone else of ours, nothing (on to the water, as before)
-int ds_feather_person(u32 id) {
+// or, no one there, over the Blue Bar's counter (facing it: its press-A tiles, people.py's COUNTER_ROWS) on Muffy or Griffin
+int ds_feather_person(u32 id, const u8 *pos, u32 facing) {
     const u8 *g = NOW_GAME; u8 *scene = ST->scene;
-    if (!g || !scene || (id != DS_FIRST + LUMINA_K && id != ds_place[ROCK_K])) return 0;
+    if (!g || !scene) return 0;
+    if (id == 100) {                                                       // no one (the game's places are 0-99)
+        if ((*(const u16 *)pos & 0x3FF) != DS_BAR || facing != 1) return 0;
+        int x = ((int)(*(const u32 *)pos << 6) >> 16) / 8, y = ((short)((pos[3] >> 2) | (*(const u16 *)(pos + 4) & 0x3FF) << 6) - 16) / 8;
+        return x >= 1 && x <= 20 && (u32)(y - DS_COUNTER_ROW) < DS_COUNTER_ROWS ? DS_COUNTER_FEATHER : 0;
+    }
+    if (id != DS_FIRST + LUMINA_K && id != ds_place[ROCK_K] && id != ds_place[MUFFY_K] && id != ds_place[GRIFFIN_K]) return 0;
     void *p = ((void **)(scene + 8))[id];
     int k = p ? which(p) : -1;
-    return k == LUMINA_K ? DS_LUMINA_FEATHER : k == ROCK_K ? DS_ROCK_FEATHER : 0;     // Rock's (rock.py's feather), wherever he is
+    return k == LUMINA_K ? DS_LUMINA_FEATHER : k == ROCK_K ? DS_ROCK_FEATHER : k == MUFFY_K ? DS_MUFFY_FEATHER : k == GRIFFIN_K ? DS_GRIFFIN_FEATHER : 0;     // Rock's (rock.py's feather), wherever he is
 }
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_person_hook\nds_person_hook:\n"     // in front of special.c's
-        " push {r0}\n bl ds_feather_person\n cmp r0, #0\n bne 2f\n pop {r0}\n ldr r3, =" STR(OLD_PERSON) "\n bx r3\n"
+        " push {r0}\n add r1, sp, #4\n ldrb r2, [r4]\n bl ds_feather_person\n cmp r0, #0\n bne 2f\n pop {r0}\n ldr r3, =" STR(OLD_PERSON) "\n bx r3\n"
         "2: add sp, #4\n adds r4, r0, #0\n mov r1, sl\n ldr r0, [r1]\n ldr r2, [r0]\n movs r3, #160\n lsls r3, r3, #1\n adds r2, r2, r3\n add r1, sp, #100\n"
         " str r4, [sp, #100]\n movs r4, #0\n str r4, [r1, #4]\n ldr r3, =0x0802FBFE + 1\n bx r3\n.ltorg\n");
 

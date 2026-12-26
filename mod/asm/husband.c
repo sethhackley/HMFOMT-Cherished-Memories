@@ -188,9 +188,10 @@ static const Item *item(u32 id) {
     return id <= 94 ? &ITEMS[id] : 0;
 }
 const char *item_name(const u8 *id) { const Item *i = item(*id); return i ? i->name : (const char *)0x080E9648; }
-// The ring a scene gives (mod/rings.py) is held up as The Summer Sun, which the game never uses, with that ring's picture
+// The ring a scene gives (mod/rings.py) is held up as The Summer Sun, which the game never uses, with that ring's picture;
+// so is Kai's Snow-cone (his menu's, 080FEBD0: no item of its own), at his stand in the valley (mod/ds/bar.py)
 u32 item_icon(const u8 *id) {
-    if (*id == RING_HELD) { u32 n = (*(u8 *volatile *)0x03000CE0)[RING_NOW]; return RING_ANIM + (n < 7 ? n : 6); }
+    if (*id == RING_HELD) { u32 n = (*(u8 *volatile *)0x03000CE0)[RING_NOW]; return n == SNOW_CONE ? SNOW_CONE_ICON : RING_ANIM + (n < 7 ? n : 6); }
     const Item *i = item(*id); return i ? i->icon : 0x1C9; }
 const char *item_text(const u8 *id) { const Item *i = item(*id); return i && i->text ? i->text : (const char *)0x080E962C; }
 

@@ -9,6 +9,7 @@ FIELD, RINGS, MAIL, WINS, NOW = 0x9DC, 1018, 1019, 1020, 1031   # STORE in basem
 ANNIVERSARY, WALKER, BIRTHDAY, WEDDING, MAILBOX, STARRY, THANKS, ALL = range(8)
 byte = lambda i: FIELD + 4 * i + 3
 BYTES = [(byte(RINGS), b, 1) for b in range(8)] + [(byte(WINS + k), 0, 255) for k in range(6)] + [(byte(MAIL), 0, 255), (byte(NOW), 0, 255)]
+SNOW_CONE, SNOW_CONE_ICON = 8, 247                                              # NOW's value for Kai's Snow-cone (husband.c's item_icon), after the rings'
 HELD = 41                                                  # The Summer Sun, unused: the ring the farmer holds up
 def flags(first):
     """More Friends' variables -> ours"""

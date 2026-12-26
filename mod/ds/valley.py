@@ -229,9 +229,15 @@ def animations(s):
     return out
 
 
+@functools.lru_cache(None)
+def animations_once(s4):
+    """animations() of a map with this section, to look at only (tile_pixels asks for every tile: most of the build's time)"""
+    return animations({"s4": s4})
+
+
 def tile_pixels(s, L, n):
     """16 x 4 bits of DS tile n on layer L, unflipped, as GBA 4bpp (32 bytes); an animated tile: its first frame"""
-    for kind, ts, frames, _ in animations(s):
+    for kind, ts, frames, _ in animations_once(s["s4"]):
         if kind == int(L > 0) and n in ts: return frames[0][n - ts[0]]
     t = s["tiles"]
     if L == 0: return t[32 * n:32 * n + 32]

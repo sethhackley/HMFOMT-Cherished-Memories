@@ -41,6 +41,7 @@ SUMMER = 1
 BALLOON = rock.BALLOON                           # the DS games' balloons: HMDS's are numbered as Cute's
 TASTING, TASTING_WAIT = (9, 10), 240             # FoMT's "Good" and "Bad" are spelled a letter at a time: its own scripts wait 240
 POSES = rock.POSES
+FOMT = {"Kai": (26, {0: 153, 1: 154})}           # Mineral Town's own Kai: his name and portraits (Seth, 2026-12-26), smiling and laughing
 CHOICE_MAX = 26                                  # letters in a choice: FoMT's own longest; 27 shows as nothing (seen 2026-12-25)
 SHORTER = {"Meet him and turn him down.": "Meet and turn him down."}     # the DS's that are longer
 VAR = 189                                        # Cute's variable for the choice made (its calls 0xBA set, 0xB9 read)
@@ -147,8 +148,9 @@ class Scene:
             if name is None:                                              # a thought (or the farmer's): a box of its own
                 out += f"{i}TalkClose()\n{i}TalkOpen()\n{i}TalkMessage({c})\n"; alone = True; continue
             if alone: out += f"{i}TalkClose()\n{i}TalkOpen()\n"; alone = False
-            heart = f"{i}Proc032({s.face(name, e)})\n" if name == s.courted else ""
-            out += f"{i}Proc02D({s.title(name)})\n{i}Proc030({s.face(name, e)})\n{heart}{i}TalkMessage({c})\n"
+            t, f = (FOMT[name][0], FOMT[name][1][e]) if name in FOMT else (s.title(name), s.face(name, e))
+            heart = f"{i}Proc032({f})\n" if name == s.courted else ""
+            out += f"{i}Proc02D({t})\n{i}Proc030({f})\n{heart}{i}TalkMessage({c})\n"
         return out
 
     def choice(s, *numbers):
@@ -159,13 +161,13 @@ class Scene:
         return f"TalkChoice{len(numbers)}(" + ", ".join(f"C{s.g.prefix}{s.k}_{n}" for n in numbers) + ")"
 
 
-def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=None, fades=(), where=None):
+def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=None, fades=(), where=None, extra=None):
     """sc's script from offset lo to hi (the listing's) in FoMT's (rock.stage's, for either game, its places by locate):
     who: {DS person: (entity, standing, walking animation)}; opened: the talk box is open, keep: leave it open (a choice
     follows); fix: {offset: a walk's end instead (DS pixels)}; cut: [(from, to)] not taken; var: Cute's VAR (the choice
     made) for its tests; fades: offsets of the farmer's puts made in the dark (HMDS's own fade around them); where: the
     DS map (map, x, y) it is on as it starts (else its last warp before lo: not across a choice's branches, plan's).
-    Returns the script and the map it ends on"""
+    extra: {offset: a script of ours before the call there}. Returns the script and the map it ends on"""
     g = sc.g; calls = g.calls_at(sc.k)
     cut = list(cut) + (g.var_cuts(sc.k, var) if var is not None else [])
     if where is None: where = ([a for at, c, a in calls if c == g.WARP and len(a) == 3 and at < lo] or [None])[-1]
@@ -185,7 +187,9 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
     X = lambda x: x - st["at"][1]
     Y = lambda y: on_grid(y - st["at"][2])
     for at, c, a in calls:
-        if at < lo or at >= hi or any(f <= at < t for f, t in cut): continue
+        if at < lo or at >= hi: continue
+        if at in (extra or {}): shown(); settle(); close(); out.append(re.sub(r"(?m)^(?=.)", i, extra[at]))
+        if any(f <= at < t for f, t in cut): continue
         here = st["at"] is not None
         if c == 0x02 and st["posed"]: st["posed"] = False; continue        # the DS's wait for a pose: ours has its own
         if c != 0x02: st["posed"] = False
@@ -362,8 +366,39 @@ SCENES = {
     "rival3": (CUTE, 991, 190, [(190, 1013)]),
 }
 MARKS = {name: 20 + j for j, name in enumerate(SCENES)}                  # var_8's value for each (Rock's: 1-3)
+def snow_cone():
+    """Kai's treat (Seth, 2026-12-26): the farmer holds up a Snow-cone, as Kai sells in Mineral Town, and eats it (FoMT's own
+    way: script 29's), if his hands are free; then the DS's own dark and the sounds of the two of them eating (FoMT's)"""
+    import rings, romance
+    held = romance.RINGS + len(rings.BYTES) - 1
+    bites = "".join(f"PlaySong(0, 101)\nProc037({n})\n" for n in (30, 45, 30, 60))
+    return f"""if Func040()
+{{
+    Proc03F({held}, {rings.SNOW_CONE})
+    SetEntityFacing(0, {DOWN})
+    PlaySong(0, 106)
+    Proc049({rings.HELD})
+    SetEntityAnim(0, 338)
+    Proc037(60)
+    PlaySong(0, 101)
+    Proc047()
+    SetEntityAnim(0, 78)
+    Proc037(24)
+    SetEntityAnim(0, 402)
+    Proc037(30)
+}}
+Proc034(2, 1)
+Proc037(20)
+{bites}SetEntityFacing(0, {UP})
+Proc035(2, 1)
+Proc037(30)
+"""
+
+
 DATE = 201                                                              # Muffy's yellow (HMDS 201)
-DATE_STEPS = [(160, 682), ("choice", (13, 14), [[(693, 924), (924, 2438, {"who": "valley"}), (2438, 2684)], [(2685, 2850)]]),
+# Kai's treat: HMDS's fade (0x59) and its waits and sounds in the dark (1817-2046) are snow_cone's
+EATING = {"extra": {1817: snow_cone()}, "cut": ((1817, 1862), (1879, 2046))}
+DATE_STEPS = [(160, 682), ("choice", (13, 14), [[(693, 924), (924, 2438, {"who": "valley", **EATING}), (2438, 2684)], [(2685, 2850)]]),
               (2855, 3050)]                                             # (the farm's but the pond's and the beach's)
 EXTRA_LINES = {"Kai": (HMDS, 201, 29), "Vesta": (CUTE, 203, 11), "Hardy": (CUTE, 304, 4)}   # theirs if talked to after
 
@@ -497,14 +532,69 @@ def extra_talk(name, place, title, face):
     from . import people
     g, k, n = EXTRA_LINES[name]
     text = people.fomt_text(g.strings(k), [n]); e = dict((m, e) for m, w, e in g.dialogue(k)).get(n, 0)
+    title, f = (FOMT[name][0], FOMT[name][1][e]) if name in FOMT else (title, face(name, e))
     return f"""    const LINE = "{text}"
     var var_0
     var_0 = GetEntityFacing({place})
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
     TalkOpen()
     Proc02D({title})
-    Proc030({face(name, e)})
+    Proc030({f})
     TalkMessage(LINE)
     TalkClose()
     SetEntityFacing({place}, var_0)
+"""
+
+
+# --- the Blue Feather shown to them (Seth, 2026-12-26; people.c's ds_feather_person), in front of the farmer or over the bar's
+# counter: the DS games' own answers (HMDS 1232, Cute 1216: line, expression) and, SOON, ours for a red heart till their
+# proposals are made (phase 3)
+FEATHER_TALK = {
+    "Muffy": (HMDS, 1232, {"NO": [(2, 1), (3, 5)], "OTHER": [(b"Oh, a Blue Feather\x81\xcd\nWho's the lucky guy?\nCome on, tell me!\x05", 1)],
+                           "SOON": [(2, 1), (b"I'm really happy\x81\xcd\nBut give me just a little\nmore time, OK?\x05", 4)]}),
+    "Griffin": (CUTE, 1216, {"NO": [(5, 5)], "OTHER": [(4, 1)],
+                             "SOON": [(b"A Blue Feather...\nYou're serious, aren't you?\x05", 0), (b"Give me a little more time.\nI'm not going anywhere.\x05", 4)]})}
+def feather(name, face, title, place):
+    """OTHER: the farmer who can't court them; NO: not yet, or either is married or engaged"""
+    from . import people
+    g, k, lines = FEATHER_TALK[name]; f0 = face(name, 0); consts_, says = "", {}
+    for key, said in lines.items():
+        says[key] = ""
+        for j, (n, e) in enumerate(said):
+            consts_ += f'    const {key}_{j} = "{people.fomt_text(g.strings(k), [n])}"\n'
+            heart = f"        Proc032({face(name, e)})\n" if key != "OTHER" else ""
+            says[key] += f"        Proc030({face(name, e)})\n{heart}        TalkMessage({key}_{j})\n"
+    hers = name == "Muffy"
+    free = lumina.FREE if hers else f"Func03E(568) == 1 && {king.unwed()} && Func03E({people.CHOSEN_FLAG}) == 0"
+    return consts_ + f"""    var var_0
+    var_0 = GetEntityFacing({place(name)})
+    SetEntityFacing({place(name)}, GetOppositeFacing(GetEntityFacing(0)))
+    TalkOpen()
+    Proc02D({title(name)})
+    if Func03E(568) {'==' if hers else '!='} 1
+    {{
+{says["OTHER"]}    }}
+    else if {free} && Func03E({RIVAL_FLAG}) != 5 && Func089({f0}) >= 60000
+    {{
+{says["SOON"]}    }}
+    else
+    {{
+{says["NO"]}    }}
+    TalkClose()
+    SetEntityFacing({place(name)}, var_0)
+"""
+
+
+def counter_feather(muffy, griffin, place):
+    """over the bar's counter: who is behind it, the nearer first (people.COUNTER_ROWS)"""
+    from . import people
+    at = lambda n: f"GetEntityLocation({place(n)}) == {people.BAR}"
+    return f"""    if {at("Griffin")} && (GetEntityX(0) < 88 || {at("Muffy").replace("==", "!=")})
+    {{
+        Proc038({griffin})
+    }}
+    else if {at("Muffy")}
+    {{
+        Proc038({muffy})
+    }}
 """
