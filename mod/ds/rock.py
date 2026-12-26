@@ -595,8 +595,8 @@ PROPOSE_END = 1460                               # and before its warp back (our
 # --- his lines in More Friends' Kappa's scenes (king_scenes.py's LINES for him): Cute's where it has them (218 his vows and
 # "So we're married now", 49 and 577 the birthdays' talk, 1330 the baby's news), the rest in his voice
 DONE, ASK, DAY = r"Did you finish work?\x05", r"So do you know what\r\ntoday is?\x05", "Rock's birthday"
-WRONG = r"Noooo! Are you too busy to\r\nremember your husband's\r\nbirthday?!\x05"
-RIGHT = r"That's riiiiight!\x05\x0CWell, let's eat! I don't\r\nknow if it tastes any good\r\nthough!\x05"
+WRONG_DAY = r"Noooo! Are you too busy to\r\nremember your husband's\r\nbirthday?!\x05"
+RIGHT_DAY = r"That's riiiiight!\x05\x0CWell, let's eat! I don't\r\nknow if it tastes any good\r\nthough!\x05"
 FINISH = r"Hurry and finish your\r\nwork!\x05"
 GIFT = r"Here. This is for you!\x05"
 SCENE_LINES = {
@@ -606,9 +606,9 @@ SCENE_LINES = {
           4: r"You really forgot?\x05\x0CAre you feeling okay?\x05", 5: r"That's riiiiight!\x05", 6: GIFT, 9: r"Hehehe.\x05"},
     867: {0: GIFT, 1: r"Hehehe.\x05"},
     872: {0: r"Our 50th anniversary!\r\nThere's a cottage on the\r\nhill. Go take a look!\x05"},
-    879: {0: DONE, 3: ASK, 5: DAY, 7: WRONG, 8: RIGHT, 9: FINISH},
-    888: {0: DONE, 3: ASK, 5: DAY, 8: WRONG, 9: RIGHT, 10: FINISH},
-    897: {0: DONE, 3: ASK, 5: DAY, 8: RIGHT, 9: r"Happy birthday! Here,\r\na present from me.\x05", 12: WRONG, 13: FINISH},
+    879: {0: DONE, 3: ASK, 5: DAY, 7: WRONG_DAY, 8: RIGHT_DAY, 9: FINISH},
+    888: {0: DONE, 3: ASK, 5: DAY, 8: WRONG_DAY, 9: RIGHT_DAY, 10: FINISH},
+    897: {0: DONE, 3: ASK, 5: DAY, 8: RIGHT_DAY, 9: r"Happy birthday! Here,\r\na present from me.\x05", 12: WRONG_DAY, 13: FINISH},
     902: {0: r"My child...\r\nI'm shocked, but happy!\x05"},
     905: {0: r"Our kid is born!\x05\x0CIt makes me smile just\r\nthinking that's my child.\x05",
           1: r"Give our kid a great\r\nname, okay?\x05", 2: r"Heh heh. Great name!\x05"},

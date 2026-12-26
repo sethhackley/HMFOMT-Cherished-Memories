@@ -16,7 +16,7 @@ Griffin's (Cute 280, 304, 305, 203), for the girl, the same way:
 - purple: walking into Dr. Hardy's 6:00-12:00 but Wednesday and Saturday, his heart purple (his cut foot)
 - blue: walking into the Inner Inn 11:00-14:00 on a sunny day but Tuesday and Wednesday, his heart blue (Ruby forgot his
   meal: the kitchen; "Why wouldn't I like you?" +3000)
-- yellow: coming onto the road's east end (from Vesta's: the way from Mineral Town) 12:00-15:00 on a sunny day but
+- yellow: over the bridge onto the road's east end (from Vesta's: the way from Mineral Town) 12:00-15:00 on a sunny day but
   Wednesday, his heart yellow (Vesta's farm, the waterfall: "Well I'm interested" +3000; back to the bar)
 Their scenes together (Cute 988-991: RIVAL_FLAG counts them), for either farmer:
 - the Blue Bar 9:00-11:00 on a rainy day but Wednesday (his guitar); the road's east end 10:00-11:00 but Wednesday from
@@ -167,7 +167,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
     follows); fix: {offset: a walk's end instead (DS pixels)}; cut: [(from, to)] not taken; var: Cute's VAR (the choice
     made) for its tests; fades: offsets of the farmer's puts made in the dark (HMDS's own fade around them); where: the
     DS map (map, x, y) it is on as it starts (else its last warp before lo: not across a choice's branches, plan's).
-    extra: {offset: a script of ours before the call there} (ENTITY(n): DS person n's). Returns the script and the map it ends on"""
+    extra: {offset: a script of ours before the call there} (ENTITY(n), STAND(n), WALK(n): DS person n's, and their animations). Returns the script and the map it ends on"""
     g = sc.g; calls = g.calls_at(sc.k)
     cut = list(cut) + (g.var_cuts(sc.k, var) if var is not None else [])
     if where is None: where = ([a for at, c, a in calls if c == g.WARP and len(a) == 3 and at < lo] or [None])[-1]
@@ -188,7 +188,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
     Y = lambda y: on_grid(y - st["at"][2])
     for at, c, a in calls:
         if at < lo or at >= hi: continue
-        if at in (extra or {}): shown(); settle(); close(); out.append(re.sub(r"ENTITY\((\d+)\)", lambda m: str(who[int(m[1])][0]), re.sub(r"(?m)^(?=.)", i, extra[at])))
+        if at in (extra or {}): shown(); settle(); close(); out.append(re.sub(r"(ENTITY|STAND|WALK)\((\d+)\)", lambda m: str(who[int(m[2])][("ENTITY", "STAND", "WALK").index(m[1])]), re.sub(r"(?m)^(?=.)", i, extra[at])))
         if any(f <= at < t for f, t in cut): continue
         here = st["at"] is not None
         if c == 0x02 and st["posed"]: st["posed"] = False; continue        # the DS's wait for a pose: ours has its own
@@ -294,10 +294,11 @@ def first_puts(g, k, lo):
     return warp[1], [a for at, c, a in calls if c == 0x16 and len(a) == 4 and warp[0] < at < lo]
 
 
-def opening(g, k, lo, who, mark, cond, hide=(), i="    ", warp=True):
+def opening(g, k, lo, who, mark, cond, hide=(), i="    ", warp=True, start=None):
     """the before of a way in (lumina.arrival): if cond, var_8 = mark, the farmer and the others put where the scene
-    starts (the way in's own warp went to the place: the farmer moved within it), hide: entities sent away"""
-    (m, x, y), puts = first_puts(g, k, lo); loc, dx, dy = locate(m, x, y)
+    starts (the way in's own warp went to the place: the farmer moved within it), hide: entities sent away; start: (warp, puts) of
+    ours instead of the DS's"""
+    (m, x, y), puts = start or first_puts(g, k, lo); loc, dx, dy = locate(m, x, y)
     body = f"{i}    var_8 = {mark}\n" + (f"{i}    Proc016({loc}, {x - dx}, {y - dy})\n" if warp else "") + rock.EVENT(i + "    ")
     for p, px, py, f in sorted(puts, key=lambda a: a[0] != 0):                # the farmer first
         e, stand, _ = who[p]; f = FACING[f]
@@ -351,6 +352,21 @@ Proc037(30)
 """}}
 
 
+# Griffin's yellow (Seth, 2026-12-26): Cute has them meet on the lane from the farmer's house in the valley, which can't be come
+# to here; so on the bridge at the road's east end, the way in from Vesta's and Mineral Town: she walks on, he comes along the
+# road from the bar; then they go over it to Vesta's together, or he goes back. Pixels of our place (DS map 2's less BRIDGE_X)
+BRIDGE_X, BRIDGE_Y = 8 * 136, 8 * 36
+SHE_IN, SHE_STANDS, HE_IN, HE_SEES, HE_STANDS = 424, 400, 196, 280, 368
+walk = lambda who, x: f"SetEntityAnim(ENTITY({who}), WALK({who}))\nProc008(ENTITY({who}), {x}, 1)\n"
+there = lambda who: f"Proc00C(ENTITY({who}))\nSetEntityAnim(ENTITY({who}), STAND({who}))\n"
+turn = lambda who, f: f"SetEntityFacing(ENTITY({who}), {f})\n"
+START = {"griffin3": ([2, BRIDGE_X + SHE_IN, BRIDGE_Y], [[0, BRIDGE_X + SHE_IN, BRIDGE_Y, 3], [25, BRIDGE_X + HE_IN, BRIDGE_Y, 1]])}
+MEET = {"cut": ((140, 464),), "extra": {235: walk(0, SHE_STANDS) + there(0) + walk(25, HE_SEES) + there(25)
+        + "Proc011(ENTITY(25), 2, 0)\nProc037(60)\n" + walk(25, HE_STANDS) + there(25)}}
+OVER = {"cut": ((756, 870),), "extra": {756: turn(25, RIGHT) + turn(0, RIGHT) + "Proc037(20)\n" + walk(0, 432) + walk(25, 400) + there(0) + there(25)}}
+BACK = {"cut": ((2980, 3038),), "extra": {2988: turn(25, LEFT) + walk(25, HE_IN) + there(25) + "Proc00F(ENTITY(25))\n"}}
+
+
 # --- the scenes: (game, script, the offset after its opening puts, course)
 SCENES = {
     # Muffy's black (HMDS 277): she sings behind the counter; her type (Cheerful and pretty / Quiet and cute / no type).
@@ -370,10 +386,10 @@ SCENES = {
     "griffin1": (CUTE, 304, 165, [(165, 1117), ("choice", (6, 7), [[(1132, 1398), (1592, 2682)], [(1403, 1581), (1592, 2682)]])]),
     # his blue (Cute 305): the inn; Ruby forgot his meal, they eat in the kitchen; after, outside on the road, he goes
     "griffin2": (CUTE, 305, 170, [(170, 1402), ("choice", (16, 17), [[(1417, 1530), (1751, 3040, RUBY_SERVES)], [(1535, 1741), (1751, 3040, RUBY_SERVES)]])]),
-    # his yellow (Cute 203): the road's east end; past Vesta's farm to the waterfall; back to the bar's door
-    "griffin3": (CUTE, 203, 140, [(140, 610), ("choice", (3, 4), [[(625, 1958), ("choice", (16, 17), [[(1973, 2221), (2411, 2912)],
+    # his yellow (Cute 203): the bridge at the road's east end (MEET); past Vesta's farm to the waterfall; back to the bar's door
+    "griffin3": (CUTE, 203, 140, [(140, 610, MEET), ("choice", (3, 4), [[(625, 1958, OVER), ("choice", (16, 17), [[(1973, 2221), (2411, 2912)],
                                                                                                     [(2226, 2400), (2411, 2912)]])],
-                                                               [(2917, 3038)]])]),
+                                                               [(2917, 3038, BACK)]])]),
     # their scenes together (Cute 988-991): the bar's counter, the farmer at the door (he walks in at the end), and the bridge
     "rival0": (CUTE, 988, 190, [(190, 713)]),
     "rival1": (CUTE, 989, 190, [(190, 873)]),
@@ -437,7 +453,7 @@ def scene(name, face, title, place, cond, hide=()):
     sc = Scene(g, k, face, title, {"muffy": "Muffy", "griffin": "Griffin"}.get(name[:-1]))    # (none in their scenes together)
     names = {CUTE: ("Griffin", "Muffy", "Ruby", "Hardy", "Vesta"), HMDS: ("Muffy", "Kai")}[g]
     who = cast(place, *[n for n in names if num_in(g, k, n)])
-    before = opening(g, k, lo, who, MARKS[name], cond, [place(h) for h in hide])
+    before = opening(g, k, lo, who, MARKS[name], cond, [place(h) for h in hide], start=START.get(name))
     events = name.startswith(("muffy", "griffin"))
     body, _ = plan(sc, steps, who, "        "); body = lumina.hearts(body)
     after = closing(MARKS[name], body, EVENTS_FLAG if events else RIVAL_FLAG, int(name[-1]) + 1)
@@ -473,7 +489,7 @@ def add(b, face, title, place):
     for (i, kind, to), n in valley.SCRIPTS.items():                        # the road's east end (Vesta's west of it)
         if kind in ("water", "step", "trail") or to[0] != 3: continue
         text = valley.body(i, kind, to); assert text.endswith("}\n")
-        b.scripts[n] = way_in(text[:-2], road) + "}\n"
+        b.scripts[n] = way_in(text[:-2], road if kind == "west" else road[1:]) + "}\n"     # (his yellow: over the bridge only)
     return {"beach": [scene("muffy1", face, title, place, f"{m(1)} && {RAIN} && {not_on(WEDNESDAY)} && {hours(9, 0, 11)}", ("Rock", "Lumina"))],
             "inn": [scene("griffin2", face, title, place, f"{g(2)} && {SUNNY} && {not_on(TUESDAY, WEDNESDAY)} && {hours(11, 0, 14)}", ("Rock",))]}
 
