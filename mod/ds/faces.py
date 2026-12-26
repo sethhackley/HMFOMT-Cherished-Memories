@@ -62,6 +62,10 @@ def image(k, expression):
 
 
 TILES = 96                                       # the most any FoMT portrait has: a face needing more is made smaller
+# Portraits made the cleaner way (Seth, 2026-12-25: Muffy's looked rough): the 15 colours are HMDS's own, chosen for the
+# whole character at once (so a colour is the same in every expression) and keeping the small ones (the eyes, a blush)
+# that a count of pixels gives up to the hair; scaled down without the edges' transparency darkening them
+CLEAN = {2: [(0, 96, 0)]}                        # face.bin's sections (Muffy's), each with colours always kept (her eyes' green)
 
 
 def fomt_face(k, expression, scale=SCALE):
@@ -72,21 +76,64 @@ def fomt_face(k, expression, scale=SCALE):
         scale -= 0.01
 
 
+def scaled(k, expression, scale):
+    from PIL import Image
+    im = image(k, expression)
+    s = min(scale, WIDTH / im.width); size = (round(im.width * s), round(im.height * s))
+    if k not in CLEAN: im = im.resize(size, Image.LANCZOS)
+    else: im = im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
+    return im.crop((0, 0, im.width, min(HEIGHT, im.height)))
+
+
 def fomt_face_at(k, expression, scale):
     """(objects: (attr0, attr1, first tile), tiles: 32 bytes each, palette: 32 bytes) of a FoMT portrait frame: HMDS's
     portrait scaled down, in 15 colours, its top HEIGHT rows (the text box hides the rest in FoMT too)"""
-    from PIL import Image
-    im = image(k, expression)
-    s = min(scale, WIDTH / im.width)
-    im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
-    return pack(im.crop((0, 0, im.width, min(HEIGHT, im.height))))
+    return pack(scaled(k, expression, scale), clean_palette(k) if k in CLEAN else None)
 
 
-def pack(im):
-    """an RGBA picture (at most WIDTH x HEIGHT; alpha 128 on is drawn) as a FoMT portrait: (objects, tiles, palette)"""
+def distance(a, b):
+    """how far apart two colours look (the "redmean" weighting of RGB)"""
+    r = (a[0] + b[0]) / 2; dr, dg, db = a[0] - b[0], a[1] - b[1], a[2] - b[2]
+    return ((2 + r / 256) * dr * dr + 4 * dg * dg + (2 + (255 - r) / 256) * db * db) ** 0.5
+
+
+_PALETTES = {}
+
+
+def clean_palette(k):
+    """15 of HMDS's own colours for all of a character's portraits: from all the colours they use, the one whose loss
+    costs least is dropped till 15 are left; a colour's cost is its distance to the nearest one kept, times the fourth
+    root of how many pixels have it once scaled down (so a small part, the eyes, still counts)"""
+    if k in _PALETTES: return _PALETTES[k]
+    from collections import Counter
+    rgb = lambda c: ((c & 31) << 3, (c >> 5 & 31) << 3, (c >> 10 & 31) << 3)
+    used = Counter()
+    for e in range(6):
+        px, pal = picture(k, e); used.update(rgb(pal[v]) for v in px.values())
+    source = list(used)
+    counts = Counter()
+    for e in range(6):
+        im = scaled(k, e, SCALE)
+        for c in im.getdata():
+            if c[3] >= 128: counts[min(source, key=lambda s: distance(s, c[:3]))] += 1
+    weight = {c: (counts[c] + 1) ** 0.25 for c in source}
+    keep = [c for c in source if counts[c]] or source
+    must = [c for c in CLEAN.get(k, []) if c in source]
+    keep += [c for c in must if c not in keep]
+    cost = lambda kept: sum(weight[c] * min(distance(c, s) for s in kept) for c in source)
+    while len(keep) > 15:
+        keep.remove(min((c for c in keep if c not in must), key=lambda c: cost([s for s in keep if s != c])))
+    _PALETTES[k] = keep
+    return keep
+
+
+def pack(im, colours=None):
+    """an RGBA picture (at most WIDTH x HEIGHT; alpha 128 on is drawn) as a FoMT portrait: (objects, tiles, palette); with
+    colours (up to 15 (r, g, b)), each pixel the nearest of them"""
     from PIL import Image
     w, h = im.size
     assert w <= WIDTH and h <= HEIGHT, im.size
+    fixed = colours
     alpha = [im.getpixel((x, y))[3] >= 128 for y in range(h) for x in range(w)]
     rgb = im.convert("RGB")
     opaque = [rgb.getpixel((i % w, i // w)) for i in range(w * h) if alpha[i]]
@@ -95,6 +142,15 @@ def pack(im):
     colours = pal_img.getpalette()[:45]
     index = rgb.quantize(palette=pal_img, dither=Image.Dither.NONE)
     pic = [[index.getpixel((x, y)) + 1 if alpha[y * w + x] else 0 for x in range(w)] for y in range(h)]
+    if fixed:
+        near = {}
+        for y in range(h):
+            for x in range(w):
+                if alpha[y * w + x]:
+                    c = rgb.getpixel((x, y))
+                    if c not in near: near[c] = min(range(len(fixed)), key=lambda i: distance(fixed[i], c))
+                    pic[y][x] = near[c] + 1
+        colours = [v for c in fixed for v in c] + [0] * (45 - 3 * len(fixed))
     bgr = [0] + [(colours[3 * i] >> 3) | (colours[3 * i + 1] >> 3) << 5 | (colours[3 * i + 2] >> 3) << 10 for i in range(15)]
     palette = struct.pack("<16H", *bgr)
     # parts: columns of 32 (the last 8, 16 or 32 wide), rows of 32 (the last 16 or 32 tall), empty ones left out

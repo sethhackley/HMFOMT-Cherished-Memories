@@ -206,6 +206,27 @@ static void rock_love(u8 *g) {
         if (loaded) rec[j] = RSHADOW[j] = STORE(g, DS_ROCK_STORE + j);
         else if (rec[j] != RSHADOW[j]) STORE(g, DS_ROCK_STORE + j) = RSHADOW[j] = rec[j];
 }
+// Muffy's love for the boy, or Griffin's for the girl (Seth, 2026-12-25: bar.py), the one of them a save may court: that
+// one's record's +20, +21 in RESIDENTS +8, +9 (the save's tail: savetail.py); +10 that one's heart events seen (bits 0-2)
+// and their two's scenes (bits 3-5, for either farmer)
+// +11, +12: the day of Muffy's black event (today() + 1), for which she stays at the bar's counter (Seth, 2026-12-26)
+enum { R_LOVE = DS_RESIDENTS + 2 + 2 * FIELDS, R_SCENES = R_LOVE + 2, R_BAR = R_SCENES + 1 };
+_Static_assert(R_BAR + 2 <= DS_RESIDENTS_END, "the residents' bytes");
+static u32 today(const u8 *g);
+static int ds_muffy_bar(const u8 *g) { return !girl(g) && (STORE(g, R_BAR) | STORE(g, R_BAR + 1) << 8) == ((today(g) + 1) & 0xFFFF); }
+#define VSHADOW (RSHADOW + 2)
+_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 8 <= 0x03004FE0, "IWRAM: the records, State and shadows");
+_Static_assert(DS_PEOPLE <= 32, "pending: a bit each");
+static int courted(const u8 *g) { return girl(g) ? GRIFFIN_K : MUFFY_K; }
+static void res_love(u8 *g) {
+    u8 *rec = RECS[courted(g)].b + LOVE, loaded = 0;
+    for (int j = 0; j < 2; j++) loaded |= STORE(g, R_LOVE + j) != VSHADOW[j];
+    for (int j = 0; j < 2; j++)
+        if (loaded) rec[j] = VSHADOW[j] = STORE(g, R_LOVE + j);
+        else if (rec[j] != VSHADOW[j]) STORE(g, R_LOVE + j) = VSHADOW[j] = rec[j];
+}
+static u32 res_events(const u8 *g) { return g ? STORE(g, R_SCENES) & 7 : 0; }
+static u32 res_rival(const u8 *g) { return g ? STORE(g, R_SCENES) >> 3 & 7 : 0; }
 static void king_love(u8 *g) {
     if (!king_ready(g)) {
         for (int i = DS_KING_STORE + 2; i < 1000; i++) STORE(g, i) = 0;
@@ -216,7 +237,7 @@ static void king_love(u8 *g) {
     for (int j = 0; j < 4; j++)
         if (loaded) rec[j] = KSHADOW[j] = STORE(g, DS_KING_STORE + kept_at[j]);
         else if (rec[j] != KSHADOW[j]) STORE(g, DS_KING_STORE + kept_at[j]) = KSHADOW[j] = rec[j];
-    rock_love(g);
+    rock_love(g); res_love(g);
     if (chosen(g) && kbits(g, 0) == 2 && kbits(g, 1) == 0 && !STORE(g, K_DATE)) {
         Date d; read_date(&d, g + 0x10);
         u32 season = d.season, day = d.day + 7;
@@ -241,6 +262,9 @@ int ds_get_flag(const u8 *engine, u32 flag) {
     if (flag == DS_SCENE_FLAG) return g && king_ready(g) ? STORE(g, L_SCENE) : 0;
     if (flag == DS_ROCK_EVENTS_FLAG) return g ? STORE(g, DS_ROCK_STORE + 2) & 7 : 0;
     if (flag == DS_ROCK_RIVAL_FLAG) return rival(g);
+    if (flag == DS_RES_EVENTS_FLAG) return res_events(g);
+    if (flag == DS_RES_RIVAL_FLAG) return res_rival(g);
+    if (flag == DS_RES_DATE_FLAG) return g && !girl(g) && res_events(g) == 3;   // bar.py's Muffy's date: the boy out of the farmhouse
     if (!chosen(g)) return -1;
     if (flag >= DS_KAPPA_FLAG && flag < DS_KAPPA_FLAG + ALIASES) return kbits(g, flag - DS_KAPPA_FLAG);
     if ((flag == 51 || flag == 52) && (kbits(g, 0) == 2 || kbits(g, 1) == 2) && STORE(g, K_DATE))
@@ -262,6 +286,12 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
     if (flag == DS_SCENE_FLAG) { king_love(g); STORE(g, L_SCENE) = value; return 1; }
     if (flag == DS_ROCK_EVENTS_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~7) | (value & 7); return 1; }
     if (flag == DS_ROCK_RIVAL_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~(7 << 3)) | (value & 7) << 3; return 1; }
+    if (flag == DS_RES_EVENTS_FLAG) {
+        ds_sync(g); u8 *b = &STORE(g, R_SCENES); *b = (*b & ~7) | (value & 7);
+        if (value == 1 && !girl(g)) { u32 t = today(g) + 1; STORE(g, R_BAR) = t; STORE(g, R_BAR + 1) = t >> 8; }
+        return 1;
+    }
+    if (flag == DS_RES_RIVAL_FLAG) { ds_sync(g); u8 *b = &STORE(g, R_SCENES); *b = (*b & ~(7 << 3)) | (value & 7) << 3; return 1; }
     if (flag == DS_AGAIN_FLAG) {                                         // a scene's end (lumina.AGAIN): 1, held till the farmer leaves;
         if (value == 2) { ST->hold = 0; ST->pending = (1u << DS_PEOPLE) - 1; }   // 2 (lumina.BY_CLOCK), each put where the clock
         else {                                                           // says now (after FoMT's jump to 17:00, its own people are,
@@ -274,6 +304,11 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
             for (int k = 0; k < DS_PEOPLE; k++)
                 if (s->pending >> k & 1 && s->person[k]) F(void (*)(void *), 0x0801FDC0)(s->person[k]);
             s->pending = 0;
+            // and stopped: a scene's walks (Proc008, Proc00A) leave the actor's speed (+0x18, +0x1C) set, which the game's
+            // update by the clock would put right, but held, nothing did, and the frame's movement went on with it after
+            // the scene (Muffy glided off the bar's left side after her black event, Seth, 2026-12-25)
+            for (int k = 0; k < DS_PEOPLE; k++)
+                if (s->person[k]) { ((int *)s->person[k])[0x18 / 4] = 0; ((int *)s->person[k])[0x1C / 4] = 0; }
         }
         return 1;
     }
@@ -540,6 +575,16 @@ void *ds_love_rock(const u8 *people, u32 who) {
     ds_sync(g);
     return &RECS[ROCK_K];
 }
+// Muffy's, for the boy, and Griffin's, for the girl, by any of their portraits' numbers (Seth, 2026-12-25)
+void *ds_love_res(const u8 *people, u32 who) {
+    u8 *g = (u8 *)people - 0x1CD4; int k;
+    if (who - DS_MUFFY_FACE < DS_MUFFY_FACES) k = MUFFY_K;
+    else if (who - DS_GRIFFIN_FACE < DS_GRIFFIN_FACES) k = GRIFFIN_K;
+    else return 0;
+    if ((k == GRIFFIN_K) != girl(g)) return 0;
+    ds_sync(g);
+    return &RECS[k];
+}
 void *ds_love_lumina(const u8 *people, u32 who) {
     u8 *g = (u8 *)people - 0x1CD4;
     if (girl(g)) return 0;
@@ -551,9 +596,10 @@ __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_love_hook\nds_love_hoo
         " cmp r1, #31\n bne 5f\n push {r0, r1, lr}\n bl ds_love_wife\n cmp r0, #0\n beq 4f\n add sp, #8\n pop {r1}\n bx r1\n"
         "5: ldr r3, =" STR(DS_ROCK_FACE) "\n subs r3, r1, r3\n cmp r3, #" STR(DS_ROCK_FACES) "\n bhs 6f\n"     // (past 255: ldr)
         " push {r0, r1, lr}\n bl ds_love_rock\n cmp r0, #0\n beq 4f\n add sp, #8\n pop {r1}\n bx r1\n"
-        "6: cmp r1, #" STR(DS_LUMINA_FACE) "\n blo 1f\n cmp r1, #" STR(DS_LUMINA_FACE) " + " STR(DS_LUMINA_FACES) "\n bhs 1f\n"
+        "6: cmp r1, #" STR(DS_LUMINA_FACE) "\n blo 7f\n cmp r1, #" STR(DS_LUMINA_FACE) " + " STR(DS_LUMINA_FACES) "\n bhs 7f\n"
         " push {r0, r1, lr}\n bl ds_love_lumina\n cmp r0, #0\n beq 4f\n add sp, #8\n pop {r1}\n bx r1\n"
         "2: push {r0, r1, lr}\n bl ds_alias\n cmp r0, #0\n beq 4f\n add sp, #8\n pop {r1}\n bx r1\n"
+        "7: push {r0, r1, lr}\n bl ds_love_res\n cmp r0, #0\n beq 4f\n add sp, #8\n pop {r1}\n bx r1\n"
         "4: pop {r0, r1}\n pop {r3}\n mov lr, r3\n"
         "1: ldr r3, =" STR(OLD_LOVE) "\n bx r3\n"
         "3: ldr r3, =ds_love\n bx r3\n.ltorg\n");

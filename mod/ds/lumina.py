@@ -110,7 +110,8 @@ def dialogue_of(k, face, title, numbers=None, indent="    "):
         if (n, who) in seen: continue
         name = WHO[who]; t, f = (VAN, VAN_FACE) if name == "Van" else (title(name), face(name, e))
         seen.add((n, who)); consts[f"E{k}_{n}"] = people.fomt_text(s, [n])
-        out += f"{indent}Proc02D({t})\n{indent}Proc030({f})\n{indent}TalkMessage(E{k}_{n})\n"
+        heart = f"{indent}Proc032({f})\n" if name == "Lumina" else ""      # her heart, as in FoMT's own events (Seth, 2026-12-26)
+        out += f"{indent}Proc02D({t})\n{indent}Proc030({f})\n{heart}{indent}TalkMessage(E{k}_{n})\n"
     return consts, out
 
 
@@ -178,7 +179,7 @@ else
 {{
 {hall_warp}}}
 """
-    return "".join(f'    const {k} = "{v}"\n' for k, v in consts.items()) + "    var var_0\n", body
+    return "".join(f'    const {k} = "{v}"\n' for k, v in consts.items()) + "    var var_0\n", hearts(body)
 
 
 
@@ -199,6 +200,24 @@ AGAIN = lambda i: f"{i}Proc03F({AGAIN_FLAG}, 1)\n"
 EVENT = lambda i, song=17: f"{i}PlayBGM(1, {song})\n{i}SetEntityAnim(0, 402)\n"   # FoMT's heart events' start: their music (17),
                                                  # the farmer standing, not walking on the spot (Seth, 2026-12-24)
 BY_CLOCK = lambda i: f"{i}Proc03F({AGAIN_FLAG}, 2)\n"   # people.c: everyone put where the clock says, now
+
+
+def hearts(text):
+    """a scene's script with the talk box closed and opened anew before anyone speaks after one shown with a heart: it stays
+    on the box, on the next one's portrait too (Dr. Hardy had Griffin's, 2026-12-26); FoMT's own scenes do so. A branch's
+    start and what follows it count as with the heart if they may be"""
+    lines, out, on, before = text.split("\n"), [], False, []
+    for j, l in enumerate(lines):
+        w = l.strip()
+        if w == "{": before.append(on)
+        elif w == "}": on = before.pop() or on if before else on
+        elif w in ("TalkOpen()", "TalkClose()"): on = False
+        elif w.startswith("Proc032("): on = True
+        elif w.startswith("Proc030(") and on and not lines[j + 1].strip().startswith("Proc032("):
+            i = l[:len(l) - len(l.lstrip())]; assert out[-1].strip().startswith("Proc02D("), out[-1]
+            out[-1:] = [f"{i}TalkClose()", f"{i}TalkOpen()", out[-1]]; on = False
+        out.append(l)
+    return "\n".join(out)
 
 
 def heads(consts, names="var_0, var_9"):
@@ -300,7 +319,7 @@ if {FREE} && {SUNNY} && Func03E({EVENTS_FLAG}) == 2 && {hours}
     Proc035(2, 1)
 }}
 """
-    return heads(consts), arrival(warp, before, after)
+    return heads(consts), arrival(warp, before, hearts(after))
 
 
 VAN_NIGHT = 214                                   # yellow: her room 21:00-23:00, sunny (fogu): she waits for Van
@@ -354,4 +373,4 @@ if {FREE} && {SUNNY} && Func03E({EVENTS_FLAG}) == 3 && {hours}
     Proc03F({EVENTS_FLAG}, 4)
 }}
 """
-    return heads(consts), arrival(warp, before, after)
+    return heads(consts), arrival(warp, before, hearts(after))

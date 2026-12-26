@@ -75,7 +75,8 @@ class Scene:
             if alone: out += f"{i}TalkClose()\n{i}TalkOpen()\n"; alone = False
             name = WHO[who]
             t, f = (FOMT[name][0], FOMT[name][1].get(e, FOMT[name][1][0])) if name in FOMT else (self.title(name), self.face(name, e))
-            out += f"{i}Proc02D({t})\n{i}Proc030({f})\n{i}TalkMessage(R{self.k}_{n})\n"
+            heart = f"{i}Proc032({f})\n" if name == "Rock" and self.k in (BLACK, PURPLE, BLUE, YELLOW) else ""   # his heart, in
+            out += f"{i}Proc02D({t})\n{i}Proc030({f})\n{heart}{i}TalkMessage(R{self.k}_{n})\n"   # his events (Seth, 2026-12-26)
         return out
 
     def choice(self, a, b):
@@ -127,12 +128,17 @@ C_BALLOON, C_GONE, C_WAIT, C_LINE, C_LOVE = 0x2A, 0x29, 0x02, 0x2E, 0x98
 C_CAMERA, C_CAMERA_WAIT = 0x5D, 0x5E                # FoMT's Proc017 (to x, y, speed), Proc018: its camera does not follow
                                                  # the farmer walked by a script
 FACING = {0: UP, 1: RIGHT, 2: DOWN, 3: LEFT}
-# Cute's balloons by what they show (0 anger, 1 heart, 2 "!", 3 "?", 4 sweat, 5 a note, 6 "...", 11 a sigh) as FoMT's
-# Proc011 kinds (seen in mGBA: 0 "!", 1 "?", 2 sweat, 3 a note, 4 "...", 5 anger, 6 sleep, 7 "Good", 8 "Bad", 9 "!"):
-# FoMT has no heart (a note for it); Cute's 7-10 (tasting) none here
-BALLOON = {0: 5, 1: 3, 2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 11: 2}
+# The DS games' balloons (HMDS's and Cute's alike, by the lines after them: 0 anger, 1 heart, 2 "!", 3 "?", 4 sweat,
+# 5 a note, 6 "...", 7 and 9 tasty, 8 Griffin's pride in his bar, 10 awful, 11 a sigh) as FoMT's Proc011 kinds, the same
+# order (seen in mGBA, 2026-12-25: 0 anger, 1 heart, 2 "!", 3 "?", 4 sweat, 5 a note, 6 "...", 7 gloom, 8 sleep,
+# 9 "Good", 10 "Bad"; 11 and 12 none). Till then this table had FoMT's in another order (Seth saw them not match)
+BALLOON = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 9, 8: 5, 9: 9, 10: 10, 11: 6}
 FARMER = ("0", 402, 454)                         # FoMT's farmer: standing, walking
 MAX_WAIT = 60
+# The farmer's poses (the DS games' animation: FoMT's, its frames, its sound, as FoMT's own scripts have them): a drink
+# (46: 102, 70 for 72), a head shaken (763: 294 for 60), a nod (510 for 60). Left out till Seth missed the drink (2026-12-25)
+POSES = {7: (70, 72, 102), 26: (294, 60, None), 54: (510, 60, None)}
+C_POSE = 0x23
 SWAPPED = 12                                     # frames after a warp till people.c has swapped its places' people
                                                  # (SWAP_OUT 8: Lumina's held Rock at the farmhouse, the King at the spring)
 
@@ -161,7 +167,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, skip=(), where
     not taken; where: Cute's map the scene is on when it starts (its last before lo if not given; a put elsewhere, as on
     its farm, is not taken); song: FoMT's music for the place it moves to (EVENT)"""
     if where is None: where = ([a[0] for at, c, a in cute.calls_at(sc.k) if c == C_WARP and at < lo] or [None])[-1]
-    out, st, moving, placed = [], {"open": opened, "fade": False, "map": where}, [], {}
+    out, st, moving, placed = [], {"open": opened, "fade": False, "map": where, "posed": False}, [], {}
     def arrive(e):                               # one walked waited for: standing again
         _, stand, _ = [w for w in who.values() if w[0] == e][0]; moving.remove(e)
         out.append(f"{i}Proc00C({e})\n" + (f"{i}SetEntityAnim({e}, {stand})\n" if stand else ""))
@@ -176,6 +182,9 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, skip=(), where
     here = lambda: st["map"] in maps()
     for at, c, a in cute.calls_at(sc.k):
         if at < lo or at >= hi or at in skip: continue
+        pose = c == C_POSE and len(a) == 2 and a[0] == 0 and a[1] in POSES and 0 in who and here()
+        if c == C_WAIT and st["posed"]: st["posed"] = False; continue      # Cute's wait for a pose: ours has its own
+        if c != C_WAIT: st["posed"] = False
         if c == C_WARP and len(a) == 3:
             st["map"] = a[0]
             if a[0] in maps():
@@ -188,7 +197,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, skip=(), where
             if st["fade"] and a[0] != 0: placed[e] = out[-1]
             if a[0] == 0 and st["fade"]: out.append(f"{i}Proc037(2)\n")
             continue
-        if c in (C_LINE, C_MOVE_X, C_MOVE_Y, C_BALLOON, C_WAIT, C_GONE, C_CAMERA): shown()   # (the rest: put while dark)
+        if pose or c in (C_LINE, C_MOVE_X, C_MOVE_Y, C_BALLOON, C_WAIT, C_GONE, C_CAMERA): shown()   # (the rest: put while dark)
         if c == C_LINE and len(a) == 2 and a[0] == sc.k:
             settle()
             if not st["open"]: out.append(f"{i}TalkOpen()\n"); st["open"] = True
@@ -205,6 +214,10 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, skip=(), where
             if who[a[0]][0] in moving: arrive(who[a[0]][0])
         elif c == C_BALLOON and len(a) == 3 and a[0] in who and a[1] in BALLOON:
             close(); out.append(f"{i}Proc011({who[a[0]][0]}, {BALLOON[a[1]]}, 0)\n")
+        elif pose:                               # the farmer nods, or shakes her head (Seth, 2026-12-26)
+            close(); settle(); anim, frames, sound = POSES[a[1]]
+            if sound: out.append(f"{i}PlaySong(0, {sound})\n")
+            out.append(f"{i}SetEntityAnim(0, {anim})\n{i}Proc037({frames})\n{i}SetEntityAnim(0, {who[0][1]})\n"); st["posed"] = True
         elif c == C_GONE and len(a) == 1 and a[0] in who and a[0] != 0 and here():
             close(); out.append(f"{i}Proc00F({who[a[0]][0]})\n")
         elif c == C_WAIT and len(a) == 1 and not st["open"]:
@@ -264,7 +277,7 @@ def black(face, title, place):
     Proc03F({EVENTS_FLAG}, 1)
 {lumina.AGAIN('    ')}}}
 """
-    return sc, before, after
+    return sc, before, lumina.hearts(after)
 
 
 BLACK_TOP = 40                                   # Cute's 0 is the beach's way in from the north: ours starts below it
@@ -299,7 +312,7 @@ if {girl(1, f0)} && {RAIN} && Func03E(5) != {TUESDAY} && Func03E(5) != 5 && {hou
 {stage(sc, 2117, 2427, who, '    ')}    Proc03F({EVENTS_FLAG}, 2)
 {lumina.AGAIN('    ')}}}
 """
-    return sc, before, after
+    return sc, before, lumina.hearts(after)
 
 
 def blue(face, title, place):
@@ -313,14 +326,17 @@ def blue(face, title, place):
     Proc016({valley.LOCATION[17]}, {x}, {y})
 {EVENT('    ')}{put_px((x, y, f), 0, '    ')}    Proc037(2)
 {put_px(at_of(BLUE, 18), me, '    ')}    Proc00F({place('Lumina')})
+    Proc00F({place('Muffy')})
 }}
 """
     def tail(n, i):
         alone = {1: (2044, 2093), 2: (2094, 2117), 3: (2118, 2150)}[n]
         return (stage(sc, 1880, 1929, who, i) + (stage(sc, 1955, 1965, who, i) if n == 1 else "")
                 + stage(sc, 1965, 2038, who, i) + stage(sc, *alone, who, i))
+    # (Muffy too, at the pond on her day: held away from the start, else she is put by the clock. Seth, 2026-12-26)
     after = f"""if var_8 == 3
 {{
+{lumina.AGAIN('    ')}    Proc00F({place('Muffy')})
 {stage(sc, 250, 709, who, '    ', keep=True)}    var_7 = {sc.choice(4, 5)}
     if var_7 == 1
     {{
@@ -341,7 +357,7 @@ def blue(face, title, place):
     Proc03F({EVENTS_FLAG}, 3)
 {lumina.AGAIN('    ')}}}
 """
-    return sc, before, after
+    return sc, before, lumina.hearts(after)
 
 
 def yellow(face, title, place):
@@ -371,7 +387,7 @@ if {girl(3, f0)} && Func03E(3) >= 6 && Func03E(3) < 11
     Proc03F({EVENTS_FLAG}, 4)
 {lumina.AGAIN('    ')}}}
 """
-    return sc, before, after
+    return sc, before, lumina.hearts(after)
 
 
 YELLOW_DOOR = 184                                # the room's door row (23): where Cute's farmer stands once in
@@ -386,11 +402,12 @@ def rivals(face, title, place, beach, scenes, mark):
     k0 = scenes[0][1]; (x, y, _), (x2, _, _) = at_of(k0, 18), at_of(k0, 7)
     look = f"    Proc017({(x + x2) // 2}, {y}, 128)\n    Proc018()\n"
     puts = put_px(at_of(k0, 7), her, '    ') + put_px(at_of(k0, 18), me, '    ')
+    away = "" if beach else f"    Proc00F({place('Muffy')})\n"          # at the pond from 12:18 on her day (Seth, 2026-12-26)
     tests = " || ".join(f"({rival(n)} && {cond})" for n, _, cond in scenes)
     before = f"""if {tests}
 {{
     var_8 = {mark}
-{f"    Proc03F({lumina.SCENE_FLAG}, 1){chr(10)}" if not beach else ""}{EVENT('    ')}{puts}{look}}}
+{f"    Proc03F({lumina.SCENE_FLAG}, 1){chr(10)}" if not beach else ""}{EVENT('    ')}{puts}{away}{look}}}
 """
     out, all_ = "", []
     for j, (n, k, _) in enumerate(scenes):
@@ -411,7 +428,7 @@ def rivals(face, title, place, beach, scenes, mark):
     # them: Lumina was walked off to where her day has her, 2026-12-24), and put again
     after = f"""if var_8 == {mark}
 {{
-{lumina.AGAIN('    ')}{puts}{look}    Proc037(1)
+{lumina.AGAIN('    ')}{puts}{away}{look}    Proc037(1)
 {out}{off}    Proc00F({her})
     Proc00F({me})
     Proc017(GetEntityX(0), GetEntityY(0), 2)
@@ -457,10 +474,13 @@ def extra_talk(name, place, title, face):
 """
 
 
-def add(b, face, title, place, choker_scripts):
+def add(b, face, title, place, choker_scripts, extra=None):
     """put the scenes into the ways in (b: places.Builder); choker_scripts: {script: (head, body)} of the big tree's ways in
-    as lumina.py's choker made them (his are added to them)"""
+    as lumina.py's choker made them (his are added to them); extra: {"beach": .., "inn": ..}: (consts, before, after) of
+    other scenes at the same ways in, after his (bar.py's Muffy's and Griffin's: theirs test var_8 for 0)"""
     from . import people
+    no = ("", "", "")
+    xb, xi = (extra or {}).get("beach", no), (extra or {}).get("inn", no)
     # the big tree's place: his blue event and their scenes there, after Lumina's choker
     for n, (head, body) in choker_scripts.items():
         s1, b1, a1 = blue(face, title, place); s2, b2, a2 = pond_rivals(face, title, place)
@@ -471,13 +491,13 @@ def add(b, face, title, place, choker_scripts):
         if kind in ("water", "step", "trail") or to[0] != 12: continue
         text = valley.body(i, kind, to); assert text.endswith("}\n")
         s1, b1, a1 = black(face, title, place); s2, b2, a2 = beach_rivals(face, title, place)
-        b.scripts[n] = consts(s1, *s2) + "    var var_7, var_8\n" + lumina.arrival(text[:-2], "var_8 = 0\n" + b1 + b2, a1 + a2) + "}\n"
+        b.scripts[n] = consts(s1, *s2) + xb[0] + "    var var_7, var_8\n" + lumina.arrival(text[:-2], "var_8 = 0\n" + b1 + b2 + xb[1], a1 + a2 + xb[2]) + "}\n"
     # the inn's door (valley 2's mat): his purple event
     (_, door, rooms), = [x for x in interiors.BUILDINGS if x[0] == "the Inner Inn"]
     i, _, mat = interiors.outside(door)
     sc, b1, a1 = purple(face, title, place)
-    inn = places.step(UP, lumina.arrival(interiors.go(rooms[0], interiors.bottom(rooms[0])), b1, a1))
-    for xy in mat: b.scripts[valley.SCRIPTS[i, "step", xy]] = consts(sc) + "    var var_7, var_8\n" + inn
+    inn = places.step(UP, lumina.arrival(interiors.go(rooms[0], interiors.bottom(rooms[0])), b1 + xi[1], a1 + xi[2]))
+    for xy in mat: b.scripts[valley.SCRIPTS[i, "step", xy]] = consts(sc) + xi[0] + "    var var_7, var_8\n" + inn
     # his room's door (upstairs, 28's): his yellow event
     (cell, room_cell), = [(ca, cb) for (a, ca), (bb, cb) in interiors.LINKS if a == 28 and bb == ROOM]
     facing = interiors.kind(28, cell)[0]
