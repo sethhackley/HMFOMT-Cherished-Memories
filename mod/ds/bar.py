@@ -167,7 +167,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
     follows); fix: {offset: a walk's end instead (DS pixels)}; cut: [(from, to)] not taken; var: Cute's VAR (the choice
     made) for its tests; fades: offsets of the farmer's puts made in the dark (HMDS's own fade around them); where: the
     DS map (map, x, y) it is on as it starts (else its last warp before lo: not across a choice's branches, plan's).
-    extra: {offset: a script of ours before the call there}. Returns the script and the map it ends on"""
+    extra: {offset: a script of ours before the call there} (ENTITY(n): DS person n's). Returns the script and the map it ends on"""
     g = sc.g; calls = g.calls_at(sc.k)
     cut = list(cut) + (g.var_cuts(sc.k, var) if var is not None else [])
     if where is None: where = ([a for at, c, a in calls if c == g.WARP and len(a) == 3 and at < lo] or [None])[-1]
@@ -188,7 +188,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
     Y = lambda y: on_grid(y - st["at"][2])
     for at, c, a in calls:
         if at < lo or at >= hi: continue
-        if at in (extra or {}): shown(); settle(); close(); out.append(re.sub(r"(?m)^(?=.)", i, extra[at]))
+        if at in (extra or {}): shown(); settle(); close(); out.append(re.sub(r"ENTITY\((\d+)\)", lambda m: str(who[int(m[1])][0]), re.sub(r"(?m)^(?=.)", i, extra[at])))
         if any(f <= at < t for f, t in cut): continue
         here = st["at"] is not None
         if c == 0x02 and st["posed"]: st["posed"] = False; continue        # the DS's wait for a pose: ours has its own
@@ -336,6 +336,21 @@ def together(n): return f"Func03E({RIVAL_FLAG}) == {n}"
 def not_on(*days): return "(" + " && ".join(f"Func03E(5) != {d}" for d in days) + ")"
 
 
+# Griffin's blue (Seth, 2026-12-26: Ruby teleported to the table): Cute has it dark (0x66) while she cooks, puts her at the
+# table, and lights it again once they have eaten; so she comes to the table in the dark, and it is dark again as they eat
+EATEN = "Proc034(2, 1)\nProc037(20)\n" + "".join(f"PlaySong(0, 101)\nProc037({n})\n" for n in (30, 45, 30, 60)) + "Proc035(2, 1)\nProc037(30)\n"
+RUBY_SERVES = {"cut": ((1770, 1887), (1938, 1984)), "extra": {1938: EATEN, 1770: f"""Proc034(2, 1)
+Proc037(90)
+SetEntityPosition(ENTITY(17), 128, 88, {DOWN})
+SetEntityFacing(ENTITY(17), {DOWN})
+SetEntityFacing(0, {UP})
+SetEntityFacing(ENTITY(25), {UP})
+Proc037(2)
+Proc035(2, 1)
+Proc037(30)
+"""}}
+
+
 # --- the scenes: (game, script, the offset after its opening puts, course)
 SCENES = {
     # Muffy's black (HMDS 277): she sings behind the counter; her type (Cheerful and pretty / Quiet and cute / no type).
@@ -354,7 +369,7 @@ SCENES = {
     # his purple (Cute 304): Dr. Hardy's; he comes in with a cut foot
     "griffin1": (CUTE, 304, 165, [(165, 1117), ("choice", (6, 7), [[(1132, 1398), (1592, 2682)], [(1403, 1581), (1592, 2682)]])]),
     # his blue (Cute 305): the inn; Ruby forgot his meal, they eat in the kitchen; after, outside on the road, he goes
-    "griffin2": (CUTE, 305, 170, [(170, 1402), ("choice", (16, 17), [[(1417, 1530), (1751, 3040)], [(1535, 1741), (1751, 3040)]])]),
+    "griffin2": (CUTE, 305, 170, [(170, 1402), ("choice", (16, 17), [[(1417, 1530), (1751, 3040, RUBY_SERVES)], [(1535, 1741), (1751, 3040, RUBY_SERVES)]])]),
     # his yellow (Cute 203): the road's east end; past Vesta's farm to the waterfall; back to the bar's door
     "griffin3": (CUTE, 203, 140, [(140, 610), ("choice", (3, 4), [[(625, 1958), ("choice", (16, 17), [[(1973, 2221), (2411, 2912)],
                                                                                                     [(2226, 2400), (2411, 2912)]])],

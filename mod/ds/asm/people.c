@@ -209,11 +209,25 @@ static void rock_love(u8 *g) {
 // Muffy's love for the boy, or Griffin's for the girl (Seth, 2026-12-25: bar.py), the one of them a save may court: that
 // one's record's +20, +21 in RESIDENTS +8, +9 (the save's tail: savetail.py); +10 that one's heart events seen (bits 0-2)
 // and their two's scenes (bits 3-5, for either farmer)
-// +11, +12: the day of Muffy's black event (today() + 1), for which she stays at the bar's counter (Seth, 2026-12-26)
+// +11, +12: the day (today() + 1, 14 bits) after a scene of which someone stays behind a counter, gone out and in again (Seth,
+// 2026-12-26): the bar's (bit 15 clear: Muffy for the boy, Griffin for the girl), the inn's (bit 14: Ruby)
 enum { R_LOVE = DS_RESIDENTS + 2 + 2 * FIELDS, R_SCENES = R_LOVE + 2, R_BAR = R_SCENES + 1 };
 _Static_assert(R_BAR + 2 <= DS_RESIDENTS_END, "the residents' bytes");
 static u32 today(const u8 *g);
-static int ds_muffy_bar(const u8 *g) { return !girl(g) && (STORE(g, R_BAR) | STORE(g, R_BAR + 1) << 8) == ((today(g) + 1) & 0xFFFF); }
+enum { STAY_BAR, STAY_INN };
+static int ds_stays(const u8 *g, u32 where) {
+    u32 v = STORE(g, R_BAR) | STORE(g, R_BAR + 1) << 8;
+    return (v & 0x3FFF) == ((today(g) + 1) & 0x3FFF) && (where == STAY_INN ? v >> 14 & 1 : !(v >> 15));
+}
+static void stay(u8 *g, u32 where) {
+    u32 v = STORE(g, R_BAR) | STORE(g, R_BAR + 1) << 8, t = (today(g) + 1) & 0x3FFF;
+    if ((v & 0x3FFF) != t) v = t | 0x8000;
+    v = where == STAY_INN ? v | 0x4000 : v & 0x7FFF;
+    STORE(g, R_BAR) = v; STORE(g, R_BAR + 1) = v >> 8;
+}
+static int ds_muffy_bar(const u8 *g) { return !girl(g) && ds_stays(g, STAY_BAR); }
+static int ds_griffin_bar(const u8 *g) { return girl(g) && ds_stays(g, STAY_BAR); }
+static int ds_ruby_inn(const u8 *g) { return ds_stays(g, STAY_INN); }
 #define VSHADOW (RSHADOW + 2)
 _Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 8 <= 0x03004FE0, "IWRAM: the records, State and shadows");
 _Static_assert(DS_PEOPLE <= 32, "pending: a bit each");
@@ -280,15 +294,16 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
     }
     if (flag == DS_EVENTS_FLAG) { if (!girl(g)) { king_love(g); STORE(g, L_EVENTS) = value; } return 1; }
     if (flag == DS_ROCK_CHOSEN_FLAG) {                                   // (after DS_CHOSEN_FLAG: the girl's only)
-        if (girl(g)) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~2) | (value & 1) << 1; }
+        if (girl(g)) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~2) | (value & 1) << 1; if (value & 1) { ds_sync(g); stay(g, STAY_INN); } }   // told Ruby
         return 1;
     }
     if (flag == DS_SCENE_FLAG) { king_love(g); STORE(g, L_SCENE) = value; return 1; }
-    if (flag == DS_ROCK_EVENTS_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~7) | (value & 7); return 1; }
+    if (flag == DS_ROCK_EVENTS_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~7) | (value & 7); if (value == 2) { ds_sync(g); stay(g, STAY_INN); } return 1; }   // his purple: Ruby is back
     if (flag == DS_ROCK_RIVAL_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~(7 << 3)) | (value & 7) << 3; return 1; }
     if (flag == DS_RES_EVENTS_FLAG) {
         ds_sync(g); u8 *b = &STORE(g, R_SCENES); *b = (*b & ~7) | (value & 7);
-        if (value == 1 && !girl(g)) { u32 t = today(g) + 1; STORE(g, R_BAR) = t; STORE(g, R_BAR + 1) = t >> 8; }
+        if (value == 1 || (girl(g) && value >= 3)) stay(g, STAY_BAR);    // Griffin's blue and yellow: "back to the bar"
+        if (value == 3 && girl(g)) stay(g, STAY_INN);                    // his blue: Ruby cooked for them
         return 1;
     }
     if (flag == DS_RES_RIVAL_FLAG) { ds_sync(g); u8 *b = &STORE(g, R_SCENES); *b = (*b & ~(7 << 3)) | (value & 7) << 3; return 1; }

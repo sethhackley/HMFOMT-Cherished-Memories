@@ -459,7 +459,7 @@ def beach_rivals(face, title, place):
 def extra_talk(name, place, title, face):
     """Nami's or Ruby's, if talked to after his scene: a line of theirs from it"""
     from . import people
-    line = {"Nami": (PURPLE, 0), "Ruby": (PURPLE, 26)}[name]
+    line, e = {"Nami": ((PURPLE, 0), 0), "Ruby": ((305, 0), 1)}[name]      # Ruby's: her welcome in Griffin's blue
     text = people.fomt_text(cute.strings(line[0]), [line[1]])
     return f"""    const LINE = "{text}"
     var var_0
@@ -467,7 +467,7 @@ def extra_talk(name, place, title, face):
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
     TalkOpen()
     Proc02D({title})
-    Proc030({face(name, 0)})
+    Proc030({face(name, e)})
     TalkMessage(LINE)
     TalkClose()
     SetEntityFacing({place}, var_0)

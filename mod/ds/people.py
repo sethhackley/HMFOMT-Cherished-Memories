@@ -20,7 +20,7 @@ rule: none of HMDS's code, none of its bugs):
 - Daryl and Leia (Seth's wish, 2026-12-21): the same, in Daryl's lab and Leia's bath under it (interiors.py), as guests of
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
-import re, struct, subprocess
+import functools, re, struct, subprocess
 from . import bar, chara, cute, dstext, faces, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, valley
 from . import lumina as lumina_mod
 
@@ -232,7 +232,7 @@ def days():
         "Lumina": lumina_days(room, piano, night),
         "Rock": rock_days(),
         **bar_days(),
-        "Nami": ([(0, AWAY)], [(0, AWAY)]), "Ruby": ([(0, AWAY)], [(0, AWAY)]),       # only in his scene (rock.py)
+        "Nami": ([(0, AWAY)], [(0, AWAY)]), "Ruby": ([(0, AWAY)], [(0, AWAY)], [(0, RUBY_INN)]),   # only in scenes; the inn's counter for the rest of the day of one there (people.c's ds_ruby_inn)
         **{n: ([(0, AWAY)], [(0, AWAY)]) for n in ("Kai", "Vesta", "Hardy")},     # only in Muffy's and Griffin's (bar.py)
         "Romana": ([(0, desk)] + romana + [night], [(0, desk), night]),
         "Sebastian": ([(0, kitchen)] + sebastian + [(CLOCK(17), kitchen), (CLOCK(21), bed), night],
@@ -325,6 +325,7 @@ MUFFY_BAR = (BAR, 8 * 14, 8 * 11, DOWN)          # behind the counter (its rows 
 GRIFFIN_BAR = (BAR, 8 * 8, 8 * 11, DOWN)
 GRIFFIN_DAY = (GRIFFIN_ROOM, 8 * 12, 8 * 15, DOWN)
 MUFFY_INN = (interiors.LOCATION[25], 8 * 9, 8 * 16, DOWN)   # the inn's hall, left of the counter (Lumina's, Rock's elsewhere)
+RUBY_INN = (interiors.LOCATION[25], 8 * 23, 8 * 11, DOWN)   # behind its counter, as Cute 305 has her
 MUFFY_BRIDGE = (3, 188, 35)                      # the bridge at the road's east end, over the river
 MUFFY_SPRING = (17, 21, 22)                      # the Goddess Pond, left of Lumina's place there, facing it
 
@@ -336,8 +337,8 @@ def trail_cell():
 
 
 def bar_days():
-    """{name: days}: Muffy's [sunny, rain, Wednesday sunny, Wednesday rain, her black event's], Griffin's [other days, the same in rain, Wednesday]"""
-    for loc, x, y, _ in (MUFFY_BED, MUFFY_BAR, GRIFFIN_BAR, GRIFFIN_DAY, MUFFY_INN):
+    """{name: days}: Muffy's [sunny, rain, Wednesday sunny, Wednesday rain, her black event's], Griffin's [other days, the same in rain, Wednesday, his black, blue or yellow event's]"""
+    for loc, x, y, _ in (MUFFY_BED, MUFFY_BAR, GRIFFIN_BAR, GRIFFIN_DAY, MUFFY_INN, RUBY_INN):
         k = [k for k, l in interiors.LOCATION.items() if l == loc][0]
         assert all(interiors.at(k, c, y // 8) in valley.WALKABLE for c in (x // 8 - 1, x // 8)), (k, x, y)
     inn = (interiors.piece_of(2, *INN_MAT)[0], *INN_MAT); bar = (interiors.piece_of(2, *BAR_MAT)[0], *BAR_MAT)
@@ -360,7 +361,7 @@ def bar_days():
     # the rest of the day of her black event (15:00-17:00 in the bar, where her day has her from 16:51 only: gone out and
     # in again, no one was at the counter, Seth 2026-12-26): people.c's ds_muffy_bar
     stays = [(0, MUFFY_BAR)]
-    return {"Muffy": (sunny, rain, wed_sunny, wed_rain, stays), "Griffin": (griffin, griffin, griffin_wed)}
+    return {"Muffy": (sunny, rain, wed_sunny, wed_rain, stays), "Griffin": (griffin, griffin, griffin_wed, [(0, GRIFFIN_BAR)])}
 
 
 # --- the beach festivals (Seth's wish, 2026-12-19): HMDS holds most of the valley's festivals on its beach (its news on the
@@ -388,12 +389,15 @@ def route(start, goal):
     is drawn about the cell's left edge), keeping off walls where it can (and from under them: where the player can't
     stand), and turning as little as it can"""
     import heapq
+    @functools.lru_cache(None)                   # (each cell asked for again and again: a search's own answers)
     def fits(i, x, y):
         (k, _), x0, x1, y0, y1 = valley.piece(i)
         return x0 <= x < x1 and y0 <= y < y1 and x - 1 >= x0 and valley.walkable(k, x, y) and valley.walkable(k, x - 1, y)
+    @functools.lru_cache(None)
     def near_wall(i, x, y):
         (k, _), x0, x1, y0, y1 = valley.piece(i)
         return not all(x0 <= a < x1 and y0 <= b < y1 and valley.walkable(k, a, b) for a, b in ((x + 1, y), (x - 2, y), (x, y - 1), (x, y + 1)))
+    @functools.lru_cache(None)
     def under(i, x, y):                          # something solid just above (FoMT's player reaches into the row above:
         (k, _), x0, x1, y0, y1 = valley.piece(i) # she can't stand there; Lumina walked through a lamp's post on her way
         return y - 1 >= y0 and not all(valley.walkable(k, a, y - 1) for a in (x - 1, x))   # home, Seth 2026-12-24)
@@ -1092,7 +1096,7 @@ HOME_DAY = {KING: "ds_king_home", "Lumina": "ds_lumina_home", "Rock": "ds_rock_h
 
 def routines_header(talks):
     out, all_days, fests = ["static int ds_king_home(const u8 *g);\nstatic int ds_lumina_home(const u8 *g);\nstatic int ds_rock_home(const u8 *g);\n"
-                            "static int ds_rock_lumina(const u8 *g);\nstatic int ds_muffy_bar(const u8 *g);\n"], days(), festival_days()
+                            "static int ds_rock_lumina(const u8 *g);\nstatic int ds_muffy_bar(const u8 *g);\nstatic int ds_griffin_bar(const u8 *g);\nstatic int ds_ruby_inn(const u8 *g);\n"], days(), festival_days()
     wife = re.search(r"goddess_days\[2\] = \{ 0, (0x[0-9a-f]+) \}", (places.ROOT / "build/obj/husband_data.h").read_text())[1]
     for who, (name, place, _, _) in enumerate(PEOPLE):
         theirs = [(j, day) for n, j, day in fests if n == name]
@@ -1119,7 +1123,8 @@ def routines_header(talks):
         if name == "Rock": tests += (f" if (ds_rock_lumina(g)) return ds_weekday(g) == {TUESDAY} ? 5 : 4;"      # married to Lumina
                                      f" if (ds_weekday(g) == {TUESDAY}) return 3;")                             # Tuesdays, any weather
         if name == "Muffy": tests += f" if (ds_muffy_bar(g)) return 5; if (ds_weekday(g) == {WEDNESDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"   # (rain: 4)
-        if name == "Griffin": tests += f" if (ds_weekday(g) == {WEDNESDAY}) return 3;"
+        if name == "Ruby": tests += " if (ds_ruby_inn(g)) return 3;"
+        if name == "Griffin": tests += f" if (ds_griffin_bar(g)) return 4; if (ds_weekday(g) == {WEDNESDAY}) return 3;"
         if home: tests = f" if ({HOME_DAY[name]}(g)) return {n};" + tests
         out.append(f"static u32 ds_select_{who}(const u8 *g) {{ u32 d = g[0x11] & 0x7F;{tests} return ds_select(g); }}\n")
     out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select_{w}, {len(all_days[p[0]]) + 1 + sum(n == p[0] for n, _, _ in fests) + (p[0] in HOME_DAY)}, days_{w} }}" for w, p in enumerate(PEOPLE)) + "};\n")
@@ -1165,13 +1170,15 @@ interiors.PRESS[interiors.LAB] = {cell: hatch for cell in interiors.HATCH}
 # one in front first (Griffin columns 1-10, Muffy 11-20), the other if only they are there; TALK(name) is their talk
 # script, filled in by add_people (the press scripts are made before the talk)
 COUNTER_ROWS = (12, 13, 14)
-def counter(first, second):
+INN_COUNTER = [(x, y) for x in range(16, 30) for y in COUNTER_ROWS]    # the inn's (DS map 25): Ruby's, the days she is there
+def counter(*names, at=BAR):
     place = lambda n: [p[1] for p in PEOPLE if p[0] == n][0]
-    return lambda rom: "".join(f"""    {'if' if i == 0 else 'else if'} GetEntityLocation({place(n)}) == {BAR}
+    return lambda rom: "".join(f"""    {'if' if i == 0 else 'else if'} GetEntityLocation({place(n)}) == {at}
     {{
         Proc038(TALK({n}))
     }}
-""" for i, n in enumerate((first, second)))
+""" for i, n in enumerate(names))
+interiors.PRESS[25] = {cell: counter("Ruby", at=interiors.LOCATION[25]) for cell in INN_COUNTER}
 interiors.PRESS[22] = {(x, y): counter(*(("Griffin", "Muffy") if x <= 10 else ("Muffy", "Griffin"))) for x in range(1, 21) for y in COUNTER_ROWS}
 
 
