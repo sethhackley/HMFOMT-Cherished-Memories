@@ -65,7 +65,7 @@ def feather(face, title, place, rom=None):
     rest = "".join(say(f"A{n}", WHO[w], e, "        ") for n, w, e in said if n > 7)
     hall = mansion.LOCATION[mansion.HALL]
     put = lambda who, ent: (lambda x, y, f: f"        SetEntityPosition({ent}, {8 * x}, {8 * y}, {f})\n        SetEntityFacing({ent}, {f})\n")(*HALL_AT[who])
-    free = " && ".join(f"Func03E({f}) == 0" for f in ENGAGED + MARRIED) + f" && Func03E({ROCK_RIVAL_FLAG}) != 5"   # (Rock's wife: "OTHER")
+    free = f"Func03E({RES_CHOSEN_FLAG}) == 0 && " + " && ".join(f"Func03E({f}) == 0" for f in ENGAGED + MARRIED) + f" && Func03E({ROCK_RIVAL_FLAG}) != 5"   # (Rock's wife: "OTHER")
     body = f"""    TalkOpen()
     if Func03E(568) == 1
     {{
@@ -184,7 +184,8 @@ else
 
 
 ROCK_RIVAL_FLAG = 2007                            # rock.RIVAL_FLAG: 5 once she has married Rock (rock.py's wedding)
-FREE = (f"Func03E(568) != 1 && Func03E({FLAG}) == 0 && Func03E({ROCK_RIVAL_FLAG}) != 5 && "
+RES_CHOSEN_FLAG = 2013                           # bar_married.CHOSEN_FLAG: the boy's is Muffy
+FREE = (f"Func03E(568) != 1 && Func03E({FLAG}) == 0 && Func03E({RES_CHOSEN_FLAG}) == 0 && Func03E({ROCK_RIVAL_FLAG}) != 5 && "
         + " && ".join(f"Func03E({f}) == 0" for f in ENGAGED + MARRIED))
 SUNNY = "Func03E(6) == 0"
 LOVE = lambda face, n, i: f"{i}Proc08A({face('Lumina', 0)}, {n})\n"

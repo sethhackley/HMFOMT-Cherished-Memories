@@ -353,14 +353,14 @@ def free():
     return " && ".join(f"Func03E({romance.FLAG.get(m, m)}) == 0" for m in (79, 80, 89, 90, 99, 100, 108, 109, 118, 119, 378, 379, 389, 390, 400, 401))
 def proposal(face, indent):
     import romance
-    from . import people, rock
+    from . import bar_married, people, rock
     k, married = romance.FLAG[378], romance.FLAG[379]
     i = indent
     return f"""{i}if Func03E(568) != 1
 {i}{{
 {i}    TalkMessage(P_BOY)
 {i}}}
-{i}else if Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({rock.CHOSEN_FLAG}) == 1
+{i}else if Func03E({people.CHOSEN_FLAG}) == 1 && (Func03E({rock.CHOSEN_FLAG}) == 1 || Func03E({bar_married.CHOSEN_FLAG}) == 1)
 {i}{{
 {i}    TalkMessage(P_TAKEN)
 {i}}}
@@ -475,12 +475,12 @@ def hello(indent):
 
 
 # --- at home, married to her (Seth, 2026-12-22): a line a day, and what she gives him (his tastes, worth friendship and love)
-HOME = [r"Welcome home, \xFF!.\x05\x0CYour King has kept the\r\nhouse in order. Hmph.\x05",
+HOME = [r"Welcome home, \xFF).\x05\x0CYour King has kept the\r\nhouse in order. Hmph.\x05",
         r"The fields look fine today.\x05\x0COf course they do. I'm\r\nhere.\x05",
         r"Don't work yourself too\r\nhard. A king's wife must\r\nrest too.\x05",
         r"I visited my spring this\r\nmorning. The Goddess says\r\nhello.\x05\x0C...She also says I'm\r\nspoiled. Hmph.\x05",
         r"Ha! This little house\r\nfeels like a palace with\r\nyou in it.\x05"]
-ANIMAL = r"A fine creature. Raise it\r\nwell, \xFF!.\x05"
+ANIMAL = r"A fine creature. Raise it\r\nwell, \xFF).\x05"
 
 
 def married():
@@ -502,10 +502,11 @@ def talk(place, rec, title, face):
     home = "".join(f"                case {i}\n                {{\n                    TalkMessage(HOME_{i})\n                }}\n" for i in range(len(HOME) - 1)) + \
         f"                default\n                {{\n                    TalkMessage(HOME_{len(HOME) - 1})\n                }}\n"
     lines = "".join(f'    const HOME_{i} = "{t}"\n' for i, t in enumerate(HOME)) + f'    const ANIMAL = "{ANIMAL}"\n'
-    return consts() + lines + f"""    var var_0, var_1, var_2, var_3, var_4
+    from . import nickname
+    return consts() + lines + nickname.consts("King", "ASK") + f"""    var var_0, var_1, var_2, var_3, var_4
     var_0 = GetEntityFacing({place})
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
-    if {married()}
+{nickname.at_talk("King", married(), place, title, (face, face))}    if {married()}
     {{
         var_1 = 0
         if Func041() == 2 || Func041() == 3
@@ -593,7 +594,7 @@ def spring(place, rec, title, face, facing, feather=False):
     }
 """
     return f"""{consts()}    var var_1, var_2, var_3, var_4, var_5
-{start}    if Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({romance.FLAG[379]}) == 2
+{start}    if Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({romance.FLAG[379]}) == 2 && Func03E(2008) == 0 && Func03E(2013) == 0
     {{
         TalkOpen()
         TalkMessage(P_HOME)

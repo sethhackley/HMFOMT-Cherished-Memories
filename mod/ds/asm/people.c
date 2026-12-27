@@ -73,11 +73,15 @@ typedef struct { u8 *scene; void *person[DS_PEOPLE]; u32 where, frames, pending,
                  u16 idle[DS_PEOPLE]; u32 minute, manual; } State;
 // in bed at home (special.c's special_pose, husband.c's goddess_pose): the King, and Lumina as the boy's wife (Seth,
 // 2026-12-23: she was not seen in bed: her bed picture, people.lumina_bed, was only in lumina_wife.py's scenes)
+#define spouse_ F(u32 (*)(const u8 *), 0x080A0490)
 static int ds_lumina_home(const u8 *g);
 static int ds_rock_home(const u8 *g);
+static int ds_muffy_home(const u8 *g);
+static int ds_griffin_home(const u8 *g);
 static void bed_pose(void *e, int k) {
     const u8 *g = *(const u8 **)((u8 *)e + 0x34);
-    u32 bed = k == KING_K ? DS_KING_BED : k == LUMINA_K && ds_lumina_home(g) ? DS_LUMINA_BED : k == ROCK_K && ds_rock_home(g) ? DS_ROCK_BED : 0;
+    u32 bed = k == KING_K ? DS_KING_BED : k == LUMINA_K && ds_lumina_home(g) ? DS_LUMINA_BED : k == ROCK_K && ds_rock_home(g) ? DS_ROCK_BED
+        : k == MUFFY_K && ds_muffy_home(g) ? DS_MUFFY_BED : k == GRIFFIN_K && ds_griffin_home(g) ? DS_GRIFFIN_BED : 0;
     if (!bed) return;
     int asleep = F(u8 (*)(void *), 0x08035AE0)(e);
     set_stand(e, asleep ? bed : DS_ANIM + 8 * k); set_walk(e, asleep ? bed : DS_ANIM + 8 * k + 4);
@@ -124,6 +128,9 @@ static void ds_update(void *e, int minutes) {
     }
     F(void (*)(void *, int), 0x08034F00)(e, minutes);
     if (minutes > 0) bed_pose(e, k);
+    // set_stand leaves the picture itself while a map is being made: one put in bed then lay there standing, unseen
+    if (fresh && *(u16 *)((u8 *)e + 0x22) == DS_ANIM + 8 * k && *(u16 *)((u8 *)e + 0x44) != DS_ANIM + 8 * k)
+        F(void (*)(void *, u32), 0x080321B0)(e, *(u16 *)((u8 *)e + 0x44));
     // and seen to as the game sees to everyone in the list when the map changes (0801FDC0: its picture made anew, if it
     // is where the farmer is), which it missed
     if (fresh) F(void (*)(void *), 0x0801FDC0)(e);
@@ -177,8 +184,12 @@ static int lchosen(const u8 *g) { return g && !girl(g) && king_ready(g) && (STOR
 // Rock as the girl's husband (Seth, 2026-12-24): she has chosen him instead of the King (K_FLAGS bit 1). The same store and the
 // same copy of More Friends' Kappa's flags (a girl marries one of the two): his scenes are the Kappa's too (people.py)
 static int rchosen(const u8 *g) { return chosen(g) && (STORE(g, K_FLAGS) & 2); }
-static int husband(const u8 *g) { return rchosen(g) ? ROCK_K : KING_K; }
-static int ds_king_home(const u8 *g) { return chosen(g) && !rchosen(g) && kbits(g, 1) == 2; }
+// Muffy as the boy's wife, Griffin as the girl's husband (Seth, 2026-12-26: phase 3): K_FLAGS bit 2, with bit 0 as the others'
+static int res_chosen(const u8 *g) { return g && king_ready(g) && (STORE(g, K_FLAGS) & 5) == 5; }
+static int husband(const u8 *g) { return res_chosen(g) ? GRIFFIN_K : rchosen(g) ? ROCK_K : KING_K; }
+static int wife(const u8 *g) { return res_chosen(g) ? MUFFY_K : LUMINA_K; }
+static int ds_king_home(const u8 *g) { return chosen(g) && husband(g) == KING_K && kbits(g, 1) == 2; }
+static int ds_griffin_home(const u8 *g) { return girl(g) && res_chosen(g) && kbits(g, 1) == 2; }
 static int ds_rock_home(const u8 *g) { return rchosen(g) && kbits(g, 1) == 2; }
 // his and Lumina's scenes seen (STORE DS_ROCK_STORE + 2, bits 3-5): 5 once they are married (rock.py's wedding)
 static u32 rival(const u8 *g) { return g ? STORE(g, DS_ROCK_STORE + 2) >> 3 & 7 : 0; }
@@ -191,9 +202,11 @@ static int festival_day(u32 season, u32 day) {
 }
 // their wedding (rock.py): the morning of the Saturday a week after their last scene (that was a Saturday's, after the
 // morning), not on a festival, while neither farmer has won one of them
+#define engaged_ F(u32 (*)(const u8 *), 0x080A041C)
 static int wedding_due(const u8 *g) {
-    if (!g || rival(g) != 4 || rchosen(g) || lchosen(g)) return 0;
-    Date d; read_date(&d, g + 0x10);
+    if (!g || rival(g) != 4 || rchosen(g) || (lchosen(g) && !res_chosen(g)) || engaged_(g + 0x1CD4)) return 0;   // (nor the
+    Date d;                                                              // farmer engaged: the farmer's own wedding may be that day)
+    read_date(&d, g + 0x10);
     return d.weekday == 6 && !festival_day(d.season, d.day);
 }
 // Rock's love for the girl (his record's +20, +21) in STORE DS_ROCK_STORE, +1; +2 his heart events she has seen (bits 0-2) and
@@ -211,8 +224,10 @@ static void rock_love(u8 *g) {
 // and their two's scenes (bits 3-5, for either farmer)
 // +11, +12: the day (today() + 1, 14 bits) after a scene of which someone stays behind a counter, gone out and in again (Seth,
 // 2026-12-26): the bar's (bit 15 clear: Muffy for the boy, Griffin for the girl), the inn's (bit 14: Ruby)
-enum { R_LOVE = DS_RESIDENTS + 2 + 2 * FIELDS, R_SCENES = R_LOVE + 2, R_BAR = R_SCENES + 1 };
-_Static_assert(R_BAR + 2 <= DS_RESIDENTS_END, "the residents' bytes");
+// +13, +14: the courted one's record's +22, +23 (the engine's bits: engaged, married, as the King's store's +10, +11 for the
+// others); +15, +16: the day (today() + 1) they were first married to the farmer: no work at the bar that evening
+enum { R_LOVE = DS_RESIDENTS + 2 + 2 * FIELDS, R_SCENES = R_LOVE + 2, R_BAR = R_SCENES + 1, R_BITS = R_BAR + 2, R_WED = R_BITS + 2 };
+_Static_assert(R_WED + 2 <= DS_RESIDENTS_END, "the residents' bytes");
 static u32 today(const u8 *g);
 enum { STAY_BAR, STAY_INN };
 static int ds_stays(const u8 *g, u32 where) {
@@ -229,18 +244,33 @@ static int ds_muffy_bar(const u8 *g) { return !girl(g) && ds_stays(g, STAY_BAR);
 static int ds_griffin_bar(const u8 *g) { return girl(g) && ds_stays(g, STAY_BAR); }
 static int ds_ruby_inn(const u8 *g) { return ds_stays(g, STAY_INN); }
 #define VSHADOW (RSHADOW + 2)
-_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 8 <= 0x03004FE0, "IWRAM: the records, State and shadows");
+_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 10 <= 0x03004FE0, "IWRAM: the records, State and shadows");
 _Static_assert(DS_PEOPLE <= 32, "pending: a bit each");
 static int courted(const u8 *g) { return girl(g) ? GRIFFIN_K : MUFFY_K; }
+static int res_at(int j) { return j < 2 ? R_LOVE + j : R_BITS + j - 2; }
 static void res_love(u8 *g) {
     u8 *rec = RECS[courted(g)].b + LOVE, loaded = 0;
-    for (int j = 0; j < 2; j++) loaded |= STORE(g, R_LOVE + j) != VSHADOW[j];
-    for (int j = 0; j < 2; j++)
-        if (loaded) rec[j] = VSHADOW[j] = STORE(g, R_LOVE + j);
-        else if (rec[j] != VSHADOW[j]) STORE(g, R_LOVE + j) = VSHADOW[j] = rec[j];
+    for (int j = 0; j < 4; j++) loaded |= STORE(g, res_at(j)) != VSHADOW[j];
+    for (int j = 0; j < 4; j++)
+        if (loaded) rec[j] = VSHADOW[j] = STORE(g, res_at(j));
+        else if (rec[j] != VSHADOW[j]) STORE(g, res_at(j)) = VSHADOW[j] = rec[j];
 }
 static u32 res_events(const u8 *g) { return g ? STORE(g, R_SCENES) & 7 : 0; }
 static u32 res_rival(const u8 *g) { return g ? STORE(g, R_SCENES) >> 3 & 7 : 0; }
+// their own wedding (bar_married.py): a Saturday morning after their fourth scene, as Rock's and Lumina's; theirs first
+static int res_wedding_due(const u8 *g) {
+    if (!g || res_rival(g) != 4 || res_chosen(g) || wedding_due(g) || engaged_(g + 0x1CD4)) return 0;
+    Date d; read_date(&d, g + 0x10);
+    return d.weekday == 6 && !festival_day(d.season, d.day);
+}
+// married to the girl Griffin keeps the bar in the evening (people.py's work_day), but on Wednesdays (closed), festivals and the
+// day of the wedding; Muffy married to the boy is home for good (Seth, 2026-12-26: not in the way of the festivals' evenings)
+static int ds_works(const u8 *g) {
+    Date d; read_date(&d, g + 0x10);
+    if (d.weekday == 3 || festival_day(d.season, d.day) || (d.season == 3 && d.day == 24)) return 0;
+    if ((STORE(g, R_WED) | STORE(g, R_WED + 1) << 8) == ((today(g) + 1) & 0xFFFF)) return 0;
+    return 1;
+}
 static void king_love(u8 *g) {
     if (!king_ready(g)) {
         for (int i = DS_KING_STORE + 2; i < 1000; i++) STORE(g, i) = 0;
@@ -252,6 +282,9 @@ static void king_love(u8 *g) {
         if (loaded) rec[j] = KSHADOW[j] = STORE(g, DS_KING_STORE + kept_at[j]);
         else if (rec[j] != KSHADOW[j]) STORE(g, DS_KING_STORE + kept_at[j]) = KSHADOW[j] = rec[j];
     rock_love(g); res_love(g);
+    if (res_chosen(g) && !(STORE(g, R_WED) | STORE(g, R_WED + 1)) && (ds_griffin_home(g) || ds_muffy_home(g))) {
+        u32 t = today(g) + 1; STORE(g, R_WED) = t; STORE(g, R_WED + 1) = t >> 8;
+    }
     if (chosen(g) && kbits(g, 0) == 2 && kbits(g, 1) == 0 && !STORE(g, K_DATE)) {
         Date d; read_date(&d, g + 0x10);
         u32 season = d.season, day = d.day + 7;
@@ -268,9 +301,12 @@ static void king_love(u8 *g) {
 int ds_get_flag(const u8 *engine, u32 flag) {
     const u8 *g = *(const u8 **)(engine + 0x350);
     if (flag == DS_CHOSEN_FLAG) return chosen(g);
-    if (flag == DS_LUMINA_FLAG) return lchosen(g);
+    if (flag == DS_LUMINA_FLAG) return lchosen(g) && !res_chosen(g);
+    if (flag == DS_WIFE_FLAG) return lchosen(g);                         // Lumina or Muffy: the Goddess's scenes theirs
+    if (flag == DS_RES_CHOSEN_FLAG) return res_chosen(g);
+    if (flag == DS_RES_WEDDING_FLAG) return res_wedding_due(g);
     if (flag == DS_EVENTS_FLAG) return g && !girl(g) && king_ready(g) ? STORE(g, L_EVENTS) : 0;
-    if (flag == DS_VISIT_FLAG) return (g && !girl(g) && king_ready(g) && STORE(g, L_EVENTS) == 1) || wedding_due(g);   // lumina.py's morning visit
+    if (flag == DS_VISIT_FLAG) return (g && !girl(g) && king_ready(g) && STORE(g, L_EVENTS) == 1) || wedding_due(g) || res_wedding_due(g);   // lumina.py's morning visit
     if (flag == DS_WEDDING_FLAG) return wedding_due(g);                  // (and rock.py's wedding, in the same wrap)
     if (flag == DS_ROCK_CHOSEN_FLAG) return rchosen(g);
     if (flag == DS_SCENE_FLAG) return g && king_ready(g) ? STORE(g, L_SCENE) : 0;
@@ -292,6 +328,7 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
         if (girl(g) != (flag == DS_CHOSEN_FLAG)) return 1;               // the King is the girl's, Lumina the boy's
         king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~1) | (value & 1); return 1;
     }
+    if (flag == DS_RES_CHOSEN_FLAG) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~7) | (value & 1 ? 5 : 0); return 1; }
     if (flag == DS_EVENTS_FLAG) { if (!girl(g)) { king_love(g); STORE(g, L_EVENTS) = value; } return 1; }
     if (flag == DS_ROCK_CHOSEN_FLAG) {                                   // (after DS_CHOSEN_FLAG: the girl's only)
         if (girl(g)) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~2) | (value & 1) << 1; if (value & 1) { ds_sync(g); stay(g, STAY_INN); } }   // told Ruby
@@ -348,7 +385,7 @@ u32 ds_spouse(const u8 *people, u32 caller, int married) {
     static const u32 own[4] = { 0x080A0B3C + 1, 0x08042E48 + 1, 0x08042FCC + 1, 0x0803DCDA + 1 };
     const u8 *g = people - 0x1CD4;
     if (lchosen(g)) {                    // the boy and Lumina: the Goddess's number (31, her scenes lumina_wife.py's), by the
-        u32 status = RECS[LUMINA_K].b[22] & 7;   // status the proposal and wedding gave her record (ds_love_wife's), not the
+        u32 status = RECS[wife(g)].b[22] & 7;   // status the proposal and wedding gave her record (ds_love_wife's), not the
         if (married && caller != own[3]) for (int i = 0; i < 3; i++) if (caller == own[i]) return 0;   // Goddess's
         return status > (married ? 5u : 4u) ? 31 : 0;
     }
@@ -361,17 +398,19 @@ u32 ds_spouse(const u8 *people, u32 caller, int married) {
         " add sp, #12\n pop {r1}\n bx r1\n" \
         "1: pop {r0, r1, r2}\n pop {r3}\n mov lr, r3\n ldr r3, =" STR(old) "\n bx r3\n.ltorg\n");
 // The status screen's family page (08061644, in front of husband.c's page_hook): married to him, his head, his love and name
-extern const u8 ds_king_head[], ds_lumina_head[], ds_rock_head[];
-u32 ds_page_title(void) { return rchosen(NOW_GAME) ? DS_ROCK_TITLE : DS_KING_TITLE; }
+extern const u8 ds_king_head[], ds_lumina_head[], ds_rock_head[], ds_muffy_head[], ds_griffin_head[];
+static int partner(const u8 *g) { return girl(g) ? husband(g) : wife(g); }
+u32 ds_page_title(void) { return DS_NAME + partner(NOW_GAME); }
 void *ds_page(u32 who, const u8 **picture, const u8 *people) {
     u8 *g = (u8 *)people - 0x1CD4;
     if (who == 31) {                                                     // the boy's wife: Lumina (lumina_wife.py)
         if (!lchosen(g)) return 0;
-        picture[2] = ds_lumina_head; picture[3] = ds_lumina_head + 0x80;
-        ds_sync(g); return &RECS[LUMINA_K];
+        const u8 *hers = res_chosen(g) ? ds_muffy_head : ds_lumina_head;
+        picture[2] = hers; picture[3] = hers + 0x80;
+        ds_sync(g); return &RECS[wife(g)];
     }
     if (!chosen(g) || kbits(g, 1) != 2) return 0;
-    const u8 *head = rchosen(g) ? ds_rock_head : ds_king_head;
+    const u8 *head = res_chosen(g) ? ds_griffin_head : rchosen(g) ? ds_rock_head : ds_king_head;
     picture[2] = head; picture[3] = head + 0x80;
     ds_sync(g);
     return &RECS[husband(g)];
@@ -379,8 +418,7 @@ void *ds_page(u32 who, const u8 **picture, const u8 *people) {
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_page_hook\nds_page_hook:\n"
         " cmp r0, #31\n beq 6f\n"
         " cmp r0, #" STR(DS_KING_PLACE) "\n bne 1f\n6: mov r1, r10\n ldr r2, [r4]\n adds r2, r2, r7\n bl ds_page\n cmp r0, #0\n beq 2f\n"
-        " str r0, [sp, #0x1d8]\n ldr r1, [sp, #0x1d4]\n cmp r1, #31\n bne 7f\n movs r1, #" STR(DS_LUMINA_TITLE) "\n b 8f\n"
-        "7: push {r0}\n bl ds_page_title\n adds r1, r0, #0\n pop {r0}\n8: str r1, [sp, #0x1d4]\n ldr r3, =0x08061758 + 1\n bx r3\n"
+        " str r0, [sp, #0x1d8]\n push {r0}\n bl ds_page_title\n adds r1, r0, #0\n pop {r0}\n str r1, [sp, #0x1d4]\n ldr r3, =0x08061758 + 1\n bx r3\n"
         "2: ldr r0, [sp, #0x1d4]\n1: ldr r3, =" STR(OLD_PAGE) "\n bx r3\n.ltorg\n");
 WRAP(ds_spouse_hook, OLD_SPOUSE, 1)
 WRAP(ds_engaged_hook, OLD_ENGAGED, 0)
@@ -449,15 +487,21 @@ static int due_here(void *e, int k, u32 where) {
 #define BORROWED 255
 // rock.py's wedding on the beach (lumina.SCENE_FLAG 3): wed_thomas; that morning Rock comes to the farmhouse in Lumina's place, as he lives there once the girl has
 // married him (Seth, 2026-12-24): rock_out
-static int wedding(const u8 *g) { return king_ready(g) && STORE(g, L_SCENE) == 3; }
-static int rock_out(const u8 *g) { return rchosen(g) || wedding(g); }
+static int wedding(const u8 *g) { return king_ready(g) && (STORE(g, L_SCENE) == 3 || STORE(g, L_SCENE) == 4); }
+// who is in Lumina's place outside the valley, but her: the one the farmer has chosen; on the morning of a wedding of the
+// valley's own the groom at the farmhouse (L_SCENE 3: Rock, 4: Griffin); -1: no one else
+static int out_who(const u8 *g) {
+    if (wedding(g)) return STORE(g, L_SCENE) == 4 ? GRIFFIN_K : ROCK_K;
+    return chosen(g) ? husband(g) : res_chosen(g) ? MUFFY_K : -1;
+}
 static void borrow(u8 *scene, u32 where, int k, const u8 *g) {
     State *s = ST; void **slot = (void **)(scene + 8) + ds_place[k]; void *mine = s->person[k];
     if (!mine) return;
     int valley = where >= DS_FIRST_PLACE;
     // Rock at home with her (his day at the farm), or still in Lumina's place outside (it is given back some frames after
     // the farmer has left: not in two places at once)
-    if (k == ROCK_K && (ds_rock_home(g) || ((void **)(scene + 8))[DS_KING_PLACE] == mine)) valley = 0;
+    // (Muffy and Griffin married to the farmer do come to the valley: evenings at the bar)
+    if ((k == ROCK_K && ds_rock_home(g)) || ((void **)(scene + 8))[DS_KING_PLACE] == mine) valley = 0;
     if (valley) {
         if (*slot == mine) return;
         s->lent[k] = *slot;                                               // the game's own person, kept
@@ -488,6 +532,7 @@ static void wed_thomas(u8 *scene, u32 where, const u8 *g) {
         }
     }
 }
+enum { FARMHOUSE = 29 };
 enum { IDLE = 240 };                                                     // frames: some game minutes unseen to
 static void ds_guests(u8 *m, u8 *g) {
     State *s = ST; u8 *scene = s->scene;
@@ -503,18 +548,21 @@ static void ds_guests(u8 *m, u8 *g) {
         if (h == BORROWED) borrow(scene, where, k, g);
         if (h == k || h == BORROWED) continue;
         int out = k == KING_K && where < DS_FIRST_PLACE;                   // outside the valley: her husband (the King or Rock)
-        int in = ds_where[k][0] == where || ds_where[k][1] == where || (out && (chosen(g) || wedding(g)));
+        int them = out ? out_who(g) : -1;
+        int in = ds_where[k][0] == where || ds_where[k][1] == where || them >= 0;
         // at his spring the place is Lumina's while her day has her there (HMDS's: she stands before it till 13:00), and his
         // in his own scene there (lumina.SCENE_FLAG 2: king.spring); 1: a scene of hers where he is a guest
         int scene_ = king_ready(g) ? STORE(g, L_SCENE) : 0;
         if (k == KING_K && scene_ == 1) in = 0;
         if (k == KING_K && in && scene_ != 2 && where >= DS_FIRST_PLACE && s->person[h] && due_here(s->person[h], h, where)) in = 0;
-        int who = in ? (out && rock_out(g) ? ROCK_K : k) : h;
+        int who = in ? (them >= 0 ? them : k) : h;
         void **slot = (void **)(scene + 8) + ds_place[k];
         if (!s->person[who] || *slot == s->person[who] || (!in && s->frames < SWAP_OUT)) continue;
-        if (who == ROCK_K && ((void **)(scene + 8))[ds_place[ROCK_K]] == s->person[ROCK_K]) continue;   // not till his own is given back
+        if (ds_host[who] == BORROWED && ((void **)(scene + 8))[ds_place[who]] == s->person[who]) continue;   // not till his own is given back
         *slot = s->person[who]; s->pending |= 1u << who;
-        if (where < DS_FIRST_PLACE && due_here(s->person[who], who, where)) ds_update(s->person[who], 0);   // indoors the clock stands still, and with it the
+        // (in the farmhouse too when their day has them elsewhere: Griffin stood in the kitchen, a save loaded there in the
+        // evening, when he is at the bar)
+        if (where < DS_FIRST_PLACE && (where == FARMHOUSE || due_here(s->person[who], who, where))) ds_update(s->person[who], 0);   // indoors the clock stands still, and with it the
     }                                                                     // update that puts one by the clock: at once (the King)
     // one swapped in that the game has still not updated some frames on: a save loaded in the valley (the game saw to the
     // place's people before they were swapped in, and does not again: Rock stayed in his room all day, unseen, 2026-12-24)
@@ -581,7 +629,7 @@ void *ds_love(const u8 *people, u32 who) {
 void *ds_love_wife(const u8 *people, u32 who) {                          // 31, the Goddess's place: Lumina's, chosen
     u8 *g = (u8 *)people - 0x1CD4;
     if (!lchosen(g)) return 0;
-    ds_sync(g); return &RECS[LUMINA_K];
+    ds_sync(g); return &RECS[wife(g)];
 }
 // Rock's, for the girl, by any of his portraits' numbers
 void *ds_love_rock(const u8 *people, u32 who) {
@@ -708,6 +756,6 @@ __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_person_hook\nds_person
 
 // Lumina as the boy's wife (lumina_wife.py): her own entity lives at the farm (the Goddess's day there, routines_header's
 // home day), and the Goddess's (the main build's husband.c, its goddess_routines' chooser, in front of it) stays away
-#define spouse_ F(u32 (*)(const u8 *), 0x080A0490)
-static int ds_lumina_home(const u8 *g) { return lchosen(g) && spouse_(g + 0x1CD4) == 31; }
+static int ds_lumina_home(const u8 *g) { return lchosen(g) && !res_chosen(g) && spouse_(g + 0x1CD4) == 31; }
+static int ds_muffy_home(const u8 *g) { return !girl(g) && res_chosen(g) && spouse_(g + 0x1CD4) == 31; }
 u32 ds_wife_select(const u8 *g) { return lchosen(g) ? 0 : F(u32 (*)(const u8 *), OLD_WIFE_SELECT)(g); }

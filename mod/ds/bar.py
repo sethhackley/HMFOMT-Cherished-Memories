@@ -41,7 +41,7 @@ SUMMER = 1
 BALLOON = rock.BALLOON                           # the DS games' balloons: HMDS's are numbered as Cute's
 TASTING, TASTING_WAIT = (9, 10), 240             # FoMT's "Good" and "Bad" are spelled a letter at a time: its own scripts wait 240
 POSES = rock.POSES
-FOMT = {"Kai": (26, {0: 153, 1: 154})}           # Mineral Town's own Kai: his name and portraits (Seth, 2026-12-26), smiling and laughing
+FOMT = {"Kai": (26, {0: 153, 1: 154}), "Thomas": (13, {0: 117, 1: 118}), "Harvest Goddess": (31, {0: 57, 1: 57})}           # Mineral Town's own Kai: his name and portraits (Seth, 2026-12-26), smiling and laughing
 CHOICE_MAX = 26                                  # letters in a choice: FoMT's own longest; 27 shows as nothing (seen 2026-12-25)
 SHORTER = {"Meet him and turn him down.": "Meet and turn him down."}     # the DS's that are longer
 VAR = 189                                        # Cute's variable for the choice made (its calls 0xBA set, 0xB9 read)
@@ -54,7 +54,7 @@ class Game:
     """the calls of one DS game's scripts (both are HMDS's bytecode, with other numbers for some calls)"""
     def __init__(s, is_cute):
         s.cute = is_cute
-        s.WHO = {25: "Griffin", 3: "Muffy", 17: "Ruby", 19: "Hardy", 15: "Vesta"} if is_cute else {3: "Muffy", 40: "Kai"}
+        s.WHO = {25: "Griffin", 3: "Muffy", 17: "Ruby", 19: "Hardy", 15: "Vesta", 46: "Thomas", 45: "Harvest Goddess"} if is_cute else {3: "Muffy", 25: "Griffin", 40: "Kai"}
         s.WARP, s.LOVE, s.CAMERA, s.CAMERA_WAIT = (0x5B, 0x98, 0x5D, 0x5E) if is_cute else (0x4E, 0x8B, 0x50, 0x51)
         s.POSE = 0x23 if is_cute else 0x22
         s.prefix = "Q" if is_cute else "H"
@@ -78,7 +78,7 @@ class Game:
         return out
 
     def strings(s, k):
-        if not s.cute: return dstext.strings(k)
+        if not s.cute: return [t.replace(b"Griffen", b"Griffin").replace(b"that' true", b"that's true") for t in dstext.strings(k)]   # (HMDS's misprints)
         tidy = lambda t: re.sub(rb"\( *\n? *", b"(", re.sub(rb" +([,)])", rb"\1", re.sub(rb" *\n *([,)])", rb"\1", t)))
         return [tidy(t) for t in cute.strings(k)]
 
@@ -331,7 +331,10 @@ def girl(n, face):
             f"&& Func03E({EVENTS_FLAG}) == {n}" + (f" && Func089({face('Griffin', 0)}) >= {HEART[n]}" if HEART[n] else ""))
 
 
-def together(n): return f"Func03E({RIVAL_FLAG}) == {n}"
+def together(n):
+    """their n scenes seen, and the farmer has won neither"""
+    from . import bar_married
+    return f"Func03E({bar_married.CHOSEN_FLAG}) == 0 && Func03E({RIVAL_FLAG}) == {n}"
 
 
 def not_on(*days): return "(" + " && ".join(f"Func03E(5) != {d}" for d in days) + ")"
@@ -579,40 +582,52 @@ def extra_talk(name, place, title, face):
 
 # --- the Blue Feather shown to them (Seth, 2026-12-26; people.c's ds_feather_person), in front of the farmer or over the bar's
 # counter: the DS games' own answers (HMDS 1232, Cute 1216: line, expression) and, SOON, ours for a red heart till their
-# proposals are made (phase 3)
+# events and the Large Bed are there, KEPT once they are the farmer's; the yes: bar_married.py
 FEATHER_TALK = {
     "Muffy": (HMDS, 1232, {"NO": [(2, 1), (3, 5)], "OTHER": [(b"Oh, a Blue Feather\x81\xcd\nWho's the lucky guy?\nCome on, tell me!\x05", 1)],
+                           "KEPT": [(b"Silly! You already gave me\none. I'm keeping it\nforever\x81\xcd\x05", 4)],
                            "SOON": [(2, 1), (b"I'm really happy\x81\xcd\nBut give me just a little\nmore time, OK?\x05", 4)]}),
     "Griffin": (CUTE, 1216, {"NO": [(5, 5)], "OTHER": [(4, 1)],
+                             "KEPT": [(b"I already have yours,\nremember?\nHahaha...\x05", 1)],
                              "SOON": [(b"A Blue Feather...\nYou're serious, aren't you?\x05", 0), (b"Give me a little more time.\nI'm not going anywhere.\x05", 4)]})}
 def feather(name, face, title, place):
-    """OTHER: the farmer who can't court them; NO: not yet, or either is married or engaged"""
-    from . import people
+    """OTHER: the farmer who can't court them; KEPT: theirs already; NO: not yet, or either is married or engaged; SOON: a red
+    heart, but not all their events seen or no Large Bed yet; else the proposal (bar_married.feather_yes)"""
+    from . import bar_married, people
     g, k, lines = FEATHER_TALK[name]; f0 = face(name, 0); consts_, says = "", {}
     for key, said in lines.items():
         says[key] = ""
         for j, (n, e) in enumerate(said):
             consts_ += f'    const {key}_{j} = "{people.fomt_text(g.strings(k), [n])}"\n'
-            heart = f"        Proc032({face(name, e)})\n" if key != "OTHER" else ""
+            heart = f"        Proc032({face(name, e)})\n" if key not in ("OTHER", "KEPT") else ""
             says[key] += f"        Proc030({face(name, e)})\n{heart}        TalkMessage({key}_{j})\n"
     hers = name == "Muffy"
     free = lumina.FREE if hers else f"Func03E(568) == 1 && {king.unwed()} && Func03E({people.CHOSEN_FLAG}) == 0"
-    return consts_ + f"""    var var_0
-    var_0 = GetEntityFacing({place(name)})
-    SetEntityFacing({place(name)}, GetOppositeFacing(GetEntityFacing(0)))
+    red = f"{free} && Func03E({RIVAL_FLAG}) != 5 && Func089({f0}) >= 60000"
+    sc, yes = bar_married.feather_yes(name, face, title, place, "        ")
+    return consts(sc) + consts_ + f"""    var var_0, var_5
+{rock.entity(place(name))}    var_0 = GetEntityFacing(var_5)
+    SetEntityFacing(var_5, GetOppositeFacing(GetEntityFacing(0)))
     TalkOpen()
     Proc02D({title(name)})
     if Func03E(568) {'==' if hers else '!='} 1
     {{
 {says["OTHER"]}    }}
-    else if {free} && Func03E({RIVAL_FLAG}) != 5 && Func089({f0}) >= 60000
+    else if Func03E({bar_married.CHOSEN_FLAG}) == 1
+    {{
+{says["KEPT"]}    }}
+    else if {red} && Func03E(25) == 1 && Func03E({EVENTS_FLAG}) >= 4
+    {{
+{yes}        exit
+    }}
+    else if {red}
     {{
 {says["SOON"]}    }}
     else
     {{
 {says["NO"]}    }}
     TalkClose()
-    SetEntityFacing({place(name)}, var_0)
+    SetEntityFacing(var_5, var_0)
 """
 
 

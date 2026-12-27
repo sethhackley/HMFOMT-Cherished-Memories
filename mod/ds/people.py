@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import functools, re, struct, subprocess
-from . import bar, chara, cute, dstext, faces, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, valley
+from . import bar, bar_married, bride, chara, cute, dstext, faces, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, valley
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -106,9 +106,14 @@ def king_defines():
     days = re.search(r"special_days\[3\] = \{ 0x0, (0x[0-9a-f]+), (0x[0-9a-f]+) \}", (places.ROOT / "build/obj/husband_data.h").read_text())
     place = [p[1] for p in PEOPLE if p[0] == KING][0]
     return [f"-DDS_KAPPA_FLAG={kappa}", f"-DDS_CHOSEN_FLAG={CHOSEN_FLAG}", f"-DDS_KING_PLACE={place}", f"-DDS_FIRST_PLACE={places.FIRST_PLACE}",
-            f"-DDS_HOME_DAY={days[2]}", f"-DDS_KING_BED={king_anim('bed')}", f"-DDS_LUMINA_BED={LUMINA_BED}", f"-DDS_KING_TITLE={NAME + len(PEOPLE) - 1}",
-            f"-DDS_LUMINA_TITLE={NAME + [p[0] for p in PEOPLE].index('Lumina')}", f"-DDS_ROCK_BED={ROCK_BED}",
-            f"-DDS_ROCK_TITLE={NAME + [p[0] for p in PEOPLE].index('Rock')}"]
+            f"-DDS_HOME_DAY={days[2]}", f"-DDS_KING_BED={king_anim('bed')}", f"-DDS_LUMINA_BED={LUMINA_BED}",
+            f"-DDS_ROCK_BED={ROCK_BED}", f"-DDS_MUFFY_BED={MUFFY_ASLEEP}", f"-DDS_GRIFFIN_BED={GRIFFIN_ASLEEP}",
+            f"-DDS_WIFE_FLAG={bar_married.WIFE_FLAG}", f"-DDS_RES_CHOSEN_FLAG={bar_married.CHOSEN_FLAG}", f"-DDS_RES_WEDDING_FLAG={bar_married.WEDDING_FLAG}"]
+
+
+def home_day_address():
+    """the husbands' day at the farm (husband.py's special_days[2]), as text"""
+    return re.search(r"special_days\[3\] = \{ 0x0, (0x[0-9a-f]+), (0x[0-9a-f]+) \}", (places.ROOT / "build/obj/husband_data.h").read_text())[2]
 
 
 FEATHER_JUMP = 0x2FBE0
@@ -543,12 +548,21 @@ LINES = {                                        # each: (HMDS's line numbers, t
     "Muffy": {"bar": [([81], 0), ([85], 0), ([87], 1), ([89, 90], 1), ([91, 92], 1), ([93], 1), ([117, 118], 1), ([119], 1),
                       ([120], 1), ([123, 124], 4)],
               "mine": [([125, 126], 4)], "inn": [([103, 104], 0)],
+              # (phase 3) the boy's wife, at the bar; engaged to him; Griffin's wife, by where she is
+              "wbar": [([81, 82], 0), ([83], 4), ([74], 4)], "engaged": [([121, 122], 1), ([123, 124], 4)],
+              "mbar": [([83, 84], 0), ([85, 86], 1), ([87, 88], 1), ([93, 94], 4)], "mmine": [([95, 96], 0), ([99, 100], 0)],
+              "minn": [([103, 104], 0)], "mhome": [([97], 1), ([98], 1), ([101, 102], 0), ([109, 110], 1)],
               "home": [([129, 130], 0), ([131, 132], 1), ([133, 134], 1)]},
     # Griffin's to the girl (HMDS Cute 1216: not his married talk, nor his lines about her husband, nor "You're like the sun"
     # for now: his romance's), at the bar, in his room, out on his Wednesday walks to Mineral Town and back
     "Griffin": {"bar": [([124, 125], 0), ([126, 127], 0), ([128, 129], 0), ([130, 131], 0), ([132, 133], 0), ([134, 135], 0),
                         ([138, 139], 1), ([140, 141], 0), ([115], 0), ([117], 0), ([119], 0)],
                 "mine": [([107, 108], 0)],
+                # (phase 3) the girl's husband, at home and at the bar; engaged to her; Muffy's husband, by where he is
+                "wife": [([84], 1), ([80], 0), ([86], 1), ([87, 88], 4), ([75], 0), ([76], 0), ([78, 79], 0), ([81, 82], 1)],
+                "wbar": [([91], 0), ([92, 93], 1), ([125], 0)], "engaged": [([121], 4)],
+                "mbar": [([98, 99], 0), ([100, 101], 0), ([102, 103, 104], 3), ([105, 106], 1), ([113, 114], 3), ([96, 97], 0)],
+                "mmine": [([107, 108], 0), ([109, 110], 4)], "mhome": [([111], 0), ([112], 4)],
                 "home": [([142], 0), ([143], 1), ([144], 0), ([145], 0)]},
 }
 ROCK_WED_PLACES = {"wbeach": [valley.LOCATION[12]], "wmansion": [HALL, ROMANA_ROOM, SEBASTIAN_ROOM, KITCHEN, LUMINA_ROOM]}
@@ -651,6 +665,16 @@ HATCH_NO = 23                                    # his "Hey you, don't touch any
 WIDTH, NAME_WIDTH, PAGE = 28, 12, 3              # goddess.check's: 28 characters a line (the farmer's name as 12), 3 lines a page
 
 
+# the DS games' misprints, put right in every line taken from them
+MISPRINTS = [(b"every once and a while", b"every once in a while"), (b"Even we're a family, It'll still cost gold though.", b"Even if we're family, it'll still cost gold."),
+             (b"been my my dream", b"been my dream"), (b"I doesn't show", b"It doesn't show"), (b"After married, I've", b"Since I got married, I've"), (b"after we married,", b"after we got married,"),
+             (b"Our before and after marriage life hasn't changed.", b"Our life hasn't changed since before we got married."),
+             (b"whether I got happy marrying Muffy", b"whether marrying me made Muffy happy"), (b"bring myself to ask that to Muffy", b"bring myself to ask Muffy that"),
+             (b"how the answer would be..", b"what the answer would be..."), (b"all about my past This", b"all about my past. This"),
+             (b"I accept everything for what they are.", b"I accept everything for what it is."), (b"for awhile", b"for a while"), (b"gonna' ", b"gonna "),
+             (b"Welcome. \xff$. Make", b"Welcome, \xff$. Make"), (b"Welcome \xff$.", b"Welcome, \xff$."), (b"why're you embarrassed", b"why are you embarrassed")]
+
+
 def words(s):
     """HMDS's line as plain words: its full-width spaces and line breaks become spaces; its pages are kept"""
     s = re.sub(rb"([.!?])[ \n]*\x81[\x99\xcd\xf4]", rb"\1", s)      # a heart or star after a sentence's end: dropped (". !")
@@ -660,6 +684,7 @@ def words(s):
         p = re.sub(rb"\s+", b" ", p.replace(b"\n", b" ")).strip()
         if out and not re.search(rb"([.!?]|\x81c)[\"']?$", out[-1]): out[-1] += b" " + p   # HMDS's page ended mid-sentence
         else: out.append(p)
+    for wrong, right in MISPRINTS: out = [p.replace(wrong, right) for p in out]
     return out
 
 
@@ -817,6 +842,34 @@ def talk(name, place, rec, title, first_face):
         {{
 {where}        }}
 """
+    if name in RESIDENTS:                        # the same for Muffy and Griffin (bar_married.py)
+        import romance
+        kinds_ = PLACE_KINDS[name]; mine = "Func03E(568) != 1" if name == "Muffy" else "Func03E(568) == 1"
+        wed = "".join(f"""            {'if' if i == 0 else 'else if'} {' || '.join(f'GetEntityLocation({place}) == {loc}' for loc in locs)}
+            {{
+    {choose("m" + kind)}            }}
+""" for i, (kind, locs) in enumerate(kinds_.items())) + f"""            else
+            {{
+    {choose("mhome")}            }}
+"""
+        married = "Func03E(371) == 2" if name == "Muffy" else f"Func03E({romance.FLAG[379]}) == 2"
+        at_home = "" if name == "Muffy" else f"""        if {mine} && Func03E({bar_married.CHOSEN_FLAG}) == 1 && {married} && GetEntityLocation(0) < {places.FIRST_PLACE}
+        {{
+{choose("wife")}        }}
+        else """
+        where = f"""{at_home or "        "}if {mine} && Func03E({bar_married.CHOSEN_FLAG}) == 1 && {married}
+        {{
+{choose("wbar")}        }}
+        else if {mine} && Func03E({bar_married.CHOSEN_FLAG}) == 1
+        {{
+{choose("engaged")}        }}
+        else if Func03E({bar.RIVAL_FLAG}) == 5
+        {{
+{wed}        }}
+        else
+        {{
+{where}        }}
+"""
     worth = lambda k: "".join(f"                case {c}\n                {{\n                    var_2 = {g[k]}\n                }}\n" for c, g in GIFTS[name].items())
     lumina = name == "Lumina"
     romance = name in ("Lumina", "Rock", "Muffy", "Griffin")   # a heart: Lumina's and Muffy's for the boy, Rock's and
@@ -851,7 +904,7 @@ def talk(name, place, rec, title, first_face):
     }}
 """
     out = f"""{consts}    var var_0, var_1, var_2, var_3, var_4
-{rock.entity(place) if name == "Rock" else ""}    var_0 = GetEntityFacing({place})
+{rock.entity(place) if name in ("Rock", *RESIDENTS) else ""}    var_0 = GetEntityFacing({place})
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
 {heart}    TalkOpen()
     Proc02D({title})
@@ -930,9 +983,19 @@ def talk(name, place, rec, title, first_face):
     var_2 = Func07F({rec})
     SetEntityFacing({place}, var_0)
 """
-    if name == "Rock":                           # where he is now: his place in the valley, Lumina's outside it (people.c's rock_out)
+    if name in ("Rock", *RESIDENTS):             # where he is now: his place in the valley, Lumina's outside it (people.c's rock_out)
         out = out.replace("    var var_0, var_1, var_2, var_3, var_4\n", "    var var_0, var_1, var_2, var_3, var_4, var_5\n")
         out = out.replace(f"GetEntityFacing({place})", "GetEntityFacing(var_5)").replace(f"SetEntityFacing({place},", "SetEntityFacing(var_5,")
+    if name in ("Rock", "Griffin"):              # the girl's husband, never asked what to call her (nickname.py)
+        from . import nickname; import romance
+        his = f"Func03E(568) == 1 && Func03E({CHOSEN_FLAG}) == 1 && Func03E({rock.CHOSEN_FLAG if name == 'Rock' else bar_married.CHOSEN_FLAG}) == 1 && Func03E({romance.FLAG[379]}) == 2"
+        i = out.index("    TalkOpen()\n")          # once var_3 (the heart shown or not) is set
+        out = out[:i] + nickname.at_talk(name, his, "var_5", title, (face(0), face(1))) + out[i:]
+        i = out.index("    var var_0"); out = out[:i] + nickname.consts(name, "ASK") + out[i:]
+    if name == "Muffy":                          # his wife, at home
+        import romance
+        i = out.index("    var_0 = GetEntityFacing(")
+        out = out[:i] + f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1 && Func03E(371) == 2 && GetEntityLocation(0) < {places.FIRST_PLACE}\n    {{\n        Proc038({romance.GODDESS})\n        exit\n    }}\n" + out[i:]
     if lumina:                                                            # his wife: the wife's talk (lumina_wife.py's copy of the Goddess's)
         import romance
         i = out.index("    var_0 = GetEntityFacing(")
@@ -980,6 +1043,10 @@ ROCK_BED = LUMINA_BED + 4                        # then Rock's, the girl's husba
 # (her husband Tim is away in Cute: no sprite), Kate and Hugh on the right; character.bin blocks), standing and walking as everyone's, after his bed
 CHURCH = (("Kate", 70), ("Hugh", 72), ("Ruby", 13))     # (Ruby's own, not her place's: a picture of its own colours)
 def church_anim(name): return ROCK_BED + 4 + 8 * [n for n, _ in CHURCH].index(name)
+MUFFY_ASLEEP = ROCK_BED + 4 + 8 * len(CHURCH)     # then Muffy's and Griffin's in bed, married to the farmer (phase 3)
+GRIFFIN_ASLEEP = MUFFY_ASLEEP + 4
+BRIDES = ("Muffy", "Lumina")                     # then in their wedding dresses (bride.py): standing, walking, kissing
+def bride_anim(name): return GRIFFIN_ASLEEP + 4 + 12 * BRIDES.index(name)
 BED_HEAD = 14                                    # rows of her front view in bed: her hair and face (as king.BED_HEAD)
 
 
@@ -1047,6 +1114,15 @@ def pictures():
         tiles += [(one, [x[32 * i:32 * i + 32] for i in range(16)]) for x in t]; pals.append(p); owner += [len(pals) - 1] * len(t)
         for base in (0, 4):
             for f in range(4): extra.append([(FRAME + first + cell, shown) for cell, shown in block[2][base + DS_FACING[f]] if cell < 12])
+    for name, at in (("Muffy", MUFFY_ASLEEP), ("Griffin", GRIFFIN_ASLEEP)):
+        assert ANIM + len(anims) + len(extra) == at
+        frame, colours = lumina_bed(name); tiles.append(frame); pals.append(colours); owner.append(len(pals) - 1)
+        extra += [[(FRAME + len(tiles) - 1, 0)] for _ in range(4)]
+    for name in BRIDES:
+        assert ANIM + len(anims) + len(extra) == bride_anim(name)
+        dressed, colours = bride.pictures(name, b, blocks[[p for p in PEOPLE if p[0] == name][0][2]], palette_row, BOX); first = len(tiles)
+        tiles += [(one, x) for x in dressed]; pals.append(colours); owner += [len(pals) - 1] * len(dressed)
+        extra += [[(FRAME + first + f, shown) for f, shown in a] for a in bride.ANIMS]
     return anims + extra, tiles, pals, owner
 BED_OWNER = 255
 
@@ -1087,24 +1163,50 @@ def data_header(anims, tiles, pals, owner, names):
     out.append("__attribute__((used)) const char *const ds_names[] = {" + ", ".join(f'"{n}"' for n in names) + "};\n")
     out.append("const u8 ds_king_head[] __attribute__((aligned(4))) = {" + ", ".join(map(str, king.head())) + "};\n")
     out.append("const u8 ds_lumina_head[] __attribute__((aligned(4))) = {" + ", ".join(map(str, lumina_head())) + "};\n")
-    out.append("const u8 ds_rock_head[] __attribute__((aligned(4))) = {" + ", ".join(map(str, lumina_head("Rock"))) + "};\n")
+    for name in ("Rock", "Muffy", "Griffin"):
+        out.append(f"const u8 ds_{name.lower()}_head[] __attribute__((aligned(4))) = {{" + ", ".join(map(str, lumina_head(name))) + "};\n")
     return "".join(out)
 
 
-HOME_DAY = {KING: "ds_king_home", "Lumina": "ds_lumina_home", "Rock": "ds_rock_home"}   # whose day may be the one at the farm
+HOME_DAY = {KING: "ds_king_home", "Lumina": "ds_lumina_home", "Rock": "ds_rock_home", "Muffy": "ds_muffy_home", "Griffin": "ds_griffin_home"}   # whose day may be the one at the farm
 
 
-def routines_header(talks):
+def rom_day(rom, at):
+    """a day of the ROM's (Day, Entry): [(minute, its path's address)]"""
+    n, e = places.u32(rom, at - 0x08000000), places.u32(rom, at - 0x08000000 + 4) - 0x08000000
+    return [(places.u32(rom, e + 8 * i), places.u32(rom, e + 8 * i + 4)) for i in range(n)]
+
+
+def work_day(rom, name, home):
+    """Griffin married to the farmer (Muffy stays home: Seth, 2026-12-26), a day the bar is open (people.c's ds_works; the DS games': "Well, I'll go to the
+    bar now", "Is your work already over?"): the farm's day (home: its address) till LEAVES, by the road from Vesta's to
+    the bar by 17:00, behind its counter till CLOSES, home again and to bed"""
+    theirs = rom_day(rom, home); bed = theirs[-1]; assert bed[0] >= CLOCK(20)
+    bar_ = (interiors.piece_of(2, *BAR_MAT)[0], *BAR_MAT); trail = trail_cell(); road = way(trail, bar_)
+    trip = walk_route(0, road, UP)[1]
+    go, at = walk_route(CLOCK(17) - trip, road, UP); go[-1] = (at, GRIFFIN_BAR)
+    back, end = walk_route(CLOSES, way(bar_, trail), RIGHT); back[-1] = (end, AWAY)
+    leaves = go[0][0] - 5
+    return [e for e in theirs if e[0] < leaves] + [(leaves, AWAY)] + go + back + [(end + 5, bed[1])]
+CLOSES = CLOCK(21)
+
+
+def routines_header(rom, talks):
     out, all_days, fests = ["static int ds_king_home(const u8 *g);\nstatic int ds_lumina_home(const u8 *g);\nstatic int ds_rock_home(const u8 *g);\n"
-                            "static int ds_rock_lumina(const u8 *g);\nstatic int ds_muffy_bar(const u8 *g);\nstatic int ds_griffin_bar(const u8 *g);\nstatic int ds_ruby_inn(const u8 *g);\n"], days(), festival_days()
+                            "static int ds_rock_lumina(const u8 *g);\nstatic int ds_muffy_bar(const u8 *g);\nstatic int ds_griffin_bar(const u8 *g);\nstatic int ds_ruby_inn(const u8 *g);\nstatic int ds_muffy_home(const u8 *g);\nstatic int ds_griffin_home(const u8 *g);\nstatic int ds_works(const u8 *g);\n"], days(), festival_days()
     wife = re.search(r"goddess_days\[2\] = \{ 0, (0x[0-9a-f]+) \}", (places.ROOT / "build/obj/husband_data.h").read_text())[1]
     for who, (name, place, _, _) in enumerate(PEOPLE):
         theirs = [(j, day) for n, j, day in fests if n == name]
         # FoMT's routine 1 on dry days, 2 when it rains or snows, 3 on their festivals (whatever the weather)
         own = len(all_days[name])                # dry, rain (and Lumina's Saturday)
-        for r, day in enumerate(list(all_days[name]) + [day for _, day in theirs], 1):
+        home = name in HOME_DAY                  # married: the Kappa's day at home (husband.py's special_days[2], people.c), the Goddess's
+        at_home = ("DS_HOME_DAY" if name in (KING, "Rock", "Griffin") else wife) if home else None
+        works = [work_day(rom, name, int(home_day_address(), 16))] if name == "Griffin" else []   # and at the bar
+        for r, day in enumerate(list(all_days[name]) + [day for _, day in theirs] + works, 1):
             paths = []
-            for i, (t, (loc, x, y, facing, *walking)) in enumerate(day):
+            for i, (t, at) in enumerate(day):
+                if isinstance(at, int): paths.append(f"{{ {t}, (const Path *){at:#x} }}"); continue      # the ROM's own
+                loc, x, y, facing, *walking = at
                 pts = walking[0] if walking else []
                 if pts:
                     out.append(f"static const short points_{who}_{r}_{i}[] = {{ " + ", ".join(f"{m}, {c}, {a}, 0" for m, c, a in pts) + " };\n")
@@ -1113,9 +1215,8 @@ def routines_header(talks):
             out.append(f"static const Entry entries_{who}_{r}[] = {{ {', '.join(paths)} }};\n")
             out.append(f"static const Day day_{who}_{r} = {{ {len(day)}, entries_{who}_{r} }};\n")
         n = own + 1 + len(theirs)
-        home = name in HOME_DAY                  # married: the Kappa's day at home (husband.py's special_days[2], people.c), the Goddess's
-        at_home = "DS_HOME_DAY" if name in (KING, "Rock") else wife
-        out.append(f"static const Day *const days_{who}[{n + home}] = {{ 0, " + ", ".join(f"&day_{who}_{r}" for r in range(1, n))
+        last = n + len(works)
+        out.append(f"static const Day *const days_{who}[{last + home}] = {{ 0, " + ", ".join(f"&day_{who}_{r}" for r in range(1, last))
                    + (f", (const Day *){at_home}" if home else "") + " };\n")
         # their day by the date (the date's byte 0x11 & 0x7F: season | day - 1 << 2, as the birthdays) and the weather
         tests = "".join(f" if (d == {FESTIVALS[j][2] | (FESTIVALS[j][3] - 1) << 2}) return {own + 1 + r};" for r, (j, _) in enumerate(theirs))
@@ -1125,9 +1226,9 @@ def routines_header(talks):
         if name == "Muffy": tests += f" if (ds_muffy_bar(g)) return 5; if (ds_weekday(g) == {WEDNESDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"   # (rain: 4)
         if name == "Ruby": tests += " if (ds_ruby_inn(g)) return 3;"
         if name == "Griffin": tests += f" if (ds_griffin_bar(g)) return 4; if (ds_weekday(g) == {WEDNESDAY}) return 3;"
-        if home: tests = f" if ({HOME_DAY[name]}(g)) return {n};" + tests
+        if home: tests = f" if ({HOME_DAY[name]}(g)) return {f'ds_works(g) ? {n} : {last}' if works else last};" + tests
         out.append(f"static u32 ds_select_{who}(const u8 *g) {{ u32 d = g[0x11] & 0x7F;{tests} return ds_select(g); }}\n")
-    out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select_{w}, {len(all_days[p[0]]) + 1 + sum(n == p[0] for n, _, _ in fests) + (p[0] in HOME_DAY)}, days_{w} }}" for w, p in enumerate(PEOPLE)) + "};\n")
+    out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select_{w}, {len(all_days[p[0]]) + 1 + sum(n == p[0] for n, _, _ in fests) + (p[0] in HOME_DAY) + (p[0] == "Griffin")}, days_{w} }}" for w, p in enumerate(PEOPLE)) + "};\n")
     out.append("const u8 ds_festival[DS_FESTIVALS] = {" + ", ".join(str(f[2] | (f[3] - 1) << 2) for f in FESTIVALS) + "};\n")
     out.append("static const u16 ds_talk[DS_PEOPLE] = {" + ", ".join(map(str, talks)) + "};\n")
     out.append("static const u8 ds_place[DS_PEOPLE] = {" + ", ".join(str(p[1]) for p in PEOPLE) + "};\n")
@@ -1204,15 +1305,20 @@ def add_people(rom, b):
     kings = king_scenes.add(b, PEOPLE[k][1], king_face(rom), NAME + k, ANIM + 8 * k, None)
     r = names.index("Rock")
     rocks = king_scenes.add(b, PEOPLE[k][1], face("Rock", 0), NAME + r, ANIM + 8 * r, None, rock.SCENE_LINES,
-                            lambda sid, text: rock.church(sid, text, face, NAME))
+                            lambda sid, text: rock.church(sid, text, face, NAME), name="Rock", glad=face("Rock", 1))
+    j = names.index("Griffin")                                            # and Griffin's (Seth, 2026-12-26, phase 3)
+    griffins = king_scenes.add(b, PEOPLE[k][1], face("Griffin", 0), NAME + j, ANIM + 8 * j, None, bar_married.SCENE_LINES,
+                               lambda sid, text: rock.church(sid, text, face, NAME, "Griffin", bar_married.PEWS, "Muffy"), name="Griffin", glad=face("Griffin", 1))
     for sid in king_scenes.STARTED:
-        pick = b.script(f"    if Func03E({rock.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({rocks[sid]})\n    }}\n"
+        pick = b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({griffins[sid]})\n    }}\n"
+                        f"    else if Func03E({rock.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({rocks[sid]})\n    }}\n"
                         f"    else\n    {{\n        Proc038({kings[sid]})\n    }}\n")
         b.wraps[romance.SCRIPT[sid]] = (CHOSEN_FLAG, pick)
     global LUMINA_FEATHER, ROCK_FEATHER                                   # Lumina for the boy (Seth, 2026-12-23): lumina.py
     who = (face, lambda who: NAME + names.index(who), lambda who: PEOPLE[names.index(who)][1])
     # her second: the morning dispatcher's (and Rock's and Lumina's wedding, rock.py, in front of it: the same flag says either)
-    wc, wbody = rock.wedding(*who); visit = lumina.visit(*who, "MOVED(983)")
+    wc, wbody = rock.wedding(*who); wc2, wbody2 = bar_married.wedding(*who); wc += wc2; wbody += wbody2
+    visit = lumina.visit(*who, "MOVED(983)")
     i = visit.index("    var var_0, var_9\n") + len("    var var_0, var_9\n")
     b.wraps[983] = (lumina.VISIT_FLAG, b.script(wc + visit[:i] + wbody + visit[i:]))
     ROCK_FEATHER = b.script(rock.feather(*who))
@@ -1220,8 +1326,14 @@ def add_people(rom, b):
     m, g = (b.script(bar.feather(n, *who)) for n in ("Muffy", "Griffin"))
     BAR_FEATHERS = (m, g, b.script(bar.counter_feather(m, g, who[2])))
     k = names.index("Lumina")                                             # her wedding, their life: the Goddess's, with her
-    lumina_wife.add(b, {56: face("Lumina", 0), 57: face("Lumina", 1), 58: face("Lumina", 3)}, NAME + k, PEOPLE[k][1],
-                    ANIM + 8 * k, ANIM + 8 * k + 4, lumina.FLAG, LUMINA_BED)
+    m, g = names.index("Muffy"), names.index("Griffin")                   # or Muffy (Seth, 2026-12-26, phase 3)
+    lumina_wife.add(b, dict(faces={56: face("Lumina", 0), 57: face("Lumina", 1), 58: face("Lumina", 3)}, title=NAME + k, place=PEOPLE[k][1],
+                            stand=ANIM + 8 * k, walk=ANIM + 8 * k + 4, bed=LUMINA_BED,
+                         change=lambda n, src: bar_married.church(src, "Lumina", face("Romana", 0), NAME + names.index("Romana"), face("Lumina", 1)) if n == "wedding" else src),
+                    dict(faces={56: face("Muffy", 0), 57: face("Muffy", 1), 58: face("Muffy", 3)}, title=NAME + m, place=PEOPLE[k][1],
+                         stand=ANIM + 8 * m, walk=ANIM + 8 * m + 4, bed=MUFFY_ASLEEP, of=bar_married, person=RECORD["Muffy"],
+                         change=lambda n, src: bar_married.church(src, "Muffy", face("Griffin", 1), NAME + g, face("Muffy", 1)) if n == "wedding"
+                         else bar_married.bedtime(src) if n == "bed" else src))
     chokers = {}
     for (i, kind, to), n in valley.SCRIPTS.items():                       # her third: the ways into the big tree's place
         if kind in ("water", "step", "trail") or to[0] != 17: continue
@@ -1287,7 +1399,7 @@ def install(rom, space, talks):
     n_faces = add_faces(rom, space)
     anims, tiles, pals, owner = pictures()
     (d / "people_data.h").write_text(data_header(anims, tiles, pals, owner, [p[0] for p in PEOPLE]))
-    (d / "people_routines.h").write_text(routines_header(talks))
+    (d / "people_routines.h").write_text(routines_header(rom, talks))
     (d / "people_spring.h").write_text(spring_header())
     old = {}
     assert [p[0] for p in PEOPLE][-2:] == ["Rock", KING]            # people.c: the last one is the King (his love, his name), Rock before him

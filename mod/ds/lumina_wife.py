@@ -3,7 +3,7 @@ has said yes (lumina.FLAG) the boy is engaged to the Harvest Goddess's place (fl
 FoMT's own wedding, wife's days and family are the Goddess's (goddess.py); each of her scripts is wrapped (places.Builder's
 wraps) so that, Lumina chosen, a copy plays instead: the same scene made by goddess.py with Lumina's lines (HMDS's own
 where it has them: her married talk, script 1226, and its wedding, 216) and her look, portraits and name."""
-import re
+import re, sys
 import goddess, romance
 from . import dstext, places
 
@@ -50,8 +50,9 @@ def text():
 def scene_lines():
     """lines of the Goddess's scenes that are hers alone (her consts in mod/gen's copies): Lumina's"""
     return {
-        "wedding": {"MESSAGE_0": own(r"You are marrying\r\nLumina!!\r\nCongratulations!\x05"),
-                    "PROMISE": L(2, k=WEDDING), "MESSAGE_1": L(5, k=WEDDING), "MESSAGE_3": L(9, k=WEDDING),
+        "wedding": {"MESSAGE_0": "", "PROMISE": "", "MESSAGE_1": L(5, k=WEDDING),       # (Carter's: bar_married.CHURCH_LINES)
+                    "MESSAGE_2": own(r"Congratulations, Lumina.\r\nPlease look after my\r\ngranddaughter, \xFF!.\x05"),   # Romana's (mine: HMDS has none)
+                    "MESSAGE_3": L(9, k=WEDDING),
                     "MESSAGE_15": own(r"Grandma and Sebastian\r\nwill be fine without me.\x05\x0CFrom now on, I'm going to\r\nlive right here with you!\x05"),
                     "MESSAGE_16": own(r"It's smaller than the\r\nVilla, but it feels so\r\nwarm here.\x05"),
                     "MESSAGE_17": L(11, k=WEDDING)},
@@ -117,30 +118,31 @@ FALL_CALM = "\n    SetEntityFacing(0, 3)\n    Proc037(90)\n"
 GODDESS_WORDS = re.compile(r"(?i)goddess|my spring|magic|sprite|offering|three hundred|float")
 
 
-def sources():
+def sources(of=None, change=None):
     """{(table number, name): Lumina's copy}: the Goddess's scenes as installed (mod/gen's, made by gen_scripts.py from
-    goddess.py and rings.py) with Lumina's lines for goddess.TEXT's keys and SCENE_LINES, and her daily talk (goddess.talk)"""
-    hers, out = text(), {}
+    goddess.py and rings.py) with Lumina's lines for goddess.TEXT's keys and SCENE_LINES, and her daily talk (goddess.talk); of: another's text(), scene_lines(), clinic_lines()
+    (bar_married.py: Muffy's); change(name, src): another's own changes"""
+    of = of or sys.modules[__name__]; hers, out = of.text(), {}
     for f in sorted((ROOT / "mod/gen").glob("*_goddess_*.mary")):
         out[int(f.name[:4]), f.stem[13:]] = f.read_text(encoding="latin-1")
     keep = dict(goddess.TEXT); goddess.TEXT.clear(); goddess.TEXT.update(hers)
     try: out[romance.GODDESS, "talk"] = goddess.talk(romance.GODDESS, romance.GODDESS_NAMED)
     finally: goddess.TEXT.clear(); goddess.TEXT.update(keep)
-    news = next(k for k in out if k[1] == "news"); out[news] = clinic(news[0], clinic_lines())
+    news = next(k for k in out if k[1] == "news"); out[news] = clinic(news[0], of.clinic_lines())
     for (sid, name), src in out.items():
         if name == "fall": src, n = FALL_MAGIC.subn(FALL_CALM, src); assert n == 1
-        lines = {**{k: v for k, v in hers.items() if goddess.TEXT.get(k) != v}, **scene_lines().get(name, {})}
+        lines = {**{k: v for k, v in hers.items() if goddess.TEXT.get(k) != v}, **of.scene_lines().get(name, {})}
         src = re.sub(r'(?m)^    const (\w+) = "(.*)"$', lambda m: f'    const {m[1]} = "{lines.get(m[1], m[2])}"', src)
         for k, v in re.findall(r'(?m)^    const (\w+) = "(.*)"$', src):
             assert not GODDESS_WORDS.search(v), (name, k, v)              # nothing left that only she would say
-        out[sid, name] = src
+        out[sid, name] = change(name, src) if change else src
     return out
 
 
 ENTITY = r"SetEntityPosition|SetEntityAnim|SetEntityFacing|GetEntityFacing|GetEntityLocation|GetEntityX|GetEntityY|Proc00A|Proc00C|Proc00F|Proc011|Proc008"
 
 
-def skin(src, faces, title, place, stand, walk, bed=None):
+def skin(src, faces, title, place, stand, walk, bed=None, person=None):
     """the Goddess in src made Lumina: her entity (31) Lumina's own (place: our pictures are only for our people's), her
     portraits faces {56, 57, 58: Lumina's}, her name title, her standing and walking pictures, bed her picture in bed (people.lumina_bed);
     the person 31 (love, talked today) stays: people.c's love of 31 is Lumina's once she has said yes"""
@@ -151,7 +153,7 @@ def skin(src, faces, title, place, stand, walk, bed=None):
     partner = set(re.findall(rf"(?m)^ *(var_\d+) = {place}$", src))
     for v in partner: src = src.replace(f"Proc02D({v})", f"Proc02D({title})")
     src = re.sub(r"(?m)^ *Proc032\((?:31|var_\d+)\)\n", "", src).replace("Proc032(31)\n", "")   # no heart for a wife
-    src = src.replace("Func07E(31)", f"Func07E({place})")                       # her birthday (people.c's, by her place)
+    src = src.replace("Func07E(31)", f"Func07E({person or place})")             # her birthday (people.c's, by her place or record)
     src = re.sub(r"Proc030\((5[678])\)", lambda m: f"Proc030({faces[int(m[1])]})", src)
     src = re.sub(r"(?m)^( *var_[3-9] = )(5[678])$", lambda m: f"{m[1]}{faces[int(m[2])]}", src)   # goddess.partner's
     src = src.replace("Proc02D(31)", f"Proc02D({title})")
@@ -177,12 +179,23 @@ def facing(src, place, stand):
     return "\n".join(out)
 
 
-def add(b, faces, title, place, stand, walk, flag, bed=None):
-    """b: places.Builder; Lumina's copies wrapped in front of the Goddess's scripts, played while flag (lumina.FLAG) is 1"""
-    for (sid, name), src in sources().items():
-        body = src[src.index("{\n", src.index("script ")) + 2:src.rindex("}")]
-        b.wraps[sid] = (flag, b.script(skin(body, faces, title, place, stand, walk, bed)))
+MOVES = re.compile(r"(?m)^( *)(Proc016\(.*\)\n(?: *Proc06B\(\)\n)?)")
+
+
+def add(b, hers, muffy):
+    """b: places.Builder; the Goddess's scripts wrapped (bar_married.WIFE_FLAG: the boy's is Lumina or Muffy): hers and muffy:
+    each skin()'s arguments (faces .. bed), Muffy's with "of", "change" and "person" besides"""
+    from . import bar_married
+    of, change, person = (muffy.pop(k) for k in ("of", "change", "person")); change_ = hers.pop("change")
+    body = lambda src: src[src.index("{\n", src.index("script ")) + 2:src.rindex("}")]
+    lumina_, muffy_ = sources(change=change_), sources(of, change); assert lumina_.keys() == muffy_.keys()
+    pick = lambda l, m: b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({m})\n    }}\n    else\n    {{\n        Proc038({l})\n    }}\n")
+    for key in lumina_:
+        # Muffy is in Lumina's place outside the valley only from a frame or so after a place is made (people.c's ds_guests):
+        # a moment after each move, as the King's (king_scenes.source)
+        m = MOVES.sub(lambda m: f"{m[1]}{m[2]}{m[1]}Proc037(12)\n", skin(body(muffy_[key]), person=person, **muffy))
+        b.wraps[key[0]] = (bar_married.WIFE_FLAG, pick(b.script(skin(body(lumina_[key]), **hers)), b.script(m)))
     # the Goddess at her spring (romance.SPRING: her married answers when flag 371 says the boy is married, as it does with
     # Lumina): as she answers any farmer married to someone else (Seth, 2026-12-23: she spoke as his wife)
     for sid in (romance.SPRING, *romance.STAND_INS):         # and 571, the number the game calls (build.py: SPRING's copied there)
-        b.wraps[sid] = (flag, b.script(f"    Proc038({romance.SPRING + 1})\n"))
+        b.wraps[sid] = (bar_married.WIFE_FLAG, b.script(f"    Proc038({romance.SPRING + 1})\n"))

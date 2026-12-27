@@ -38,8 +38,8 @@ LINES = {
 }
 
 
-def source(sid, face, title, lines=None, fix=None):
-    from . import king
+def source(sid, face, title, lines=None, fix=None, name="King", glad=None):
+    from . import king, nickname
     text = (ROOT / f"analysis/scripts/mfomt/{sid:04}.mary").read_text(encoding="latin-1")
     text = re.sub(r"\n *case \n *\{\n *\}", "", text)                   # the decompiler's empty case (no number, no body)
     for old, new in romance.EDITS.get(sid, []):                          # the Kappa's: he stays at the farm (special.EDITS)
@@ -48,6 +48,7 @@ def source(sid, face, title, lines=None, fix=None):
         if not t.endswith("birthday"): king.check(t)
         text, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', text); assert k == 1, (sid, n)
     assert "Kappa" not in "".join(re.findall(r'(?m)^    const .*$', text)), sid
+    if sid == 860: text = nickname.in_wedding(text, name, title, (face, glad or face))
     if fix: text = fix(sid, text)                                        # another's own changes (Rock's church: rock.church)
     # a moment after each move to another place (Proc016, and Proc06B with it) before the scene puts him: people.c swaps him into
     # Lumina's place a frame after the place is made (ds_guests), and the scene would put her there instead (the wedding: no King)
@@ -59,19 +60,20 @@ def source(sid, face, title, lines=None, fix=None):
     return text.replace(f"Proc030({KAPPA_FACE})", f"Proc030({face})").replace(f"Proc02D({KAPPA_NAME})", f"Proc02D({title})")
 
 
-def add(b, place, face, title, stand, chosen, lines=None, fix=None):
+def add(b, place, face, title, stand, chosen, lines=None, fix=None, name="King", glad=None):
     """his scenes into the builder b: place, face, title, stand: his place, portrait, name, standing animation; chosen: the
     flag of her having chosen him (None: not wrapped here: people.py's dispatch between his and Rock's); lines: another's
-    (Rock's, rock.SCENE_LINES) instead of his; fix(sid, text): another's changes to a scene's text"""
-    from . import people
+    (Rock's, rock.SCENE_LINES) instead of his; fix(sid, text): another's changes to a scene's text; name, glad: whose question of a nickname (nickname.py), and his
+    pleased portrait for it"""
+    from . import nickname, people
     numbers = {sid: b.script() for sid in SCENES}
     maps = {"entity": lambda v: place if v == KAPPA_ENTITY else special.ENTITY.get(v, v),
             "person": lambda v: special.ENTITY.get(v, v),            # 98, the Kappa's records: his once she has chosen him
-            "flag": lambda v: romance.FLAG.get(v, v if v < 56 else romance.ZERO),
+            "flag": lambda v: nickname.ASKED if v == nickname.SCENE_ASKED else romance.FLAG.get(v, v if v < 56 else romance.ZERO),
             "anim": lambda v: stand if v == KAPPA_STAND else v if v >= people.ANIM else romance.ANIM.get(v),   # (ours: as they are)
             "article": lambda v: romance.ARTICLE.get(v), "script": lambda v: numbers.get(v, romance.SCRIPT.get(v, 0))}
     for sid in SCENES:
-        parts = typos.fix("mfomt", sid, girl_text.chunks(romance.compile_text(source(sid, face, title, lines, fix)), 0))   # as her_script
+        parts = typos.fix("mfomt", sid, girl_text.chunks(romance.compile_text(source(sid, face, title, lines, fix, name, glad)), 0))   # as her_script
         gaps = set(); parts = translate.translate(parts, maps, lambda k, v: gaps.add((k, v)))
         assert not {g for g in gaps if not str(g[1]).startswith("computed")}, (sid, gaps)
         b.raw[numbers[sid]] = translate.pack(parts)

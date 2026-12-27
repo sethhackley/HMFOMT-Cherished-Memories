@@ -628,28 +628,32 @@ GONE = (37, 38, 39, 42)                          # the church gives these entiti
                                                  # FoMT's townspeople's entities (34 is one) are not for this: the game hung
 
 
-def church(sid, text, face, name):
-    """the Kappa's scene text sid (as king_scenes.source has it) changed for him"""
+def church(sid, text, face, name, groom="Rock", pews=PEWS, guest="Ruby"):
+    """the Kappa's scene text sid (as king_scenes.source has it) changed for him (or another groom, his pews and who says the "Congratulations.")"""
     import re
     from . import people
     if sid != 860: return text
     k = {n: i for i, (n, *_) in enumerate(people.PEOPLE)}
     anim = lambda n: people.church_anim(n) if n in dict(people.CHURCH) else people.ANIM + 8 * k[n]
-    for e, n in PEWS.items():
+    for e, n in pews.items():
         text, c = re.subn(rf"SetEntityAnim\({e}, \d+\)", f"SetEntityAnim({e}, {anim(n)})", text); assert c >= 2, (e, c)
         text, c = re.subn(rf"(?m)^ *Proc0(80|83|15)\({e}(, \d+)*\)\n", "", text); assert c == 6, (e, c)   # not the sprites'
                                                  # hops and sparkle away (on these pictures: others', sparkling, 2026-12-24)
     edits = [("SetEntityFacing(32, 3)\n    Proc011(0, 1, 0)\n    Proc037(60)\n", "SetEntityFacing(32, 3)\n"),   # (the Kappa's puzzled farmer)
              ("TalkMessage(MESSAGE_1)\n    TalkClose()\n",                            # over to her and back, as theirs
-              f"TalkMessage(MESSAGE_1)\n    TalkClose()\n    SetEntityAnim(32, {anim('Rock') + 4})\n    Proc008(32, 184, 1)\n"
-              f"    Proc00C(32)\n    SetEntityAnim(32, {anim('Rock')})\n    Proc011(0, 1, 0)\n    Proc037(90)\n"
-              f"    SetEntityAnim(32, {anim('Rock') + 4})\n    Proc008(32, 168, 1)\n    Proc00C(32)\n    SetEntityAnim(32, {anim('Rock')})\n"
+              f"TalkMessage(MESSAGE_1)\n    TalkClose()\n    SetEntityAnim(32, {anim(groom) + 4})\n    Proc008(32, 184, 1)\n"
+              f"    Proc00C(32)\n    SetEntityAnim(32, {anim(groom)})\n    Proc011(0, 1, 0)\n    Proc037(90)\n"
+              f"    SetEntityAnim(32, {anim(groom) + 4})\n    Proc008(32, 168, 1)\n    Proc00C(32)\n    SetEntityAnim(32, {anim(groom)})\n"
               f"    SetEntityFacing(32, 3)\n    Proc037(60)\n"),
-             ("Proc030(48)\n    Proc02D(39)\n", f"Proc030({face('Ruby', 0)})\n    Proc02D({name + k['Ruby']})\n")]
+             ("Proc030(48)\n    Proc02D(39)\n", f"Proc030({face(guest, 1 if guest == 'Muffy' else 0)})\n    Proc02D({name + k[guest]})\n")]
     for old, new in edits:
         assert text.count(old) == 1, old; text = text.replace(old, new)
     for e in GONE:                               # the Harvest Sprites not there: put away, no more of them (they took the
                                                  # rows; and came back for its hops at the end)
         text, c = re.subn(rf"(?m)^ *(?!SetEntityPosition)\w+\({e}(, [^)]*)?\)\n", "", text); assert c >= 3, (e, c)
         text, c = re.subn(rf"(?m)^( *)(SetEntityPosition\({e}, .*\)\n)", lambda m: m[1] + m[2] + f"{m[1]}Proc00F({e})\n", text); assert c == 1, e
-    return text
+    for e in pews:                               # and the guests not the sprites' entities either, which twinkle now and then whatever their
+        text = re.sub(rf"\b(\w+\()({e})(?=[,)])", lambda m: m[1] + str(PEW_ENTITY[e]) if m[1] in ("SetEntityPosition(", "SetEntityAnim(", "SetEntityFacing(") or m[1].startswith("Proc00") else m[0], text)
+    end = "\n    Proc034(1, 1)\n"; assert text.count(end) == 1   # picture, but FoMT's for these pews; given back to their own day once the scene is dark
+    return text.replace(end, end + "".join(f"    Proc00F({PEW_ENTITY[e]})\n    Proc083({PEW_ENTITY[e]})\n" for e in pews))
+PEW_ENTITY = {36: 13, 40: 11, 41: 10}            # Thomas, and the parents of FoMT's bride of 0064
