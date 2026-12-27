@@ -43,11 +43,11 @@ void ds_frame(u32 *out, u32 k) {
     out[6] = 0; *(u16 *)(out + 7) = 0;
 }
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_anim_hook\nds_anim_hook:\n"
-        " ldr r3, =" STR(DS_ANIM) "\n subs r3, r2, r3\n cmp r3, #" STR(DS_ANIMS) "\n bhs 1f\n"
+        " ldr r3, =" STR(DS_ANIM) " + " STR(DS_ANIMS) "\n cmp r2, r3\n bhs 1f\n ldr r3, =" STR(DS_ANIM) "\n subs r3, r2, r3\n bcc 1f\n"
         " push {r0, lr}\n adds r1, r3, #0\n bl ds_anim\n pop {r0}\n pop {r3}\n bx r3\n"
         "1: ldr r3, =" STR(OLD_ANIM) "\n bx r3\n.ltorg\n"
         ".thumb_func\n.global ds_frame_hook\nds_frame_hook:\n"
-        " ldr r3, =" STR(DS_FRAME) "\n subs r3, r2, r3\n cmp r3, #" STR(DS_FRAMES) "\n bhs 1f\n"
+        " ldr r3, =" STR(DS_FRAME) " + " STR(DS_FRAMES) "\n cmp r2, r3\n bhs 1f\n ldr r3, =" STR(DS_FRAME) "\n subs r3, r2, r3\n bcc 1f\n"
         " push {r0, lr}\n adds r1, r3, #0\n bl ds_frame\n pop {r0}\n pop {r3}\n bx r3\n"
         "1: ldr r3, =" STR(OLD_FRAME) "\n bx r3\n.ltorg\n");
 

@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import functools, re, struct, subprocess
-from . import bar, bar_married, bride, chara, cute, dstext, faces, festivals, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley
+from . import bar, bar_married, bride, chara, cute, dstext, ducks, faces, festivals, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -1054,6 +1054,7 @@ MUFFY_ASLEEP = ROCK_BED + 4 + 8 * len(CHURCH)     # then Muffy's and Griffin's i
 GRIFFIN_ASLEEP = MUFFY_ASLEEP + 4
 BRIDES = ("Muffy", "Lumina")                     # then in their wedding dresses (bride.py): standing, walking, kissing
 def bride_anim(name): return GRIFFIN_ASLEEP + 4 + 12 * BRIDES.index(name)
+DUCK_ANIM = GRIFFIN_ASLEEP + 4 + 12 * len(BRIDES)     # then the ducks' (ducks.py)
 BED_HEAD = 14                                    # rows of her front view in bed: her hair and face (as king.BED_HEAD)
 
 
@@ -1130,6 +1131,9 @@ def pictures():
         dressed, colours = bride.pictures(name, b, blocks[[p for p in PEOPLE if p[0] == name][0][2]], palette_row, BOX); first = len(tiles)
         tiles += [(one, x) for x in dressed]; pals.append(colours); owner += [len(pals) - 1] * len(dressed)
         extra += [[(FRAME + first + f, shown) for f, shown in a] for a in bride.ANIMS]
+    assert ANIM + len(anims) + len(extra) == DUCK_ANIM
+    more, drawn, colours = ducks.pictures(FRAME + len(tiles), DS_FACING)
+    extra += more; tiles += drawn; pals.append(colours); owner += [len(pals) - 1] * len(drawn)
     return anims + extra, tiles, pals, owner
 BED_OWNER = 255
 

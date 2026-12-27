@@ -1,0 +1,174 @@
+// Ducks (Seth, 2026-12-26; mod/ds/ducks.py): a duck is one of the coop's chickens whose spot is marked in the save's tail
+// (savetail.py), so FoMT's own engine feeds, ages, heals, sells and saves it. What differs is here: its pictures, its eggs
+// (three foods after FoMT's 171), the ducklings its eggs hatch, and buying one (a script's flags).
+typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef signed char s8;
+#define F(type, at) ((type)((at) | 1))
+#define NOW_GAME (*(u8 *volatile *)0x03000CE0)
+#define COOP(g) ((g) + 0x410)
+#define STR_(x) #x
+#define STR(x) STR_(x)
+enum { SPOTS = 8, HENS = 0x18 + 4, HEN = 48, EGGS = 0x198, HATCHERS = 0x1D8, NOWHERE = 0x234, IN_COOP = 0x11 };
+
+typedef struct { u8 ducks, eggs, hatching, held, taken, bought; } Ducks;       // bits by spot; bits by incubator; the item a
+#define D(g) ((Ducks *)((g) + DUCKS_AT))                                       // script last asked about, the egg last picked up, 1 + a new duck's spot
+
+static u32 capacity(const u8 *coop) { return F(u32 (*)(const u8 *), 0x0800C570)(coop); }
+static u8 *hen(u8 *coop, u32 i) { return F(u8 *(*)(u8 *, u32), 0x0800C894)(coop, i); }
+static u32 stage(const u8 *hen_) { return F(u32 (*)(const u8 *), 0x0809BCAC)(hen_); }
+static int in_coop(const u8 *coop) { u8 *g = NOW_GAME; return g && coop == COOP(g); }
+
+static int is_duck(const u8 *hen_) {
+    u8 *g = NOW_GAME;
+    if (!g) return 0;
+    u32 o = hen_ - (COOP(g) + HENS);
+    return o < SPOTS * HEN && D(g)->ducks >> o / HEN & 1;
+}
+
+// --- its pictures (people.py's animations): FoMT's five things a hen does, by age
+u32 duck_anim(u8 *entity, u32 doing) {                                         // 08022980
+    static const u16 duckling[5] = { 0, 4, 0, 0, 0 }, duck[5] = { 8, 12, 16, 24, 20 };
+    const u8 *h = *(u8 **)(entity + 0x34); u32 s = stage(h);
+    if (is_duck(h)) return DUCK_ANIM + (s ? duck : duckling)[doing];
+    return ((const u16 *)0x080F0A68)[5 * s + doing];
+}
+__attribute__((used)) static void duck_carried(u8 *e, u8 *item) {              // 0802A714: the hen over the farmer's head
+    const u8 *h = hen(COOP(NOW_GAME), F(u32 (*)(u8 *), 0x0800F344)(item)); u32 s = stage(h);
+    u32 anim = is_duck(h) ? DUCK_ANIM + (s ? 26 : 2) : s ? 0x734 : 0x73D;
+    void **scene = **(void ****)e;
+    void *sprites = (*(void *(**)(void *))((u8 *)*scene + 0x68))(scene);
+    F(void (*)(void *, void *, u32), 0x0805E850)(e + 0xB4, sprites, anim);
+    e[0xC8] = 1; e[0xCA] = 0; e[0xCB] = 1;
+}
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_carried_hook\nduck_carried_hook:\n"
+        " movs r0, r5\n movs r1, r4\n bl duck_carried\n ldr r3, =0x0802A7CB\n bx r3\n.ltorg\n");
+
+// --- the spots: a hen put in one is a hen until said otherwise
+#define OLD(name, first, back) __asm__(".syntax unified\n.thumb\n.thumb_func\n.global " #name "\n" #name ":\n" first "\n ldr r3, =" #back "\n bx r3\n.ltorg\n");
+int old_insert(u8 *coop, const u8 *new_);
+OLD(old_insert, " push {r4, r5, r6, lr}\n adds r5, r0, #0\n adds r6, r1, #0\n movs r1, #0", 0x0800C8C5)
+int duck_insert(u8 *coop, const u8 *new_) {                                    // 0800C8BC
+    int i = old_insert(coop, new_);
+    if (i >= 0 && in_coop(coop)) D(NOW_GAME)->ducks &= ~(1 << i);
+    return i;
+}
+
+// --- the eggs: each morning's as its hen; the one picked up; the one put in an incubator
+void old_day(u8 *coop);
+OLD(old_day, " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8", 0x0800C9F5)
+void duck_day(u8 *coop) {                                                      // 0800C9EC
+    old_day(coop);
+    if (!in_coop(coop)) return;
+    Ducks *d = D(NOW_GAME);
+    for (u32 i = 0; i < capacity(coop); i++) {
+        const u8 *h = hen(coop, i);
+        if (h && F(u8 (*)(const u8 *), 0x0809BCC0)(h)) d->eggs = (d->eggs & ~(1 << i)) | (d->ducks & 1 << i);
+    }
+}
+void duck_egg_gone(u8 *coop, u32 i) {                                          // 0800C9B8, all of it
+    if (i >= capacity(coop)) return;
+    u16 *at = (u16 *)(coop + EGGS + 8 * i); *at = (*at & ~0x3FF) | NOWHERE;
+    if (!in_coop(coop)) return;
+    Ducks *d = D(NOW_GAME); d->taken = d->eggs >> i & 1; d->eggs &= ~(1 << i);
+}
+void duck_egg_food(u8 *food, u32 id) {                                         // the food made of it, right after (two places)
+    u8 *g = NOW_GAME;
+    if (g && D(g)->taken) { D(g)->taken = 0; id = DUCK_EGG + (id - 15 < 2 ? id - 15 : 2); }
+    F(void (*)(u8 *, u32), 0x0800DCA8)(food, id);
+}
+static u32 as_hens(u32 id) { return id - DUCK_EGG < 3 ? id - DUCK_EGG + 15 : id; }
+u32 duck_food_asked(const u8 *food) {                                          // what a script is told is in hand: a hen's egg
+    u8 *g = NOW_GAME; if (g) D(g)->held = *food - DUCK_EGG < 3u;
+    return as_hens(*food);
+}
+u32 duck_food_plain(const u8 *food) { return as_hens(*food); }                 // the hot spring
+u8 *old_product(u8 *product, u32 food);
+OLD(old_product, " push {r4, lr}\n sub sp, #4\n adds r4, r0, #0\n str r1, [sp]", 0x0800E105)
+u8 *duck_product(u8 *product, u32 food) { return old_product(product, (food & ~0xFF) | as_hens(food & 0xFF)); }   // shipped, as a hen's
+
+void duck_incubate(u8 *coop, u32 i) {                                          // 0800C994, all of it
+    if (i >= F(u32 (*)(const u8 *), 0x0800C660)(coop)) return;
+    F(void (*)(u8 *), 0x0800CD78)(coop + HATCHERS + 4 * i);
+    if (!in_coop(coop)) return;
+    Ducks *d = D(NOW_GAME); d->hatching = (d->hatching & ~(1 << i)) | (d->held ? 1 << i : 0); d->held = 0;
+}
+int old_hatch(u8 *coop, u32 i);
+OLD(old_hatch, " push {r4, r5, r6, r7, lr}\n mov r7, sb\n mov r6, r8\n push {r6, r7}", 0x0800CBD5)
+int duck_hatch(u8 *coop, u32 i) {                                              // 0800CBCC
+    int at = old_hatch(coop, i);
+    if (at >= 0 && in_coop(coop)) {
+        Ducks *d = D(NOW_GAME);
+        if (d->hatching >> i & 1) { d->ducks |= 1 << at; d->hatching &= ~(1 << i); }
+    }
+    return at;
+}
+
+// --- how it is shown elsewhere: the egg on the floor, the little head in the lists, the naming screen's title
+extern const u8 duck_heads[2][160];                                            // ducks.py's: 128 bytes of tiles, 32 of colours; duckling, duck
+__attribute__((used)) static u32 egg_icon(const u8 *egg) {                     // 08037D42: the thing on the floor, by where it is
+    u8 *g = NOW_GAME;
+    if (g) for (u32 i = 0; i < SPOTS; i++) {
+        const u16 *at = (const u16 *)(COOP(g) + EGGS + 8 * i); u32 size = at[3] & 7;
+        if (D(g)->eggs >> i & 1 && (at[0] & 0x3FF) == *(const u16 *)(egg + 4)
+            && (u16)(at[0] >> 10 | at[1] << 6) == *(const u16 *)(egg + 10) && (u16)(at[1] >> 10 | at[2] << 6) == *(const u16 *)(egg + 14))
+            return size == 0 ? DUCK_ICON_S : size == 1 ? DUCK_ICON_M : DUCK_ICON_L;
+    }
+    return 125;
+}
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_egg_icon_hook\nduck_egg_icon_hook:\n"           // r7: its picture, whose first word it is; r3: where to go on
+        " push {r0, r1, r3, lr}\n ldr r0, [r7]\n bl egg_icon\n movs r2, r0\n ldr r0, [sp, #12]\n mov lr, r0\n pop {r0, r1, r3}\n add sp, #4\n bx r3\n");
+static const u8 *head(const u8 *hen_, const u8 *hens) { return is_duck(hen_) ? duck_heads[stage(hen_) != 0] : hens; }
+void duck_row(void *list, u32 row, const u8 *hen_, const u8 *tiles, const u8 *colours) {                      // 080643A8: the farm's list
+    const u8 *t = head(hen_, tiles);
+    F(void (*)(void *, u32, const u8 *, const u8 *, const u8 *), 0x08063EB8)(list, row, hen_, t, t == tiles ? colours : t + 128);
+}
+__attribute__((used)) static void list_head(const u8 *hen_, const u8 **picture) {                             // [2]: the tiles, already the hen's; [3]: colours
+    picture[2] = head(hen_, picture[2]); picture[3] = picture[2] + 128;        // (FoMT's own lie so too)
+}
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_page_hook\nduck_page_hook:\n"                   // 0806B650, 0806B66A: a hen's own page
+        " push {lr}\n mov r0, r9\n ldr r1, [sp, #0x2C0]\n bl list_head\n pop {r1}\n bx r1\n"
+        ".thumb_func\n.global duck_sell_hook\nduck_sell_hook:\n"                                            // 0807B416: the shop's list
+        " push {lr}\n ldr r0, [sp, #0x54]\n add r1, sp, #16\n bl list_head\n pop {r1}\n bx r1\n"
+        ".thumb_func\n.global duck_row_hook\nduck_row_hook:\n movs r2, r4\n b duck_row\n"                       // (r2 brought us here)
+        ".thumb_func\n.global duck_title_hook\nduck_title_hook:\n movs r3, r5\n b duck_title\n");          // 080A3D68: r5: the naming's job
+void *duck_title(void *text, const char *title, u32 z, const u8 *job) {
+    if (*(const u32 *)(job + 12) == 3 && is_duck(hen(COOP(*(u8 *const *)(job + 8)), job[16]))) title = "Duck's";
+    return F(void *(*)(void *, const char *, u32), 0x08007078)(text, title, z);
+}
+
+// --- for the scripts (ducks.py)
+static u32 room(u8 *coop) {                                                    // spots neither taken nor waited for by an egg
+    u32 n = capacity(coop) - F(u32 (*)(const u8 *), 0x0800C630)(coop), k = 0;
+    for (u32 i = 0; i < 2; i++) k += F(u8 (*)(const u8 *, u32), 0x0800C678)(coop, i);
+    return n > k ? n - k : 0;
+}
+static void buy(u8 *g) {                                                       // as FoMT's shop: a grown one, in the coop
+    __attribute__((aligned(4))) u8 new_[HEN]; static const u16 at[4] = { IN_COOP | 36 << 10, 1 | 36 << 10, 1, 0 };
+    for (int i = 0; i < HEN; i++) new_[i] = 0;
+    F(u8 *(*)(u8 *, const char *, const u16 *, u32, u32), 0x0809BC64)(new_, (const char *)0x080FD964, at, 7, 7);
+    int i = duck_insert(COOP(g), new_);
+    if (i >= 0) D(g)->ducks |= 1 << i;
+    D(g)->bought = i + 1;
+}
+int duck_get_flag(const u8 *engine, u32 flag) {
+    if (flag - DUCK_FLAGS >= 16) return -1;
+    u8 *g = *(u8 *const *)(engine + 0x350); if (!g) return 0;
+    flag -= DUCK_FLAGS;
+    if (flag < SPOTS) return D(g)->ducks >> flag & 1;
+    if (flag == 8) return D(g)->bought;
+    if (flag == 9) return room(COOP(g));
+    if (flag == 10) for (u32 i = 0; i < 2; i++) if (D(g)->hatching >> i & 1 && F(u8 (*)(u8 *, u32), 0x0800C720)(COOP(g), i)) return 1;
+    return 0;
+}
+int duck_set_flag(const u8 *engine, u32 flag, u32 value) {
+    if (flag - DUCK_FLAGS >= 16) return 0;
+    u8 *g = *(u8 *const *)(engine + 0x350); if (g && flag == DUCK_FLAGS + 8) buy(g);
+    return 1;
+}
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_get_flag_hook\nduck_get_flag_hook:\n"
+        " push {r0, r1, r2, lr}\n bl duck_get_flag\n adds r3, r0, #1\n bne 1f\n"
+        " pop {r0, r1, r2}\n pop {r3}\n mov lr, r3\n ldr r3, =" STR(OLD_GET) "\n bx r3\n"
+        "1: add sp, #12\n pop {r1}\n bx r1\n.ltorg\n"
+        ".thumb_func\n.global duck_set_flag_hook\nduck_set_flag_hook:\n"
+        " push {r0, r1, r2, lr}\n bl duck_set_flag\n cmp r0, #0\n bne 1f\n"
+        " pop {r0, r1, r2}\n pop {r3}\n mov lr, r3\n ldr r3, =" STR(OLD_SET) "\n bx r3\n"
+        "1: add sp, #12\n pop {r1}\n bx r1\n.ltorg\n");
