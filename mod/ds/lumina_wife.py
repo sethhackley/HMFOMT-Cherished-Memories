@@ -5,7 +5,7 @@ wraps) so that, Lumina chosen, a copy plays instead: the same scene made by godd
 where it has them: her married talk, script 1226, and its wedding, 216) and her look, portraits and name."""
 import re, sys
 import goddess, romance
-from . import dstext, heart, places
+from . import dstext, heart, naming, places
 
 ROOT = places.ROOT
 
@@ -131,7 +131,9 @@ def birth(who, faces, title):
     """the Goddess's 863 as 659 with who; faces, title: her kin's portraits (plain, glad) and name. The kin in Lillia's entity"""
     from . import people
     anim = people.ANIM + 8 * [n for n, *_ in people.PEOPLE].index(BIRTH_KIN[who])
-    src = goddess.read(BIRTH).replace(f"script {BIRTH} EventScript_{BIRTH}", "script 863 EventScript_863")
+    # (mod/gen's copy, Popuri's as installed: Elli not under the chest, the Doctor's "This is the miracle of life.", Seth's)
+    src = (places.ROOT / f"mod/gen/{BIRTH:04}_birth_popuri.mary").read_text(encoding="latin-1"); src = src[:src.index("script ")] + "script 863 EventScript_863" + src[src.index("\n", src.index("script ")):]
+    assert "SetEntityPosition(21, 406, 148, 1)" in src and "miracle" in src
     for old, new, n in (("SetEntityAnim(1, 607)", f"SetEntityAnim(1, {anim})", 2), ("SetEntityAnim(3, 575)", f"SetEntityAnim(3, {goddess.AWAKE})", 1), ("Proc03F(200, ", "Proc03F(378, ", 2),
                         ("Proc032(3)\n", "", 2), ("Proc030(8)", "Proc030(57)", 2), ("Proc02D(1)", f"Proc02D({title})", 3),
                         ("    Proc083(1)\n", "    Proc00F(1)\n    Proc083(1)\n", 1), ("    Proc080(1, 20)\n", "", 1)):
@@ -258,7 +260,7 @@ def skin(src, faces, title, place, stand, walk, bed=None, person=None):
     src = re.sub(r"Proc030\((5[678])\)", lambda m: f"Proc030({faces[int(m[1])]})", src)
     src = re.sub(r"(?m)^( *var_[3-9] = )(5[678])$", lambda m: f"{m[1]}{faces[int(m[2])]}", src)   # goddess.partner's
     src = src.replace("Proc02D(31)", f"Proc02D({title})")
-    src = facing(src, place, stand)
+    src = facing(naming.back(src, place), place, stand)
     pics = {goddess.STAND: stand, goddess.STAND + 4: walk, goddess.GIVE: stand}
     for d in range(4): pics[goddess.ASLEEP + d] = pics[goddess.AWAKE + d] = bed + d if bed else stand   # in bed: her one picture
     src = re.sub(rf"SetEntityAnim\({place}, (\d+)\)", lambda m: f"SetEntityAnim({place}, {pics.get(int(m[1]), int(m[1]))})", src)

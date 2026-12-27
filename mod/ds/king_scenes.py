@@ -7,7 +7,7 @@ by the Kappa's flags, which are the King's once she has chosen him (people.c); e
 chosen, the King's plays instead (places.Builder's wraps)."""
 import re
 import girl_text, rings, romance, special, translate, typos
-from . import festivals, heart, places
+from . import festivals, heart, naming, places
 
 ROOT = places.ROOT
 KAPPA_ENTITY, KAPPA_NAME, KAPPA_FACE, KAPPA_STAND = 32, 32, 98, 2094      # More Friends' numbers
@@ -92,6 +92,7 @@ def source(sid, face, title, lines=None, fix=None, name="King", glad=None, worri
         text, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', text); assert k == 1, (sid, n)
     assert "Kappa" not in "".join(re.findall(r'(?m)^    const .*$', text)), sid
     if sid == 860: text = nickname.in_wedding(text, name, title, (face, glad or face))
+    text = naming.back(text, KAPPA_ENTITY)
     if fix: text = fix(sid, text)                                        # another's own changes (Rock's church: rock.church)
     # a moment after each move to another place (Proc016, and Proc06B with it) before the scene puts him: people.c swaps him into
     # Lumina's place a frame after the place is made (ds_guests), and the scene would put her there instead (the wedding: no King)
