@@ -41,6 +41,15 @@ __attribute__((used)) static void duck_carried(u8 *e, u8 *item) {              /
 }
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_carried_hook\nduck_carried_hook:\n"
         " movs r0, r5\n movs r1, r4\n bl duck_carried\n ldr r3, =0x0802A7CB\n bx r3\n.ltorg\n");
+void duck_sound(u8 *entity, u32 sound) {                                       // eating (08022A6A, 08022B20): a grown hen's is 166
+    if (sound == 166 && is_duck(*(u8 **)(entity + 0x34))) sound = QUACK;
+    F(void (*)(u8 *, u32), 0x080200C4)(entity, sound);
+}
+__attribute__((used)) static u32 held_sound(u32 sound, const u8 *hen_) {       // set down, the day's first time (0802F7E2): a grown hen's is 204
+    return sound == 204 && is_duck(hen_) ? QUACK : sound;
+}
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_held_sound_hook\nduck_held_sound_hook:\n"       // (FoMT jumps on within the function by a bl)
+        " push {r0}\n movs r0, r1\n ldr r1, [sp, #0xFC]\n bl held_sound\n movs r1, r0\n pop {r0}\n ldr r3, =0x08031D75\n bx r3\n.ltorg\n");
 
 // --- the spots: a hen put in one is a hen until said otherwise
 #define OLD(name, first, back) __asm__(".syntax unified\n.thumb\n.thumb_func\n.global " #name "\n" #name ":\n" first "\n ldr r3, =" #back "\n bx r3\n.ltorg\n");

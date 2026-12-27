@@ -177,19 +177,68 @@ def foods(rom, space):
 THERE = {0xF084: 0x7848, 0xF1CA: 0x7890, 0xF21C: 0x78A0, 0xF2A4: 0x78A8}
 THERE_AT = 0xC9D0                                # after the ways: each one's ldrb, then: 171: cmp r0, #170; else cmp r0, #174
 KITCHEN = (0x96A02, 0x96FE6, 0x9703A, 0x970BA, 0x97142, 0x97194, 0x97200, 0x97258)   # its numbers after 171 are goods: a duck's egg cooks as a hen's
+# --- the quack: HMDS's DUCK_CACKLE (its sound_data.sadl's 179; a duckling's is FoMT's chick's: HMDS has none of its own)
+SONGS, SONG_COUNT, QUACK = 0x0813ABF0, 211, 211
+QUACK_WAVE, WAVES = 20, 47                       # bank 47's program 43 plays this one of wave archive 47
+MIX = 13379                                      # FoMT mixes at this rate, and plays its hen's recording as it is
+IMA = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253,
+       279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026,
+       4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
+
+
+def recording():
+    """(rate, samples of 16 bits) of the DS's quack (IMA ADPCM, not looped)"""
+    s = nds.files()["sound/sound_data.sdat"]; u = lambda b, o: struct.unpack_from("<I", b, o)[0]
+    info, fat = u(s, 0x18), u(s, 0x20); waves = info + u(s, info + 8 + 12)
+    entry = fat + 12 + 16 * (u(s, info + u(s, waves + 4 + 4 * WAVES)) & 0xFFFFFF); arc = s[u(s, entry):][:u(s, entry + 4)]
+    at = u(arc, 0x3C + 4 * QUACK_WAVE); kind, loop, rate, _, first, rest = struct.unpack_from("<BBHHHI", arc, at)
+    data = arc[at + 12:][:4 * (first + rest)]; assert arc[:4] == b"SWAR" and (kind, loop, rate) == (2, 0, 16000) and len(data) == 5940, (kind, loop, rate, len(data))
+    v, i = struct.unpack_from("<hH", data); out = []
+    for b in data[4:]:
+        for n in (b & 15, b >> 4):
+            step = IMA[i]; d = (step >> 3) + (step >> 2) * (n & 1) + (step >> 1) * (n >> 1 & 1) + step * (n >> 2 & 1)
+            v = max(-32767, v - d) if n & 8 else min(32767, v + d); i = max(0, min(88, i + (-1, -1, -1, -1, 2, 4, 6, 8)[n & 7])); out.append(v)
+    return rate, out
+
+
+def quack():
+    """the recording at FoMT's rate, 8 bits a sample"""
+    from math import ceil, cos, floor, pi, sin
+    rate, pcm = recording(); ratio, cut, reach = rate / MIX, MIX / rate * 0.95, 16; out = []
+    for k in range(int(len(pcm) / ratio)):
+        x = k * ratio; total = 0.0
+        for j in range(max(0, ceil(x - reach)), min(len(pcm), floor(x + reach) + 1)):
+            t = x - j; total += pcm[j] * (cut if abs(t) < 1e-9 else sin(pi * cut * t) / (pi * t)) * (0.5 + 0.5 * cos(pi * t / reach))
+        out.append(max(-128, min(127, round(total / 256))))
+    return struct.pack(f"{len(out)}b", *out)
+
+
+def sounds(rom, space):
+    """FoMT's table of songs moved, with the quack after them: one recording, one voice, one track, as its hen's (166)"""
+    wave = quack(); at = space.put(struct.pack("<4I", 0, MIX * 1024, 0, len(wave)) + wave + bytes(1))
+    voice = space.put(struct.pack("<4BI4B", 8, 60, 0, 0, at, 255, 0, 255, 0))
+    track = space.put(bytes.fromhex("bc00 bb28 bd00 be7f c040 e73c7f 98 b1"))      # as loud as the hens; 24 ticks of 32 in a second
+    song = space.put(struct.pack("<4B2I", 1, 0, 64, 128, voice, track))
+    o = SONGS - 0x08000000; hens = struct.unpack_from("<I", rom, o + 8 * 166)[0] - 0x08000000
+    assert bytes(rom[hens:hens + 4]) == bytes((1, 0, 64, 128)) and SONG_COUNT == QUACK
+    table = space.put(bytes(rom[o:o + 8 * SONG_COUNT]) + struct.pack("<I", song) + bytes(rom[o + 8 * 166 + 4:][:4]))
+    refs = [a for a in range(0, 0xE4000, 4) if places.u32(rom, a) == SONGS]; assert len(refs) == 11, [hex(a) for a in refs]
+    for a in refs: struct.pack_into("<I", rom, a, table)
+
+
 JUMPS = {0x22980: ("duck_anim", "30b50c1c064d406b"), 0x2A714: ("duck_carried_hook", "201ce4f715fe011c"), 0xC8BC: ("duck_insert", "70b5051c0e1c0021"),
          0xC9EC: ("duck_day", "f0b557464e464546"), 0xC9B8: ("duck_egg_gone", "30b5051c0c1cfff7"), 0xE0FC: ("duck_product", "10b581b0041c0091"),
          0xC994: ("duck_incubate", "30b5051c0c1cfff7"), 0xCBCC: ("duck_hatch", "f0b54f464646c0b4")}
 CALLS = {"duck_food_asked": (0xDCB4, (0x41402,)), "duck_food_plain": (0xDCB4, (0x1EF16, 0x1EF2A) + KITCHEN), "duck_egg_food": (0xDCA8, (0x2E71E, 0x348CA)),
          "duck_egg_icon_hook": (0xD3918, (0x37D44,)), "duck_row_hook": (0x63EB8, (0x643A8,)), "duck_title_hook": (0x7078, (0xA3D68,)),
-         "duck_page_hook": ("0348d060", "2748d860", (0x6B650, 0x6B66A)), "duck_sell_hook": ("4c480690", (0x7B416,))}
+         "duck_page_hook": ("0348d060", "2748d860", (0x6B650, 0x6B66A)), "duck_sell_hook": ("4c480690", (0x7B416,)), "duck_sound": (0x200C4, (0x22A6A, 0x22B20)), "duck_held_sound_hook": (0x31D74, (0x2F7E2,))}
 BY_R2 = ("duck_egg_icon_hook", "duck_row_hook")   # r3 is in use there
-WAYS = [*range(0x22988, 0x229A0, 8), *range(0xC99C, 0xC9B0, 8), *range(0xC9C0, 0xC9D0, 8)]   # the rest of three functions ours replace: the calls' ways there
+WAYS = [*range(0x22988, 0x229A0, 8), *range(0xC99C, 0xC9B0, 8), *range(0xC9C0, 0xC9D0, 8), 0x2A71C, 0x2A724]   # the rest of four functions ours replace: the calls' ways there
 
 
 def install(rom, space):
     from . import people
-    icons(rom); foods(rom, space)
+    icons(rom); foods(rom, space); sounds(rom, space)
     d = places.ROOT / "build/obj"; old = {}
     for name, at in (("OLD_GET", people.GET_FLAG), ("OLD_SET", people.SET_FLAG)):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
@@ -197,7 +246,7 @@ def install(rom, space):
     heads = space.put(nds.files()["item/item.bin"][160 * HEADS:][:320], 4)
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-fno-tree-loop-distribute-patterns", "-nostdlib", *(f"-D{k}={v:#x}" for k, v in old.items()),
-        f"-DDUCKS_AT={AT:#x}", f"-DDUCK_FLAGS={FLAGS}", f"-DDUCK_EGG={EGG}", f"-DDUCK_ANIM={people.DUCK_ANIM}",
+        f"-DDUCKS_AT={AT:#x}", f"-DDUCK_FLAGS={FLAGS}", f"-DDUCK_EGG={EGG}", f"-DQUACK={QUACK}", f"-DDUCK_ANIM={people.DUCK_ANIM}",
         *(f"-DDUCK_ICON_{size}={k}" for size, k in zip("SML", EGG_ICONS)), f"-Wl,--defsym=duck_heads={heads:#x}",
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/ducks.c", "-lgcc", "-o", d / "ducks.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "ducks.elf", d / "ducks.bin")
