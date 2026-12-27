@@ -463,8 +463,12 @@ def births():
                 (r"Women really are stronger\r\nthan men!...\x05", r"This is the miracle of \r\nlife.\x05"))      # the Doctor; Seth's wording
 
 # The bed: a wife leaves chocolate on Winter 14, a husband (script 1299 is his in the girl's game) cookies on Spring 14
+# (the Kappa, Won and the Gourmet, and so the valley's husbands, were not asked after here: More Friends' 351 asks, 2026-12-26)
 def bed():
-    patched(342, "bed", ("if var_0 == 3 && (var_1 == 14 ", "if (Func03E(568) == 1 && var_0 == 0 || Func03E(568) != 1 && var_0 == 3) && (var_1 == 14 "))
+    import romance
+    special = " || ".join(f"Func03E({romance.FLAG[m]}) == 2" for m in (379, 390, 401))
+    patched(342, "bed", ("Func03E(111) == 2 || Func03E(371) == 2)\n                {\n                    Proc038(1299)", f"Func03E(111) == 2 || Func03E(371) == 2 || Func03E(568) == 1 && ({special}))\n                {{\n                    Proc038(1299)"),
+            ("if var_0 == 3 && (var_1 == 14 ", "if (Func03E(568) == 1 && var_0 == 0 || Func03E(568) != 1 && var_0 == 3) && (var_1 == 14 "))
 
 # Fall 14, Year 1: telling Carter about the winery's part-time job. Three lines were left in German.
 def carter():

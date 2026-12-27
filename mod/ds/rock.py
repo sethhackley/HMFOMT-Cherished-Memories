@@ -516,8 +516,9 @@ def entity(place, i="    "):
 # (Lumina's place holds him outside the valley that morning: lumina.SCENE_FLAG 3, people.c), below the farmer as on Cute's
 # farm; then the beach at Cute's places: Thomas (in people.THOMAS_SLOT's place while it lasts: people.c's wed_thomas) below
 # the couple, facing them; her family, Nami and Ruby behind with the farmer (Cute's other guests are not ours; Daryl shares
-# Sebastian's place); the Harvest Goddess's voice gives them a bell. Cute's walk across its farm is not taken (the farmhouse)
-WED_END = 2600                                   # Cute 977 after the Goddess's last line: the bell's sparkles, the end
+# Sebastian's place). It ends with Thomas's "man and wife": the Harvest Goddess's voice giving a bell, which is for nothing
+# here, is left out (Seth, 2026-12-26). Cute's walk across its farm is not taken (the farmhouse)
+WED_END = 2455                                   # Cute 977 after Thomas's last line: the Goddess's bell, the end
 
 
 def wedding(face, title, place):
@@ -534,7 +535,8 @@ def wedding(face, title, place):
         SetEntityPosition({her}, GetEntityX(0), GetEntityY(0) + 24, {UP})
         SetEntityFacing({her}, {UP})
         SetEntityFacing(0, {DOWN})
-{EVENT('        ')}{stage(sc, 0, beach, home, '        ')}{stage(sc, beach, WED_END, there, '        ', song=6)}        Proc03F({RIVAL_FLAG}, 5)
+{EVENT('        ')}{stage(sc, 0, beach, home, '        ')}{stage(sc, beach, WED_END, there, '        ', song=6)}        Proc037(90)
+        Proc03F({RIVAL_FLAG}, 5)
         Proc00F({people.THOMAS_SLOT})
         Proc03F({lumina.SCENE_FLAG}, 0)
 {lumina.AGAIN('        ')}        exit
@@ -594,7 +596,7 @@ PROPOSE_END = 1460                               # and before its warp back (our
 
 # --- his lines in More Friends' Kappa's scenes (king_scenes.py's LINES for him): Cute's where it has them (218 his vows and
 # "So we're married now", 49 and 577 the birthdays' talk, 1330 the baby's news), the rest in his voice
-DONE, ASK, DAY = r"Did you finish work?\x05", r"So do you know what\r\ntoday is?\x05", "Rock's birthday"
+DONE, ASK, DAY = r"Did you finish work?\x05", r"So do you know what\r\ntoday is?\x05", "Your birthday"
 WRONG_DAY = r"Noooo! Are you too busy to\r\nremember your husband's\r\nbirthday?!\x05"
 RIGHT_DAY = r"That's riiiiight!\x05\x0CWell, let's eat! I don't\r\nknow if it tastes any good\r\nthough!\x05"
 FINISH = r"Hurry and finish your\r\nwork!\x05"
@@ -602,18 +604,17 @@ GIFT = r"Here. This is for you!\x05"
 SCENE_LINES = {
     860: {0: r"You may kiss your bride.\x05", 1: r"I do.\x05\x0CI'll never leave you.\r\nHeh heh.\x05", 2: r"Congratulations.\x05",
           4: r"So we're married now.\x05\x0CTomorrow begins\r\nour new life together!\x05", 5: r"......\r\nI married Rock!\x05"},
-    865: {0: r"Good morning. Today's an\r\nextra special day.\r\nDo you know why?\x05", 1: DAY,
-          4: r"You really forgot?\x05\x0CAre you feeling okay?\x05", 5: r"That's riiiiight!\x05", 6: GIFT, 9: r"Hehehe.\x05"},
-    867: {0: GIFT, 1: r"Hehehe.\x05"},
     872: {0: r"Our 50th anniversary!\r\nThere's a cottage on the\r\nhill. Go take a look!\x05"},
     879: {0: DONE, 3: ASK, 5: DAY, 7: WRONG_DAY, 8: RIGHT_DAY, 9: FINISH},
     888: {0: DONE, 3: ASK, 5: DAY, 8: WRONG_DAY, 9: RIGHT_DAY, 10: FINISH},
     897: {0: DONE, 3: ASK, 5: DAY, 8: RIGHT_DAY, 9: r"Happy birthday! Here,\r\na present from me.\x05", 12: WRONG_DAY, 13: FINISH},
-    902: {0: r"My child...\r\nI'm shocked, but happy!\x05"},
-    905: {0: r"Our kid is born!\x05\x0CIt makes me smile just\r\nthinking that's my child.\x05",
-          1: r"Give our kid a great\r\nname, okay?\x05", 2: r"Heh heh. Great name!\x05"},
-    910: {0: r"Hey, watch this! Our kid\r\nlearned a word.\x05", 2: r"Not Papa first?\r\nAww, man...\x05"},
+    1158: {14: r"Heh heh. Fast asleep.\x05", 15: r"Aww, man. Her rucksack is\r\nfull...\x05",
+           16: r"I'll put these cookies in\r\nher rucksack. Surprise!\x05"},
+    1392: {4: r"It's the Starry Night\r\nFestival! Let's party!\x05", 17: r"Let's all go up the hill\r\nand see the stars!\x05",
+           19: r"Here. This is for you!\r\nHappy Starry Night!\x05", 33: r"Whoa! Look at 'em all\r\nsparkle!\x05",
+           34: r"Heh heh. You sparkle more,\r\nthough.\x05"},
 }
+LEAVING = r"Hey, where are you going?\x05"
 
 
 # --- his church wedding (Seth, 2026-12-24): as the girl's game's weddings of its bachelors (More Friends 0039 and the others),

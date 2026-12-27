@@ -519,6 +519,7 @@ def talk(place, rec, title, face):
         TalkOpen()
         Proc02D({title})
         Proc030({face})
+        Proc032({face})
         if var_1 == 100
         {{
             TalkMessage(ANIMAL)

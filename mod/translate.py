@@ -28,9 +28,9 @@ KINDS |= {(n, 0): "person" for n in ("Func07F", "Proc080", "Proc081", "Func082",
           "Func089", "Proc08A")}
 RESULTS = {"Func044": "article"}
 
-def translate(data, maps, problem, names=MF):
+def translate(data, maps, problem, names=MF, hearts=()):
     """data: the script's chunks. maps: kind -> function(number) -> number or None. problem(kind, number) records a gap.
-    names: the command list the script was written for."""
+    names: the command list the script was written for. hearts: portraits (as mapped) followed by the heart (Proc032: ds/heart.py)."""
     chunks = {name: bytearray(d) for name, d in data}
     code = chunks[b"CODE"][4:]; jump = chunks.get(b"JUMP"); pc = 0; stack = []; origin = collections.defaultdict(set); ins = []
     def fix(item, kind):
@@ -41,7 +41,7 @@ def translate(data, maps, problem, names=MF):
         fixed.add(at)
         if new is None: problem(kind, ins[at][3])
         else: ins[at][2] = new
-    fixed = set()
+    fixed = set(); shown = []
     def pop(): return stack.pop() if stack else ("?",)
     def results(item): return {RESULTS.get(n) for n in ({item[1]} if item[0] == "call" else origin[item[1]] if item[0] == "var" else ())} - {None}
     done = set()
@@ -68,6 +68,7 @@ def translate(data, maps, problem, names=MF):
             name, n, func = names[arg]; args = [pop() for _ in range(n)][::-1]
             for i, a in enumerate(args):
                 if (name, i) in KINDS: fix(a, KINDS[name, i])
+            if name == "Proc030" and args[0][0] == "imm" and ins[args[0][1]][2] in hearts: shown.append((len(ins), ins[args[0][1]][2]))
             if name not in FO: problem("command", name)
             else: ins[-1][2] = FO[name]
             if func: stack.append(("call", name))
@@ -84,6 +85,7 @@ def translate(data, maps, problem, names=MF):
                 assert len({v for v, _ in new}) == n, new
                 for i, (v, t) in enumerate(sorted(new)): struct.pack_into("<iI", jump, at + 8 + 8 * i, v, t)
         pc += 1 + size
+    for n, (at, face) in enumerate(reversed(shown)): ins[at:at] = [[-2 * n - 1, 0x17, face, face], [-2 * n - 2, 0x21, FO["Proc032"], 0]]
     return assemble(data, ins, jump)
 
 def assemble(data, ins, jump):

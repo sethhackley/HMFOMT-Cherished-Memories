@@ -60,6 +60,8 @@ EDITS = {
     352: [(f"= {a}\n", f"= {ANIM[a]}\n") for a in (563, 567, 2394, 2398, 691, 695, 2541, 2545, 852, 856, 2195, 2199, 1709, 1713)],
     1081: [("I'm sure she's waiting", "I'm sure he's waiting")],   # Ann, shown the Blue Feather
 }
+# the moon festival (1322 who waits at the top, 1323): the bachelors' pictures, in a variable too
+EDITS |= {sid: [(f"{v} = {a}\n", f"{v} = {ANIM[a]}\n") for a in (647, 2366, 2513, 824)] for sid, v in ((1322, "var_1"), (1323, "var_3"))}
 EDITS |= special.EDITS
 
 # Back to Nature: at the altar he turns out to be the boy she met as a child (the ladies' version: gen_scripts.py)
@@ -130,6 +132,7 @@ def her_script(other, sid):
 EXITS = [[409, 418], [106, 114], [410, 419], [411, 420], [532, 541], [341, 350]]
 # her child calls her Mama; her husband, not his old sweetheart, sleeps beside her when Thomas comes down the chimney
 EXITS += [[995, 1064], [1307, 1393], [1299, 1158]]
+EXITS += [[1242, 1322]]                           # a bachelor waits at the top for the moon, not the lady of the same number
 
 def in_laws():
     """The townspeople who are grandparents to a boy's child, recompiled for her {number: script}: Lillia is, if she married
@@ -271,6 +274,11 @@ def nightly(text):
     for flag, wife, husband in ((85, 3, 26), (95, 25, 23), (111, 21, 20), (76, 19, 2), (103, 12, 7)):
         a = text.index(f"    if Func03E({flag}) == 2\n    {{\n        if Func03E(51)"); b = text.index(f"        Proc08D({wife})\n        Proc08D(35)\n", a)
         assert b - a < 900; text = text[:b] + text[b:].replace(f"Proc08D({wife})", f"Proc08D({husband})", 1)
+    # after the moon festival whoever was at the top with her goes home: the bachelor, not the lady
+    a = text.index("        switch Func03E(425)\n"); b = text.index("        Proc08D(var_5)\n", a); part = text[a:b]
+    for wife, husband in ((19, 2), (25, 23), (3, 26), (12, 7), (21, 20)):
+        assert part.count(f"var_5 = {wife}\n") == 1; part = part.replace(f"var_5 = {wife}\n", f"var_5 = H{husband}\n")
+    text = text[:a] + part.replace("= H", "= ") + text[b:]
     end = text.index("    if Func03E(227) == 2\n")
     return text[:end] + f"""
     if Func03E(1) == 3 && (Func03E(2) == 15 || Func03E(2) == 16)

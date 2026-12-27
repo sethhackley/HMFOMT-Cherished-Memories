@@ -50,7 +50,8 @@ def feather_yes(name, face, title, place, i):
 
 
 # --- their own wedding, in the morning dispatcher's wrap (people.py) after Rock's and Lumina's. Cute's guests that are ours:
-# Ruby, Rock, Lumina and Vesta; Thomas in his borrowed place (people.c's wed_thomas). Cute's walk over its farm not taken
+# Ruby, Rock, Lumina and Vesta; Thomas in his borrowed place (people.c's wed_thomas). Cute's walk over its farm not taken,
+# nor the Harvest Goddess's bell at the end (rock.WED_END)
 GUESTS = {17: "Ruby", 18: "Rock", 7: "Lumina", 15: "Vesta"}
 
 
@@ -62,7 +63,7 @@ def wedding(face, title, place):
     who = bar.cast(place, "Griffin", "Muffy")
     for n, name in GUESTS.items(): a = people.ANIM + 8 * k[name]; who[n] = (place(name), a, a + 4)
     who[46] = (people.THOMAS_SLOT, None, None)
-    body, _ = bar.stage(sc, 0, 2606, who, "        ", cut=((0, 184), (247, 490)))
+    body, _ = bar.stage(sc, 0, 2460, who, "        ", cut=((0, 184), (247, 490)))
     body = body.replace("PlayBGM(1, 17)", "PlayBGM(1, 6)")                # on the beach: FoMT's wedding music, as Rock's
     griffin = people.ANIM + 8 * k["Griffin"]
     text = f"""    if Func03E({WEDDING_FLAG}) == 1
@@ -74,7 +75,8 @@ def wedding(face, title, place):
         SetEntityAnim({home}, {griffin})
         SetEntityFacing(0, 0)
 {rock.EVENT('        ')}        Proc037(60)
-{body}        Proc03F({RIVAL_FLAG}, 5)
+{body}        Proc037(90)
+        Proc03F({RIVAL_FLAG}, 5)
         Proc00F({people.THOMAS_SLOT})
         Proc03F({lumina.SCENE_FLAG}, 0)
 {lumina.AGAIN('        ')}        exit
@@ -84,7 +86,7 @@ def wedding(face, title, place):
 
 
 # --- Griffin in More Friends' Kappa's scenes (king_scenes.LINES for him; 28 characters a line, 3 lines a page)
-DAY = "Griffin's birthday"
+DAY = "Your birthday"
 DONE, ASK = r"Welcome home. Done with\r\nyour work for today?\x05", r"Say, do you know what\r\nday it is today?\x05"
 WRONG, RIGHT = r"Huh?\r\nYou're impossible...\x05", r"That's right.\r\nI knew you'd remember.\x05"
 FINISH = r"Then go finish up.\r\nI'll be waiting.\x05"
@@ -92,21 +94,28 @@ GIFT = r"It ain't much, but please\r\naccept it.\x05"
 SCENE_LINES = {
     860: {0: r"You may kiss your bride.\x05", 1: r"I do.\x05\x0CLet's live happily\r\ntogether.\x05", 2: r"Wow! Congratulations,\r\nyou two!\x05",
           4: r"Well, we're husband and\r\nwife now.\x05\x0CTomorrow begins our\r\nnew life together!\x05", 5: r"......\r\nI married Griffin!\x05"},
-    865: {0: r"Mornin'. Hm? I look extra\r\nhappy today?\x05\x0CWhy do you think that is?\x05", 1: DAY, 4: WRONG, 5: RIGHT, 6: GIFT, 9: r"Hahaha...\x05"},
-    867: {0: GIFT, 1: r"Hahaha...\x05"},
     872: {0: r"Our 50th anniversary...\x05\x0CThere's a cottage on the\r\nhill. It's for you.\r\nGo take a look.\x05"},
     879: {0: DONE, 3: ASK, 5: DAY, 7: WRONG, 8: RIGHT, 9: FINISH},
     888: {0: DONE, 3: ASK, 5: DAY, 8: WRONG, 9: RIGHT, 10: FINISH},
     897: {0: DONE, 3: ASK, 5: DAY, 8: RIGHT, 9: r"Happy birthday.\r\nThis is for being so good\r\nto me.\x05", 12: WRONG, 13: FINISH},
-    902: {0: r"We're having a baby?\x05\x0CI'm old, too... but I'm\r\nreally excited!\x05"},
-    905: {0: r"The baby's here!\x05\x0CHahaha... I'm a father.\r\nMe, of all people.\x05", 1: r"Will you give the little\r\none a name?\x05",
-          2: r"That's a good name.\x05"},
-    910: {0: r"Hey, listen to this.\r\nOur kid said a word!\x05", 2: r"Hahaha... So it's Mama\r\nfirst.\x05"},
+    1158: {14: r"Sleeping soundly, huh.\x05", 15: r"Hm. No room left in her\r\nrucksack...\x05",
+           16: r"I'll leave these cookies in\r\nher rucksack. Hahaha...\x05"},
+    1392: {4: r"It's the Starry Night\r\nFestival. I cooked a little\r\nsomething. Dig in.\x05",
+           17: r"Let's go up the hill. The\r\nstars are best from there.\x05", 19: GIFT,
+           33: r"Hahaha... Would you look\r\nat that sky.\x05", 34: r"I could play my guitar up\r\nhere till morning.\x05"},
 }
+LEAVING = r"Hm? Where're you off to?\x05"
 PEWS = {36: "Muffy", 40: "Ruby", 41: "Vesta"}    # rock.church's, for him
 
 
 # --- Muffy in the Goddess's scenes (lumina_wife.py's text(), scene_lines() and clinic_lines() for her)
+EVENING_LINES = {                                # lumina_wife.EVENING_LINES for her
+    855: {11: "I wonder if \xFF*\r\nwill be as sweet as his\r\ndaddy one day...?\x05"},
+    858: {14: "Don't you dare ask how old\r\nI am! Hee hee!\x05"},
+    861: {15: "Another year more handsome,\r\n\xFF)!\x05", 18: "And this is your present!\r\nI picked it out just for\r\nyou!\x05"},
+}
+
+
 def L(*numbers, k=1232):
     from . import people
     return people.fomt_text(HMDS.strings(k), list(numbers))
@@ -130,6 +139,7 @@ def text():
         "PUMPKIN": own(r"Today is the Pumpkin\r\nFestival! I made treats out\r\nof a giant pumpkin!\x05\x0CGriffin tasted them first.\r\nEat up, \xFF)!\x05"),
         "FIRE_A": own(r"They bloom like flowers,\r\nall over the sky!\x05"),
         "FIRE_B": own(r"In the city I always\r\nwatched them alone.\x05\x0CIt's so much nicer here\r\nwith you, \xFF).\x05"),
+        "MOON_A": own(r"It's so dreamy...\r\nI could look at it forever!\x05"),
         "MOON_B": own(r"What a romantic night...\r\nCome a little closer!\x05"),
         "MOON_C": own(r"I'll never forget this\r\nmoon, \xFF).\x05"),
         "MOON_EAT": own(r"Moon Dumplings? For me?\r\nThank you, \xFF)!\x05"),
@@ -154,6 +164,7 @@ def scene_lines():
                  "MESSAGE_6": own(r"See? It doesn't hurt\r\nanymore.\x05"),
                  "MESSAGE_8": own(r"Now that \xFF* has\r\ncalmed down, let's all\r\ngo back to bed.\x05"),
                  "MESSAGE_9": own(r"She's such a wonderful\r\nmother...\x05")},
+        "steps": {"MESSAGE_2": own(r"Here, take my hands...\r\nUpsy-daisy!\x05")},
     }
 
 

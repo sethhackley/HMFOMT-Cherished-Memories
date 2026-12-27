@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import functools, re, struct, subprocess
-from . import bar, bar_married, bride, chara, cute, dstext, faces, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, valley
+from . import bar, bar_married, bride, chara, cute, dstext, faces, festivals, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -897,8 +897,15 @@ def talk(name, place, rec, title, first_face):
             Proc08A({face(0)}, 100)
         }}
 """
+    # and the farmer's own, promised or married (Seth, 2026-12-26: the heart was gone then; and their love still grows)
+    theirs = " && ".join((f"Func03E({dict(Lumina=lumina_mod.FLAG, Muffy=bar_married.WIFE_FLAG, Rock=rock.CHOSEN_FLAG, Griffin=bar_married.CHOSEN_FLAG)[name]}) == 1",
+                          f"Func03E(568) {'!=' if boys else '=='} 1", *([f"Func03E({bar_married.CHOSEN_FLAG}) == 1"] if name == "Muffy" else []))) if romance else ""
     heart = "" if not romance else f"""    var_3 = 0
     if {BOY_UNWED if boys else f"Func03E(568) == 1 && {king.unwed()}"} && Func03E({bar.RIVAL_FLAG if name in ("Muffy", "Griffin") else rock.RIVAL_FLAG}) != 5
+    {{
+        var_3 = 1
+    }}
+    else if {theirs}
     {{
         var_3 = 1
     }}
@@ -1305,15 +1312,16 @@ def add_people(rom, b):
     kings = king_scenes.add(b, PEOPLE[k][1], king_face(rom), NAME + k, ANIM + 8 * k, None)
     r = names.index("Rock")
     rocks = king_scenes.add(b, PEOPLE[k][1], face("Rock", 0), NAME + r, ANIM + 8 * r, None, rock.SCENE_LINES,
-                            lambda sid, text: rock.church(sid, text, face, NAME), name="Rock", glad=face("Rock", 1))
+                            lambda sid, text: rock.church(sid, text, face, NAME), name="Rock", glad=face("Rock", 1), worried=face("Rock", 5))
     j = names.index("Griffin")                                            # and Griffin's (Seth, 2026-12-26, phase 3)
     griffins = king_scenes.add(b, PEOPLE[k][1], face("Griffin", 0), NAME + j, ANIM + 8 * j, None, bar_married.SCENE_LINES,
-                               lambda sid, text: rock.church(sid, text, face, NAME, "Griffin", bar_married.PEWS, "Muffy"), name="Griffin", glad=face("Griffin", 1))
-    for sid in king_scenes.STARTED:
-        pick = b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({griffins[sid]})\n    }}\n"
+                               lambda sid, text: rock.church(sid, text, face, NAME, "Griffin", bar_married.PEWS, "Muffy"), name="Griffin", glad=face("Griffin", 1), worried=face("Griffin", 5))
+    picks = {}
+    for sid in (*king_scenes.STARTED, *king_scenes.SHARED.values(), *festivals.SCENES):
+        pick = picks[sid] = b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({griffins[sid]})\n    }}\n"
                         f"    else if Func03E({rock.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({rocks[sid]})\n    }}\n"
                         f"    else\n    {{\n        Proc038({kings[sid]})\n    }}\n")
-        b.wraps[romance.SCRIPT[sid]] = (CHOSEN_FLAG, pick)
+        if sid in king_scenes.STARTED: b.wraps[romance.SCRIPT[sid]] = (CHOSEN_FLAG, pick)   # (SHARED: below, after the wives')
     global LUMINA_FEATHER, ROCK_FEATHER                                   # Lumina for the boy (Seth, 2026-12-23): lumina.py
     who = (face, lambda who: NAME + names.index(who), lambda who: PEOPLE[names.index(who)][1])
     # her second: the morning dispatcher's (and Rock's and Lumina's wedding, rock.py, in front of it: the same flag says either)
@@ -1327,12 +1335,14 @@ def add_people(rom, b):
     BAR_FEATHERS = (m, g, b.script(bar.counter_feather(m, g, who[2])))
     k = names.index("Lumina")                                             # her wedding, their life: the Goddess's, with her
     m, g = names.index("Muffy"), names.index("Griffin")                   # or Muffy (Seth, 2026-12-26, phase 3)
-    lumina_wife.add(b, dict(faces={56: face("Lumina", 0), 57: face("Lumina", 1), 58: face("Lumina", 3)}, title=NAME + k, place=PEOPLE[k][1],
+    lumina_wife.add(b, rom, dict(faces={56: face("Lumina", 0), 57: face("Lumina", 1), 58: face("Lumina", 3)}, title=NAME + k, place=PEOPLE[k][1],
                             stand=ANIM + 8 * k, walk=ANIM + 8 * k + 4, bed=LUMINA_BED,
-                         change=lambda n, src: bar_married.church(src, "Lumina", face("Romana", 0), NAME + names.index("Romana"), face("Lumina", 1)) if n == "wedding" else src),
+                         change=lambda n, src: bar_married.church(src, "Lumina", face("Romana", 0), NAME + names.index("Romana"), face("Lumina", 1)) if n == "wedding"
+                         else lumina_wife.birth("Lumina", (face("Romana", 0), face("Romana", 0)), NAME + names.index("Romana")) if n == "birth" else src),
                     dict(faces={56: face("Muffy", 0), 57: face("Muffy", 1), 58: face("Muffy", 3)}, title=NAME + m, place=PEOPLE[k][1],
                          stand=ANIM + 8 * m, walk=ANIM + 8 * m + 4, bed=MUFFY_ASLEEP, of=bar_married, person=RECORD["Muffy"],
                          change=lambda n, src: bar_married.church(src, "Muffy", face("Griffin", 1), NAME + g, face("Muffy", 1)) if n == "wedding"
+                         else lumina_wife.birth("Muffy", (face("Griffin", 0), face("Griffin", 1)), NAME + g) if n == "birth"
                          else bar_married.bedtime(src) if n == "bed" else src))
     chokers = {}
     for (i, kind, to), n in valley.SCRIPTS.items():                       # her third: the ways into the big tree's place
@@ -1342,6 +1352,17 @@ def add_people(rom, b):
     extra = bar.add(b, *who)                                              # Muffy's and Griffin's (Seth, 2026-12-25): bar.py
     rock.add(b, *who, chokers, {k: bar.chained(v) for k, v in extra.items()})   # Rock's (Seth, 2026-12-23): rock.py
     b.wraps[358] = (bar.DATE_FLAG, b.script(bar.date(*who, "MOVED(358)")))   # Muffy's yellow: the boy out of the farmhouse
+    for here, sid in king_scenes.SHARED.items(): b.wrap(here, CHOSEN_FLAG, picks[sid])
+    festivals.add(b, CHOSEN_FLAG, picks, PEOPLE[names.index(KING)][1])     # his moon festival and fireworks
+    said = ((bar_married.CHOSEN_FLAG, rock.CHOSEN_FLAG, None), (bar_married.LEAVING, rock.LEAVING, king_scenes.LEAVING),
+            (face("Griffin", 0), face("Rock", 0), king_face(rom)), [NAME + names.index(n) for n in ("Griffin", "Rock", KING)])
+    b.wrap(358, bar_married.WIFE_FLAG, b.script(king_scenes.leaving(      # and the boy, from his wife (the Goddess spoke; the bath: 341's copies)
+        bar_married.WIFE_FLAG, (bar_married.CHOSEN_FLAG, None), ("\\xFF),\\r\\nwhere are you going?\\x05",) * 2, (face("Muffy", 0), face("Lumina", 0)),
+        (NAME + names.index("Muffy"), NAME + names.index("Lumina")), "MOVED(358)", False, (372,))))
+    b.wrap(983, CHOSEN_FLAG, b.script(town_husband.fall(CHOSEN_FLAG, [(bar_married.CHOSEN_FLAG, griffins[town_husband.FALL]), (rock.CHOSEN_FLAG, rocks[town_husband.FALL])], "MOVED(983)")))
+    b.wrap(343, CHOSEN_FLAG, b.script(town_husband.bed(CHOSEN_FLAG, list(zip(said[0], ("Griffin", "Rock", "King"), said[2], said[3])), PEOPLE[names.index(KING)][1], "MOVED(343)")))
+    for here, night in ((358, False), (341, True)):                       # out of the house while he waits for her answer
+        b.wrap(here, CHOSEN_FLAG, b.script(king_scenes.leaving(CHOSEN_FLAG, *said, f"MOVED({here})", night)))
     door = places.step(mansion.UP, mansion.go(15, *mansion.room_in(15), mansion.UP))   # her fourth: the door to her room
     head, body = lumina.van_night(*who, door[:-2], mansion.room_in(15)); b.scripts[mansion.MADE[door]] = head + body + "}\n"
     for xy in mansion.FRONT_MAT:                                          # her first heart event, at the mansion's door

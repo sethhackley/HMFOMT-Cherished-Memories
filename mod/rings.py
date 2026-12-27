@@ -196,8 +196,9 @@ def rick(text):
 def at_home(text):
     """In More Friends her husband waits until they have a child who walks"""
     nod = "        TalkClose()\n        SetEntityAnim(0, 510)\n        Proc037(30)\n"; i = text.index(nod) + len("        TalkClose()\n")
-    say = "".join(f"if Func03E({f}) == 2 {{ Proc02D({w}) Proc030({face}) Proc032({w}) }}\n" for f, w, face in ((80, 2, 1), (90, 26, 154), (100, 23, 24), (109, 7, 161), (119, 20, 36)))
-    return head(text[:i] + f"if Func03E({721 + STARRY}) == 0 {{ TalkOpen() {say} TalkMessage(MESSAGE_20) TalkClose() {show(721, STARRY)} }}\n" + text[i:], RING_GOT=GOT, RING_SEVEN=SEVEN)
+    say = "".join(f"if Func03E({f}) == 2 {{ Proc02D({w}) Proc030({face}) Proc032({w}) }}\n" for f, w, face in ((80, 2, 1), (90, 26, 154), (100, 23, 24), (109, 7, 161), (119, 20, 36), (379, 32, 98), (390, 29, 115), (401, 30, 60)))
+    gift = "if Func03E(379) == 2 { TalkMessage(MESSAGE_19) } else { TalkMessage(MESSAGE_20) }"       # the Kappa's own words
+    return head(text[:i] + f"if Func03E({721 + STARRY}) == 0 {{ TalkOpen() {say} {gift} TalkClose() {show(721, STARRY)} }}\n" + text[i:], RING_GOT=GOT, RING_SEVEN=SEVEN)
 HERS = {s: spring for s in (1153, 1154, 1155, 1157)} | {1158: her_bed, 1388: rick, 1392: at_home} | {s: (lambda t: anniversary(t, 721)) for s in (600, 604, 608, 611, 616)}
 
 # --- the wives on his birthday: these scripts cannot be decompiled, so compiled code goes in after "Happy birthday!"

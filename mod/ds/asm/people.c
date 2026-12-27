@@ -459,9 +459,9 @@ static void ds_sync(u8 *g) {
         if (days >= 0x8000) days = 0;                                    // a date set back: no nights, only today's
         if (days > 120) days = 120;
         while (days--) for (int k = 0; k < DS_PEOPLE; k++) night(&RECS[k], rand_() % 100);
-        *(u16 *)(RECS[KING_K].b + 0x10) = 0; *(u16 *)(RECS[ROCK_K].b + 0x10) = 0;                              // a scene's talk given him (Proc08C: the record's +0x10)
+        for (int k = 0; k < DS_PEOPLE; k++) *(u16 *)(RECS[k].b + 0x10) = 0;   // a scene's talk given one of them (Proc08C: the record's +0x10)
                                                                          // and never had: gone by morning (More Friends' 177 does
-                                                                         // it for the Kappa's number only)
+                                                                         // it for the Kappa's number only, 168 for the Goddess's)
         STORE(g, LAST) = t; STORE(g, LAST + 1) = t >> 8;
         for (int k = 0; k < DS_PEOPLE; k++)
             for (int j = 0; j < FIELDS && at_(k, 0) >= 0; j++) STORE(g, at_(k, j)) = SHADOW[FIELDS * k + j] = RECS[k].b[AT + j];

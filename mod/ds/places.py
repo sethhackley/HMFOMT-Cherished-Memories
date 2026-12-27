@@ -55,6 +55,13 @@ class Builder:
     def script(s, body=""):
         """a new script number (its body can be set later with s.scripts[n] = ...)"""
         n = romance.COUNT + len(s.scripts); s.scripts[n] = body; return n
+    def wrap(s, k, flag, other):
+        """script k runs the other while flag is 1, in front of what is in its place already (another's wrap)"""
+        if k in s.wraps:
+            f, o = s.wraps[k]
+            other = s.script(f"    if Func03E({flag}) == 1\n    {{\n        Proc038({other})\n    }}\n    else if Func03E({f}) == 1\n    {{\n"
+                             f"        Proc038({o})\n    }}\n    else\n    {{\n        Proc038(MOVED({k}))\n    }}\n"); flag = romance.TRUE
+        s.wraps[k] = (flag, other)
     def place(s, records, like, anims=None):
         """a new location: its map records, two (spring to fall, winter) or four (spring, summer, fall, winter);
         like: the game's location whose music it plays; anims: for each record, its animations (at most 3, the

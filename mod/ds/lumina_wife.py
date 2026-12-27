@@ -5,7 +5,7 @@ wraps) so that, Lumina chosen, a copy plays instead: the same scene made by godd
 where it has them: her married talk, script 1226, and its wedding, 216) and her look, portraits and name."""
 import re, sys
 import goddess, romance
-from . import dstext, places
+from . import dstext, heart, places
 
 ROOT = places.ROOT
 
@@ -40,6 +40,7 @@ def text():
         "PUMPKIN": own(r"Today is the Pumpkin\r\nFestival! I made treats out\r\nof a giant pumpkin!\x05\x0CSebastian taught me how.\r\nEat up, \xFF)!\x05"),
         "FIRE_A": own(r"They bloom like flowers,\r\nall over the sky!\x05"),
         "FIRE_B": own(r"We used to watch them from\r\nthe Villa's balcony.\x05\x0CIt's so much nicer here\r\nwith you, \xFF).\x05"),
+        "MOON_A": own(r"How lovely... It's like a\r\nbig, white pearl.\x05"),
         "MOON_B": own(r"When I was little, Grandma\r\nsaid the moon plays the\r\npiano at night.\x05"),
         "MOON_C": own(r"I've watched the moon from\r\nthe Villa so many times,\r\nbut this is my favorite.\x05"),
         "MOON_EAT": own(r"Moon Dumplings? For me?\r\nThank you, \xFF)!\x05"),
@@ -67,6 +68,7 @@ def scene_lines():
                  "MESSAGE_6": own(r"Shh... There, there.\r\nYou're all right now.\x05"),
                  "MESSAGE_8": own(r"Now that \xFF* has\r\ncalmed down, let's all\r\ngo back to bed.\x05"),
                  "MESSAGE_9": own(r"She's such a wonderful\r\nmother...\x05")},
+        "steps": {"MESSAGE_2": own(r"Hold on to my hands...\r\nOne, two, up!\x05")},                    # the Goddess's spell
     }
 
 
@@ -109,13 +111,58 @@ def clinic(sid, lines):
     return re.sub(r'(?m)^    const (\w+) = "(.*)"$', lambda m: f'    const {m[1]} = "{lines.get(m[1], m[2])}"', src)
 
 
+# The birth (Seth, 2026-12-26: "like the harvest goddess's rather than the mineral town girls"): as Popuri's (FoMT's 659), not the
+# Goddess's, who is up by the bed when he wakes: he paces outside with one of hers (Lillia there; Griffin, Romana), she calls
+# from the bed, then the Doctor, Elli and her kin by the bed. {her: {its line: hers}}
+BIRTH, BIRTH_KIN = 659, {"Lumina": "Romana", "Muffy": "Griffin"}
+BIRTH_LINES = {
+    "Lumina": {0: r"It won't be long now.\x05", 1: r"I can't... It hurts...!\x05", 3: r"Calm yourself, dear.\r\nShe is stronger than she\r\nlooks.\x05",
+               4: r"It hurts...!!\x05", 5: r"\xFF)...!\x05", 7: r"A great-grandchild...\r\nI've lived to see the day.\x05",
+               8: r"It's a healthy boy.\r\nYou should go be with\r\nLumina now.\x05", 9: r"\xFF), look...\r\nHe has your eyes.\x05\x0CWill you give him a name?\x05",
+               10: r"\xFF*...\r\nIt sounds like music.\x05\x0CWelcome to the world,\r\n\xFF*.\x05"},
+    "Muffy": {0: r"Any minute now, I'd say.\x05", 1: r"I can't take it any more!\x05", 3: r"Easy, now. Muffy's a tough\r\none. She'll be fine.\x05",
+              4: r"It hurts!!...\x05", 5: r"\xFF), help!\x05", 7: r"Our Muffy, a mother...\r\nHahaha... I've got something\r\nin my eye.\x05",
+              8: r"It's a healthy boy.\r\nYou should go be with\r\nMuffy now.\x05", 9: r"Look, \xFF)!\r\nHe's got your nose!\x05\x0CWhat should we name him?\x05",
+              10: r"\xFF*! I love it!\x05\x0CHi there, \xFF*.\r\nI'm your mommy!\x05"},
+}
+
+
+def birth(who, faces, title):
+    """the Goddess's 863 as 659 with who; faces, title: her kin's portraits (plain, glad) and name. The kin in Lillia's entity"""
+    from . import people
+    anim = people.ANIM + 8 * [n for n, *_ in people.PEOPLE].index(BIRTH_KIN[who])
+    src = goddess.read(BIRTH).replace(f"script {BIRTH} EventScript_{BIRTH}", "script 863 EventScript_863")
+    for old, new, n in (("SetEntityAnim(1, 607)", f"SetEntityAnim(1, {anim})", 2), ("SetEntityAnim(3, 575)", f"SetEntityAnim(3, {goddess.AWAKE})", 1), ("Proc03F(200, ", "Proc03F(378, ", 2),
+                        ("Proc032(3)\n", "", 2), ("Proc030(8)", "Proc030(57)", 2), ("Proc02D(1)", f"Proc02D({title})", 3),
+                        ("    Proc083(1)\n", "    Proc00F(1)\n    Proc083(1)\n", 1), ("    Proc080(1, 20)\n", "", 1)):
+        assert src.count(old) == n, (old, src.count(old)); src = src.replace(old, new)
+    assert src.count("Proc030(15)") == 3
+    for f in (faces[0], faces[0], faces[1]): src = src.replace("Proc030(15)", f"Proc030({f})", 1)
+    src = re.sub(r"(?m)^( *SetEntityPosition\(1, .*, (\d)\)\n *SetEntityAnim\(1, \d+\)\n)", r"\1    SetEntityFacing(1, \2)\n", src)
+    src = re.sub(r"\b(SetEntityPosition|SetEntityAnim|Proc02D|Proc083|Proc08A)\(3\b", r"\1(31", src); assert not re.search(r"(?<!034)(?<!035)\(3\b", src)
+    for n, t in BIRTH_LINES[who].items():
+        assert all(len(l) <= 28 for l in re.sub(r"\\x05|\\x0C", "", t.replace(r"\x0C", r"\r\n")).split(r"\r\n")), t
+        src, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', src); assert k == 1, n
+    return src
+
+
 # the Goddess's healing in the fall scene (her sparkle on the child, a white flash): a quiet moment instead, the farmer
 # turned to them as there
 FALL_MAGIC = re.compile(r"(?s)\n    PlaySong\(0, 190\)\n    SetEntityPosition\(70, .*?\n    Proc035\(1, 1\)\n")
 FALL_CALM = "\n    SetEntityFacing(0, 3)\n    Proc037(90)\n"
+# and the child's first steps: her spell and its white flash there too (2026-12-26); she takes the child's hands, who stands up
+STEPS_CALM = "\n    SetEntityFacing(0, 3)\n    Proc037(60)\n    SetEntityAnim(35, 615)\n    Proc037(60)\n"
 
 
-GODDESS_WORDS = re.compile(r"(?i)goddess|my spring|magic|sprite|offering|three hundred|float")
+GODDESS_WORDS = re.compile(r"(?i)goddess|my spring|magic|sprite|offering|three hundred|float|hhhrrr|waaa!!\.")
+
+
+def plain(sid, k, line):
+    """line k of the game's script sid with its misprints corrected (typos.py: the build corrects its own scripts, not these copies)"""
+    import typos
+    old = line.encode("latin-1").decode("unicode_escape"); new = typos.text("fomt", sid, k, old)
+    if new == old: return line
+    return "".join({"\r": r"\r", "\n": r"\n", "\x05": r"\x05", "\x0c": r"\x0C", '"': r'\"'}.get(c, c if " " <= c <= "~" else f"\\x{ord(c):02X}") for c in new)
 
 
 def sources(of=None, change=None):
@@ -131,12 +178,65 @@ def sources(of=None, change=None):
     news = next(k for k in out if k[1] == "news"); out[news] = clinic(news[0], of.clinic_lines())
     for (sid, name), src in out.items():
         if name == "fall": src, n = FALL_MAGIC.subn(FALL_CALM, src); assert n == 1
+        if name == "steps": src, n = FALL_MAGIC.subn(STEPS_CALM, src); assert n == 1 and "(70," not in src
         lines = {**{k: v for k, v in hers.items() if goddess.TEXT.get(k) != v}, **of.scene_lines().get(name, {})}
         src = re.sub(r'(?m)^    const (\w+) = "(.*)"$', lambda m: f'    const {m[1]} = "{lines.get(m[1], m[2])}"', src)
+        src = re.sub(r'(?m)^    const MESSAGE_(\d+) = "(.*)"$', lambda m: f'    const MESSAGE_{m[1]} = "{plain(sid, int(m[1]), m[2])}"', src)
         for k, v in re.findall(r'(?m)^    const (\w+) = "(.*)"$', src):
             assert not GODDESS_WORDS.search(v), (name, k, v)              # nothing left that only she would say
         out[sid, name] = change(name, src) if change else src
     return out
+
+
+# --- the birthdays' evenings (the child's 853, hers 856, his 859), which showed the Goddess on top of her (found 2026-12-26 with
+# Muffy's), and what she says at the table (855, 858, 861: they cannot be decompiled, so their compiled code is changed as
+# translate.py does, from the built game's: goddess.raw's and rings.raw's). {script: {line: hers}} for the Goddess's own
+EVENINGS = {853: 855, 856: 858, 859: 861}
+EVENING_LINES = {
+    855: {11: "I wonder if \xFF*\r\nwill play the piano with me\r\none day...?\x05"},
+    858: {14: "Another year older... I'm\r\nglad I spent it with you,\r\n\xFF).\x05"},
+    861: {15: "Let's celebrate together\r\nevery year, all right?\x05", 18: "And this is your present.\r\nI chose it myself.\x05"},
+}
+
+
+def evening_talk(rom, sid, lines, faces, title, place):
+    """the Goddess's compiled talk sid made hers: her place, portraits, name and lines"""
+    import girl_text, struct, translate
+    parts = girl_text.chunks(rom, places.u32(rom, places.u32(rom, places.SCRIPT_TABLE_REFS[0]) - 0x08000000 + 4 * sid) - 0x08000000)
+    for part in parts:
+        if part[0] != b"STR ": continue
+        said = girl_text.strings(part[1])
+        for n, t in lines.items():
+            assert all(len(l) <= 28 for l in t.replace("\x05", "").split("\r\n")), t
+            said[n] = t.encode("latin-1")
+        for l in said: assert not re.search(rb"(?i)fly|bless|forgot!|a baby to me|goddess|spring", l), (sid, l)
+        pool = [l + b"\0" for l in said]
+        part[1] = struct.pack(f"<{len(pool) + 1}I", len(pool), *(sum(map(len, pool[:i])) for i in range(len(pool)))) + b"".join(pool)
+    same = lambda v: v
+    maps = dict.fromkeys(("flag", "anim", "script", "article", "person"), same) | {
+        "entity": lambda v: place if v == 31 else v, "face": lambda v: faces.get(v, v), "name": lambda v: title if v == 31 else v}
+    kinds = dict(translate.KINDS); gaps = []
+    translate.KINDS.update({("Proc030", 0): "face", ("Proc02D", 0): "name"})
+    try: parts = translate.translate(parts, maps, lambda k, v: gaps.append((k, v)), translate.lib("fomt"), set(faces.values()))
+    finally: translate.KINDS.clear(); translate.KINDS.update(kinds)
+    assert not [g for g in gaps if not str(g[1]).startswith("computed")], (sid, gaps)
+    return translate.pack(parts)
+
+
+def evenings(b, rom, wives, pick):
+    """wives: (lines, skin's arguments, wait: a moment after the place is made) for Lumina and Muffy"""
+    from .bar_married import WIFE_FLAG
+    for sid, talk in EVENINGS.items():
+        made = []
+        for lines, how, wait in wives:
+            n = b.script(); b.raw[n] = evening_talk(rom, talk, lines[talk], how["faces"], how["title"], how["place"])
+            src = (ROOT / f"analysis/scripts/fomt/{sid:04}.mary").read_text(encoding="latin-1")
+            src = skin(src[src.index("{\n", src.index("script ")) + 2:src.rindex("}")], **how)
+            old = f"Proc08C(31, {talk})"; assert src.count(old) == 1; src = src.replace(old, f"Proc08C({how['place']}, {n})")
+            if wait: src = MOVES.sub(lambda m: f"{m[1]}{m[2]}{m[1]}Proc037(12)\n", src)
+            assert not re.search(r"\(31\b", src), src
+            made.append(b.script(src))
+        b.wrap(sid, WIFE_FLAG, pick(*made))
 
 
 ENTITY = r"SetEntityPosition|SetEntityAnim|SetEntityFacing|GetEntityFacing|GetEntityLocation|GetEntityX|GetEntityY|Proc00A|Proc00C|Proc00F|Proc011|Proc008"
@@ -146,13 +246,14 @@ def skin(src, faces, title, place, stand, walk, bed=None, person=None):
     """the Goddess in src made Lumina: her entity (31) Lumina's own (place: our pictures are only for our people's), her
     portraits faces {56, 57, 58: Lumina's}, her name title, her standing and walking pictures, bed her picture in bed (people.lumina_bed);
     the person 31 (love, talked today) stays: people.c's love of 31 is Lumina's once she has said yes"""
+    seven = "Proc02D(31) Proc030(57) TalkMessage(RING_SEVEN)"; src = src.replace(seven, "SEVEN")   # the Goddess's own word, whoever the wife (rings.py)
     src = re.sub(rf"\b({ENTITY})\(31\b", rf"\1({place}", src)
     src = re.sub(r"(?m)^( *var_\d+ = )31$", rf"\g<1>{place}", src)                # goddess.partner's: the partner, always her here
     src = re.sub(r"(?m)^( *)case 31$", rf"\g<1>case {place}", src)                 # and its cases for her (Seth, 2026-12-23: else at
                                                                                     # the moon festival no line, and picture 0, the baby's)
     partner = set(re.findall(rf"(?m)^ *(var_\d+) = {place}$", src))
     for v in partner: src = src.replace(f"Proc02D({v})", f"Proc02D({title})")
-    src = re.sub(r"(?m)^ *Proc032\((?:31|var_\d+)\)\n", "", src).replace("Proc032(31)\n", "")   # no heart for a wife
+    src = re.sub(r"(?m)^ *Proc032\((?:31|var_\d+)\)\n", "", src).replace("Proc032(31)\n", "")   # the Goddess's: hers at the end, by her portraits
     src = src.replace("Func07E(31)", f"Func07E({person or place})")             # her birthday (people.c's, by her place or record)
     src = re.sub(r"Proc030\((5[678])\)", lambda m: f"Proc030({faces[int(m[1])]})", src)
     src = re.sub(r"(?m)^( *var_[3-9] = )(5[678])$", lambda m: f"{m[1]}{faces[int(m[2])]}", src)   # goddess.partner's
@@ -162,7 +263,7 @@ def skin(src, faces, title, place, stand, walk, bed=None, person=None):
     for d in range(4): pics[goddess.ASLEEP + d] = pics[goddess.AWAKE + d] = bed + d if bed else stand   # in bed: her one picture
     src = re.sub(rf"SetEntityAnim\({place}, (\d+)\)", lambda m: f"SetEntityAnim({place}, {pics.get(int(m[1]), int(m[1]))})", src)
     src = re.sub(r"(?m)^( *var_\d+ = )(\d+)$", lambda m: f"{m[1]}{pics.get(int(m[2]), int(m[2]))}", src)   # pictures kept in variables
-    return src
+    return heart.show(src, set(faces.values())).replace(" SEVEN ", f" {seven} ")
 
 
 def facing(src, place, stand):
@@ -182,7 +283,7 @@ def facing(src, place, stand):
 MOVES = re.compile(r"(?m)^( *)(Proc016\(.*\)\n(?: *Proc06B\(\)\n)?)")
 
 
-def add(b, hers, muffy):
+def add(b, rom, hers, muffy):
     """b: places.Builder; the Goddess's scripts wrapped (bar_married.WIFE_FLAG: the boy's is Lumina or Muffy): hers and muffy:
     each skin()'s arguments (faces .. bed), Muffy's with "of", "change" and "person" besides"""
     from . import bar_married
@@ -195,6 +296,7 @@ def add(b, hers, muffy):
         # a moment after each move, as the King's (king_scenes.source)
         m = MOVES.sub(lambda m: f"{m[1]}{m[2]}{m[1]}Proc037(12)\n", skin(body(muffy_[key]), person=person, **muffy))
         b.wraps[key[0]] = (bar_married.WIFE_FLAG, pick(b.script(skin(body(lumina_[key]), **hers)), b.script(m)))
+    evenings(b, rom, ((EVENING_LINES, hers, False), (of.EVENING_LINES, dict(muffy, person=person), True)), pick)
     # the Goddess at her spring (romance.SPRING: her married answers when flag 371 says the boy is married, as it does with
     # Lumina): as she answers any farmer married to someone else (Seth, 2026-12-23: she spoke as his wife)
     for sid in (romance.SPRING, *romance.STAND_INS):         # and 571, the number the game calls (build.py: SPRING's copied there)

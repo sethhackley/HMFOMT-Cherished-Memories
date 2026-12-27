@@ -36,7 +36,7 @@ def consts(name, ask):
 
 def question(ask, title, faces, var, asked, i):
     """the script, no talk box open before or after; faces: asking, pleased; var: one to keep the choice in; asked: the flag"""
-    say = lambda *lines: f"{i}TalkOpen()\n" + "".join(f"{i}Proc02D({title})\n{i}Proc030({f})\n{i}TalkMessage(NICK_{k})\n" for f, k in lines) + f"{i}TalkClose()\n"
+    say = lambda *lines: f"{i}TalkOpen()\n" + "".join(f"{i}Proc02D({title})\n{i}Proc030({f})\n{i}Proc032({f})\n{i}TalkMessage(NICK_{k})\n" for f, k in lines) + f"{i}TalkClose()\n"
     plain, glad = faces
     case = lambda n, body: f"{i}case {n}\n{i}{{\n{body}{i}}}\n"
     return (say((plain, ask)) + f"{i}TalkOpen()\n{i}{var} = TalkChoice4(NICK_SELF, NICK_HONEY, NICK_DARLING, NICK_OTHER)\n{i}TalkClose()\n{i}switch {var}\n{i}{{\n"
