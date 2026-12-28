@@ -9,7 +9,8 @@ the weddings, the beach festivals): 8,596 bytes, in the King's church wedding; l
 
 Hooks: each function's first 16 bytes become a jump to savetail.c (as patches.py's DRAW_FUNC), whose trampolines run
 the 8 instructions displaced and go on in FoMT's code: 080115B0 (a slot written: the diary's save), 08011650 (a slot
-read: a save loaded, or looked at on the title screen), 08010358 (a new game's object)."""
+read: a save loaded, or looked at on the title screen), 08010358 (a new game's object), 080D4178
+(a loaded game copied over the one being played: the diary in the house)."""
 import struct
 
 EXTRA = 0x800                                    # bytes kept past the game object (Seth chose 2 KB)
@@ -21,7 +22,8 @@ OLD_RESIDENTS = (937, 983)                       # where Muffy's and Griffin's w
 SIZES = (0x08004118, 0x080044B8, 0x080D6D78)     # the literal 0x34F4 each allocation of the object reads (once each)
 HOOKS = {0x080115B0: ("savetail_save", "orig_save", "f0b5474680b482b0071c0d1c141ca046"),
          0x08011650: ("savetail_load", "orig_load", "f0b557464e464546e0b486b0071c0591"),
-         0x08010358: ("savetail_make", "orig_make", "f0b557464e464546e0b4aab012909246")}
+         0x08010358: ("savetail_make", "orig_make", "f0b557464e464546e0b4aab012909246"),
+         0x080D4178: ("savetail_copy", "orig_copy", "f0b557464e464546e0b482b0051c0e1c")}
 assert AT + 12 + EXTRA <= SLOT                   # the header and the block fit the slot's unused bytes
 
 

@@ -9,8 +9,8 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; 
 #define STR(x) STR_(x)
 enum { SPOTS = 8, HENS = 0x18 + 4, HEN = 48, EGGS = 0x198, HATCHERS = 0x1D8, NOWHERE = 0x234, IN_COOP = 0x11 };
 
-typedef struct { u8 ducks, eggs, hatching, held, taken, bought, rest; } Ducks; // bits by spot (rest: it laid this morning); bits by incubator; the item a
-#define D(g) ((Ducks *)((g) + DUCKS_AT))                                       // script last asked about, the egg last picked up, 1 + a new duck's spot
+typedef struct { u8 ducks, eggs, hatching, held, taken, bought, rest, entered, result, asked; } Ducks; // bits by spot (rest: it laid this morning); bits by incubator; the item a
+#define D(g) ((Ducks *)((g) + DUCKS_AT))                                       // script last asked about, the egg last picked up, 1 + a new duck's spot; the festival's (below)
 
 static u32 capacity(const u8 *coop) { return F(u32 (*)(const u8 *), 0x0800C570)(coop); }
 static u8 *hen(u8 *coop, u32 i) { return F(u8 *(*)(u8 *, u32), 0x0800C894)(coop, i); }
@@ -61,11 +61,75 @@ int duck_insert(u8 *coop, const u8 *new_) {                                    /
     return i;
 }
 
+// --- the Duck Festival (duck_festival.py): the duck Popuri took along, 1 + its spot, away from the coop as FoMT's hen is on
+// the way to the Chicken Festival; how it did (1-4, 5: judged without one of the farmer's). Both gone once its days are
+enum { EVE = 24 - 1, DAY = 25 - 1 };                                           // of spring (duck_festival.py's too)
+static u32 date(const u8 *g) { return g[0x11] & 0x7F; }                        // season | day - 1 << 2
+static void festival_over(u8 *g) {
+    Ducks *d = D(g);
+    if (!(d->entered | d->result | d->asked) || date(g) == EVE << 2 || date(g) == DAY << 2) return;
+    if (d->entered) COOP(g)[2] &= ~0x10;                                       // it is back (0800CBC0)
+    d->entered = d->result = d->asked = 0;
+}
+static u32 affection(const u8 *hen_) { return F(u32 (*)(const u8 *), 0x0809B228)(hen_); }
+static u32 place(u8 *g) {                                                      // first from what FoMT's own contests ask of a winner
+    if (!D(g)->entered) return 5;
+    u32 love = affection(hen(COOP(g), D(g)->entered - 1));
+    return love >= 200 ? 1 : love >= 160 ? 2 : love >= 100 ? 3 : 4;
+}
+static void judged(u8 *g, u32 result) {
+    D(g)->result = result;
+    if (!D(g)->entered || result - 1 > 3) return;
+    static const u8 gain[4] = { 25, 12, 6, 3 };                                // HMDS's 100, 50, 25, 10 of its 1000
+    u8 *h = hen(COOP(g), D(g)->entered - 1); u32 love = affection(h) + gain[result - 1];
+    if (result == 1) F(void (*)(u8 *), 0x0809B26C)(h);                         // a champion: with the love for it, golden eggs
+    u32 *w = (u32 *)(h + 0x18); *w = (*w & ~(0xFFu << 13)) | (love > 255 ? 255 : love) << 13;
+}
+
+// --- FoMT's picker of an animal for a festival, while Popuri asks for a duck (the Chicken Festival's visit is on another day):
+// her face (to her own husband Rick's, as FoMT has it) and words, ducks only; the rest of it as FoMT's. pick: its job, box: its
+// talk box, state: that box's (3: ready for the next text)
+enum { PICK_BOX = 0x134, PICK_KIND = 0x138, PICK_ROW = 0x40AC, PICK_SPOT = 0x406C, PICK_STATE = 0x4174 };
+static int picking(const u8 *pick) { const u8 *g = NOW_GAME; return g && date(g) == EVE << 2 && !*(const u32 *)(pick + 0x10); }
+static int pick_says(u8 *pick, const char *text, u32 next) {
+    F(void (*)(u8 *, const char *), 0x08050D8C)(pick + PICK_BOX, text); *(u32 *)(pick + PICK_STATE) = next; return 1;
+}
+static void pick_face(u8 *pick) {
+    F(void (*)(u8 *, u32), 0x08050E50)(pick + PICK_BOX, F(u32 (*)(const u8 *), 0x080A0490)(NOW_GAME + 0x1CD4) == 3 ? 0 : 7);
+}
+__attribute__((used)) static int pick_leaves(u8 *pick) { if (picking(pick)) pick_face(pick); return 0; }     // 0806CB98: "So you don't want to enter?"
+__attribute__((used)) static int pick_asks(u8 *pick, u32 state) {              // 0806C8B0; 1: done with
+    if (!picking(pick)) return 0;
+    u8 *g = NOW_GAME; u32 kind = *(u32 *)(pick + PICK_KIND);                   // 1: a grown one, 2: a young one, 3: sick
+    pick_face(pick);
+    if (state != 3 || kind - 1 > 2) return 0;
+    if (!is_duck(hen(COOP(g), *(u32 *)(pick + PICK_SPOT + 4 * *(u32 *)(pick + PICK_ROW)))))
+        return pick_says(pick, "That's a chicken!\r\nPlease choose a duck.\x05", 2);
+    if (kind == 2) return pick_says(pick, "Only an adult duck can\r\nparticipate. Choose another.\x05", 2);
+    if (kind == 3) return pick_says(pick, "Sick ducks can't\r\nparticipate. Choose another.\x05", 2);
+    F(void (*)(u8 *, const char *, const char *, const char *, u32, u32, u32), 0x08050E30)(pick + PICK_BOX, "Is this duck OK?",
+        (const char *)0x080FB9DC, (const char *)0x080FB9E0, 0, 0, 0);          // FoMT's "Yes", "No"
+    *(u32 *)(pick + PICK_STATE) = 3; return 1;
+}
+__attribute__((used)) static int pick_answered(u8 *pick, u32 state) {          // 0806CAA4
+    if (state != 3 || !picking(pick)) return 0;
+    u32 answer = F(u32 (*)(const u8 *), 0x08050DF0)(pick + PICK_BOX);
+    if (answer == 1) return pick_says(pick, "Okay, I'll take her with me.\r\nCome tomorrow for sure.\x05", 8);
+    if (answer == 2) return pick_says(pick, "In that case, select a\r\nduck to compete.\x05", 6);
+    return 0;
+}
+#define PICK(name, back) __asm__(".syntax unified\n.thumb\n.thumb_func\n.global " #name "_hook\n" #name "_hook:\n" \
+        " movs r0, r7\n mov r1, r8\n bl " #name "\n cmp r0, #0\n bne 1f\n ldr r3, =" #back "\n bx r3\n1: ldr r3, =0x0806CDEB\n bx r3\n.ltorg\n");
+PICK(pick_asks, 0x0806C8B1)                                                  // (three of its jump table's ways: r7 its job, r8 the box's state)
+PICK(pick_answered, 0x0806CAA5)
+PICK(pick_leaves, 0x0806CB99)
+
 // --- the eggs: each morning's as its hen; the one picked up; the one put in an incubator
 void old_day(u8 *coop);
 OLD(old_day, " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8", 0x0800C9F5)
 void duck_day(u8 *coop) {                                                      // 0800C9EC; a duck lays every other day (Seth, 2026-12-27)
     if (!in_coop(coop)) { old_day(coop); return; }
+    festival_over(NOW_GAME);
     u16 was[SPOTS][4]; u16 (*egg)[4] = (u16 (*)[4])(coop + EGGS);
     for (u32 i = 0; i < SPOTS; i++) for (u32 k = 0; k < 4; k++) was[i][k] = egg[i][k];
     old_day(coop);
@@ -88,17 +152,21 @@ void duck_egg_gone(u8 *coop, u32 i) {                                          /
 }
 void duck_egg_food(u8 *food, u32 id) {                                         // the food made of it, right after (two places)
     u8 *g = NOW_GAME;
-    if (g && D(g)->taken) { D(g)->taken = 0; id = DUCK_EGG + (id - 15 < 2 ? id - 15 : 2); }
+    if (g && D(g)->taken) { D(g)->taken = 0; id = id - 18 < 3 ? DUCK_GOLD + id - 18 : DUCK_EGG + (id - 15 < 2 ? id - 15 : 2); }
     F(void (*)(u8 *, u32), 0x0800DCA8)(food, id);
 }
-static u32 as_hens(u32 id) { return id - DUCK_EGG < 3 ? id - DUCK_EGG + 15 : id - DUCK_MAYO < 3 ? id - DUCK_MAYO + 22 : id == DUCK_SPA ? 21 : id; }
+static u32 as_hens(u32 id) {
+    static const u8 hens[] = { DUCK_AS_HENS }; id -= DUCK_EGG;                 // (ducks.py's HENS)
+    return id < sizeof hens ? hens[id] : id + DUCK_EGG;
+}
+static int is_egg(u32 id) { return id - DUCK_EGG < 3 || id - DUCK_GOLD < 3; }
 u32 duck_food_asked(const u8 *food) {                                          // what a script is told is in hand: a hen's egg
-    u8 *g = NOW_GAME; if (g) D(g)->held = *food - DUCK_EGG < 3u;
+    u8 *g = NOW_GAME; if (g) D(g)->held = is_egg(*food);
     return as_hens(*food);
 }
 u32 duck_food_plain(const u8 *food) { return as_hens(*food); }                 // the hot spring
 void duck_spa(u8 *food, u32 id) {                                              // 0801EF48: boiled there; the egg is in the word two before
-    F(void (*)(u8 *, u32), 0x0800DCA8)(food, food[-8] - DUCK_EGG < 3u ? DUCK_SPA : id);
+    F(void (*)(u8 *, u32), 0x0800DCA8)(food, is_egg(food[-8]) ? DUCK_SPA : id);
 }
 u8 *old_product(u8 *product, u32 food);
 OLD(old_product, " push {r4, lr}\n sub sp, #4\n adds r4, r0, #0\n str r1, [sp]", 0x0800E105)
@@ -138,7 +206,7 @@ __attribute__((used)) static u32 egg_icon(const u8 *egg) {                     /
         const u16 *at = (const u16 *)(COOP(g) + EGGS + 8 * i); u32 size = at[3] & 7;
         if (D(g)->eggs >> i & 1 && (at[0] & 0x3FF) == *(const u16 *)(egg + 4)
             && (u16)(at[0] >> 10 | at[1] << 6) == *(const u16 *)(egg + 10) && (u16)(at[1] >> 10 | at[2] << 6) == *(const u16 *)(egg + 14))
-            return size == 0 ? DUCK_ICON_S : size == 1 ? DUCK_ICON_M : DUCK_ICON_L;
+            return size == 0 ? DUCK_ICON_S : size == 2 ? DUCK_ICON_L : DUCK_ICON_M;       // (a golden one like any there, as the hen's)
     }
     return 125;
 }
@@ -156,8 +224,8 @@ __asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_page_hook\nduck_page
         " push {lr}\n mov r0, r9\n ldr r1, [sp, #0x2C0]\n bl list_head\n pop {r1}\n bx r1\n"
         ".thumb_func\n.global duck_sell_hook\nduck_sell_hook:\n"                                            // 0807B416: the shop's list
         " push {lr}\n ldr r0, [sp, #0x54]\n add r1, sp, #16\n bl list_head\n pop {r1}\n bx r1\n"
-        ".thumb_func\n.global duck_row_hook\nduck_row_hook:\n movs r2, r4\n b duck_row\n"                       // (r2 brought us here)
-        ".thumb_func\n.global duck_title_hook\nduck_title_hook:\n movs r3, r5\n b duck_title\n");          // 080A3D68: r5: the naming's job
+        ".thumb_func\n.global duck_row_hook\nduck_row_hook:\n ldr r2, =duck_row + 1\n mov ip, r2\n movs r2, r4\n bx ip\n.ltorg\n"                       // (r2 brought us here)
+        ".thumb_func\n.global duck_title_hook\nduck_title_hook:\n ldr r3, =duck_title + 1\n mov ip, r3\n movs r3, r5\n bx ip\n.ltorg\n");          // 080A3D68: r5: the naming's job
 void *duck_title(void *text, const char *title, u32 z, const u8 *job) {
     if (*(const u32 *)(job + 12) == 3 && is_duck(hen(COOP(*(u8 *const *)(job + 8)), job[16]))) title = "Duck's";
     return F(void *(*)(void *, const char *, u32), 0x08007078)(text, title, z);
@@ -178,19 +246,31 @@ static void buy(u8 *g) {                                                       /
     D(g)->bought = i + 1;
 }
 int duck_get_flag(const u8 *engine, u32 flag) {
-    if (flag - DUCK_FLAGS >= 16) return -1;
+    if (flag - DUCK_FLAGS >= 17) return -1;
     u8 *g = *(u8 *const *)(engine + 0x350); if (!g) return 0;
     flag -= DUCK_FLAGS;
     if (flag < SPOTS) return D(g)->ducks >> flag & 1;
     if (flag == 8) return D(g)->bought;
     if (flag == 11) return D(g)->held;
+    if (flag == 12) return D(g)->entered;
+    if (flag == 13) return D(g)->result;
+    if (flag == 14) return place(g);
+    if (flag == 15) {                                                          // the festival today: 1 later, 2 now, 3 over
+        if (date(g) != DAY << 2) return 0;
+        u32 hour = g[0x12] & 31; return hour < 10 ? 1 : hour < 18 ? 2 : 3;
+    }
+    if (flag == 16) { u32 hour = g[0x12] & 31; return date(g) == EVE << 2 && hour >= 6 && hour < 12 && !D(g)->asked; }   // is the visit due
     if (flag == 9) return room(COOP(g));
     if (flag == 10) for (u32 i = 0; i < 2; i++) if (D(g)->hatching >> i & 1 && F(u8 (*)(u8 *, u32), 0x0800C720)(COOP(g), i)) return 1;
     return 0;
 }
 int duck_set_flag(const u8 *engine, u32 flag, u32 value) {
-    if (flag - DUCK_FLAGS >= 16) return 0;
-    u8 *g = *(u8 *const *)(engine + 0x350); if (g && flag == DUCK_FLAGS + 8) buy(g);
+    if (flag - DUCK_FLAGS >= 17) return 0;
+    u8 *g = *(u8 *const *)(engine + 0x350); if (!g) return 1;
+    if (flag == DUCK_FLAGS + 8) buy(g);
+    if (flag == DUCK_FLAGS + 12) D(g)->entered = value;
+    if (flag == DUCK_FLAGS + 13) judged(g, value);
+    if (flag == DUCK_FLAGS + 16) D(g)->asked = value;
     return 1;
 }
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global duck_get_flag_hook\nduck_get_flag_hook:\n"

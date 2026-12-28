@@ -501,7 +501,9 @@ static void borrow(u8 *scene, u32 where, int k, const u8 *g) {
     // Rock at home with her (his day at the farm), or still in Lumina's place outside (it is given back some frames after
     // the farmer has left: not in two places at once)
     // (Muffy and Griffin married to the farmer do come to the valley: evenings at the bar)
-    if ((k == ROCK_K && ds_rock_home(g)) || ((void **)(scene + 8))[DS_KING_PLACE] == mine) valley = 0;
+    // (but he does come to the Duck Festival: duck_festival.py)
+    int ducks = where == DS_BEACH && (g[0x11] & 0x7F) == (25 - 1) << 2;
+    if ((k == ROCK_K && ds_rock_home(g) && !ducks) || ((void **)(scene + 8))[DS_KING_PLACE] == mine) valley = 0;
     if (valley) {
         if (*slot == mine) return;
         s->lent[k] = *slot;                                               // the game's own person, kept

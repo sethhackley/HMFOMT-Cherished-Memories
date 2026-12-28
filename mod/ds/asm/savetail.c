@@ -23,6 +23,7 @@ typedef struct { u32 magic, sum, own; } Header;
 u32 orig_save(u8 *o, void *ctx, u32 off);                                // the displaced starts (below), then on in FoMT's
 u8 *orig_load(u8 *o, void *ctx, u32 off, u32 *err);
 u8 *orig_make(u8 *o, u32 a, u32 b, u32 c, u32 d);
+u8 *orig_copy(u8 *to, const u8 *from);
 
 static u32 sum(const u8 *p, u32 n) { u32 s = 0; while (n--) s += *p++; return s; }
 static void clear(u8 *o) { u32 *p = (u32 *)(o + SIZE); for (int i = 0; i < EXTRA / 4; i++) p[i] = 0; }
@@ -61,6 +62,16 @@ u8 *savetail_make(u8 *o, u32 a, u32 b, u32 c, u32 d) {
     return o;
 }
 
+// 080D4178: a loaded game copied over the one being played, field by field (the diary in the house, whose game is there
+// already; the title screen keeps the loaded one itself): ours too, or the ducks, the valley's people and all else kept here
+// would stay the game's before it (Seth, 2026-12-28)
+u8 *savetail_copy(u8 *to, const u8 *from) {
+    u8 *r = orig_copy(to, from);
+    const u32 *a = (const u32 *)(from + SIZE); u32 *b = (u32 *)(to + SIZE);
+    for (int i = 0; i < EXTRA / 4; i++) b[i] = a[i];
+    return r;
+}
+
 // each: the 16 bytes savetail.py replaced with a jump here (8 instructions, none of them pc-relative), then back to
 // the 9th; the register used for the jump is one the original sets afresh before reading it
 __asm__(".syntax unified\n.thumb\n.align 2\n"
@@ -72,4 +83,7 @@ __asm__(".syntax unified\n.thumb\n.align 2\n"
         " ldr r1, =0x08011661\n bx r1\n.ltorg\n"
         ".thumb_func\n.global orig_make\norig_make:\n"
         " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8\n push {r5, r6, r7}\n sub sp, #0xa8\n str r0, [sp, #0x48]\n mov sl, r2\n"
-        " ldr r0, =0x08010369\n bx r0\n.ltorg\n");
+        " ldr r0, =0x08010369\n bx r0\n.ltorg\n"
+        ".thumb_func\n.global orig_copy\norig_copy:\n"
+        " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8\n push {r5, r6, r7}\n sub sp, #8\n adds r5, r0, #0\n adds r6, r1, #0\n"
+        " ldr r3, =0x080D4189\n bx r3\n.ltorg\n");
