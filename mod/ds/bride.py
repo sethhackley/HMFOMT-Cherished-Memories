@@ -24,14 +24,14 @@ BAND = c15(56, 72, 72)
 COLOURS = HAIR + SKIN + WHITE + [BAND]
 
 
-def gowns(rom, first):
-    """FoMT's frames from first: {(x, y) from the feet: colour}"""
-    pack, at = [], PEOPLE_PACK
+def gowns(rom, first, count=COUNT, at=PEOPLE_PACK):
+    """a game's frames from first: {(x, y) from the feet: colour}; at: its people"""
+    pack = []
     for size in (4, 16, 8, 32, 32):
         n = struct.unpack_from("<H", rom, at)[0]; pack.append((at + 4, size)); at += 4 + n * size
     item = lambda k, i: rom[pack[k][0] + i * pack[k][1]:pack[k][0] + (i + 1) * pack[k][1]]
     out = []
-    for f in range(first, first + COUNT):
+    for f in range(first, first + count):
         parts, o, _, t, _, p, _, _ = struct.unpack("<8H", item(1, f)); px = {}
         for k in range(parts)[::-1]:
             a0, a1, a2, _ = struct.unpack("<4H", item(2, o + k)); w, h = PARTS[a0 >> 14, a1 >> 14]
@@ -77,15 +77,25 @@ def lumina(frames, heads):
     return [{q: near[p] for q, p in px.items()} for px in out], keep
 
 
-def pictures(name, b, block, ext_row, box):
-    """(tiles of each frame: 16 of 32 bytes, the palette): name, b, block: whose, character.bin and hers; ext_row: people.palette_row; box: people.BOX"""
-    from . import places
-    rom = (places.ROOT / "roms/fomt.gba").read_bytes(); frames = gowns(rom, FIRST[name]); heads = {}
+def standing(b, block, ext_row):
+    """her (or his: groom.py) four standing cells, as gowns' frames"""
+    heads = {}
     for c in range(4):
         ext, = {a2 >> 12 for _, _, a2 in block[1][c]}; px = chara.cell_pixels(b, block, c); row, = {v >> 4 for v in px.values()}
         pal = struct.unpack("<16H", ext_row(b, ext, row)); heads[c] = {(x - 32, y - 56): pal[v & 15] & 0x7FFF for (x, y), v in px.items()}
+    return heads
+
+
+def pictures(name, b, block, ext_row, box):
+    """(tiles of each frame: 16 of 32 bytes, the palette): name, b, block: whose, character.bin and hers; ext_row: people.palette_row; box: people.BOX"""
+    from . import places
+    rom = (places.ROOT / "roms/fomt.gba").read_bytes(); frames = gowns(rom, FIRST[name]); heads = standing(b, block, ext_row)
     if name == "Lumina": drawn, colours = lumina(frames, heads)
     else: drawn, colours = [dressed(gown, heads[c], dx, dy, side) for gown, (c, dx, dy, side) in zip(frames, FRAMES)], COLOURS
+    return packed(drawn, colours, box)
+
+
+def packed(drawn, colours, box):
     out = []
     for px in drawn:
         pic = bytearray(512)

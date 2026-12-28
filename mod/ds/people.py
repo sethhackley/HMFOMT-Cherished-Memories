@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import functools, re, struct, subprocess
-from . import bar, bar_married, bride, chara, cute, dstext, duck_festival, ducks, faces, festivals, gifts, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley
+from . import bar, bar_married, bride, chara, cute, dstext, duck_festival, ducks, faces, festivals, gifts, groom, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -1055,7 +1055,9 @@ MUFFY_ASLEEP = ROCK_BED + 4 + 8 * len(CHURCH)     # then Muffy's and Griffin's i
 GRIFFIN_ASLEEP = MUFFY_ASLEEP + 4
 BRIDES = ("Muffy", "Lumina")                     # then in their wedding dresses (bride.py): standing, walking, kissing
 def bride_anim(name): return GRIFFIN_ASLEEP + 4 + 12 * BRIDES.index(name)
-DUCK_ANIM = GRIFFIN_ASLEEP + 4 + 12 * len(BRIDES)     # then the ducks' (ducks.py)
+GROOMS = ("Griffin", "Rock")                     # then in their tuxedos (groom.py), as the brides
+def groom_anim(name): return bride_anim(BRIDES[-1]) + 12 + 12 * GROOMS.index(name)
+DUCK_ANIM = groom_anim(GROOMS[-1]) + 12          # then the ducks' (ducks.py)
 BED_HEAD = 14                                    # rows of her front view in bed: her hair and face (as king.BED_HEAD)
 
 
@@ -1127,11 +1129,11 @@ def pictures():
         assert ANIM + len(anims) + len(extra) == at
         frame, colours = lumina_bed(name); tiles.append(frame); pals.append(colours); owner.append(len(pals) - 1)
         extra += [[(FRAME + len(tiles) - 1, 0)] for _ in range(4)]
-    for name in BRIDES:
-        assert ANIM + len(anims) + len(extra) == bride_anim(name)
-        dressed, colours = bride.pictures(name, b, blocks[[p for p in PEOPLE if p[0] == name][0][2]], palette_row, BOX); first = len(tiles)
+    for name, kind, at in [(n, bride, bride_anim(n)) for n in BRIDES] + [(n, groom, groom_anim(n)) for n in GROOMS]:
+        assert ANIM + len(anims) + len(extra) == at
+        dressed, colours = kind.pictures(name, b, blocks[[p for p in PEOPLE if p[0] == name][0][2]], palette_row, BOX); first = len(tiles)
         tiles += [(one, x) for x in dressed]; pals.append(colours); owner += [len(pals) - 1] * len(dressed)
-        extra += [[(FRAME + first + f, shown) for f, shown in a] for a in bride.ANIMS]
+        extra += [[(FRAME + first + f, shown) for f, shown in a] for a in kind.ANIMS]
     assert ANIM + len(anims) + len(extra) == DUCK_ANIM
     more, drawn, colours = ducks.pictures(FRAME + len(tiles), DS_FACING)
     extra += more; tiles += drawn; pals.append(colours); owner += [len(pals) - 1] * len(drawn)

@@ -619,11 +619,13 @@ LEAVING = r"Hey, where are you going?\x05"
 
 # --- his church wedding (Seth, 2026-12-24): as the girl's game's weddings of its bachelors (More Friends 0039 and the others),
 # not the Kappa's: Carter's "You may kiss your bride.", the groom's line, he steps over to her and back, and his family's
-# "Congratulations." (Ruby's); in the pews instead of the Harvest Sprites: his mother Ruby on the left, Kate and
-# Hugh on the right (people.CHURCH: pictures only), the other sprites gone
-PEWS = {36: "Ruby", 40: "Kate", 41: "Hugh"}     # the Kappa's 860: front left, front right, right; Ruby's husband Tim is away
+# "Congratulations." (Ruby's); in the pews instead of the Harvest Sprites: his mother Ruby on the left, his friend Lumina on the right, the other sprites gone;
+# Kate and Hugh (people.CHURCH: pictures only) in the second row, who walk out behind the two as in Muffy's and
+# Lumina's (bar_married.BEHIND; Seth, 2026-12-28)
+PEWS = {36: "Ruby", 40: "Lumina"}                # (Lumina: Seth, 2026-12-28) the Kappa's 860: 36 front left, 40 front right, 41 right; Ruby's husband Tim is away
                                                  # in Cute ("My husband's on a trip... traveling around the world": no sprite
                                                  # of him; block 12, taken for him, was Marlin, Seth 2026-12-24)
+SPRITES = (36, 37, 38, 39, 40, 41, 42)
 GONE = (37, 38, 39, 42)                          # the church gives these entities three colour rows (36, 38, 39 one; 37, 40,
                                                  # 42 one; 41: their sprite objects' byte 0x1c), so three people at most; and
                                                  # FoMT's townspeople's entities (34 is one) are not for this: the game hung
@@ -636,25 +638,44 @@ def church(sid, text, face, name, groom="Rock", pews=PEWS, guest="Ruby"):
     if sid != 860: return text
     k = {n: i for i, (n, *_) in enumerate(people.PEOPLE)}
     anim = lambda n: people.church_anim(n) if n in dict(people.CHURCH) else people.ANIM + 8 * k[n]
+    suit = people.groom_anim(groom); from .groom import WALK, KISS             # his tuxedo (groom.py; Seth, 2026-12-28), until home
+    kappa = "SetEntityAnim(32, 2094)"; at = text.index("\n    Proc016(29,"); assert text[:at].count(kappa) == 1 and text[at:].count(kappa) == 2   # (at home: twice)
+    text = text.replace(kappa, f"SetEntityAnim(32, {suit})", 1)
     for e, n in pews.items():
         text, c = re.subn(rf"SetEntityAnim\({e}, \d+\)", f"SetEntityAnim({e}, {anim(n)})", text); assert c >= 2, (e, c)
         text, c = re.subn(rf"(?m)^ *Proc0(80|83|15)\({e}(, \d+)*\)\n", "", text); assert c == 6, (e, c)   # not the sprites'
                                                  # hops and sparkle away (on these pictures: others', sparkling, 2026-12-24)
     edits = [("SetEntityFacing(32, 3)\n    Proc011(0, 1, 0)\n    Proc037(60)\n", "SetEntityFacing(32, 3)\n"),   # (the Kappa's puzzled farmer)
              ("TalkMessage(MESSAGE_1)\n    TalkClose()\n",                            # over to her and back, as theirs
-              f"TalkMessage(MESSAGE_1)\n    TalkClose()\n    SetEntityAnim(32, {anim(groom) + 4})\n    Proc008(32, 184, 1)\n"
-              f"    Proc00C(32)\n    SetEntityAnim(32, {anim(groom)})\n    Proc011(0, 1, 0)\n    Proc037(90)\n"
-              f"    SetEntityAnim(32, {anim(groom) + 4})\n    Proc008(32, 168, 1)\n    Proc00C(32)\n    SetEntityAnim(32, {anim(groom)})\n"
+              f"TalkMessage(MESSAGE_1)\n    TalkClose()\n    SetEntityAnim(32, {suit + WALK})\n    Proc008(32, 184, 1)\n"
+              f"    Proc00C(32)\n    SetEntityAnim(32, {suit + KISS})\n    Proc011(0, 1, 0)\n    SetEntityAnim(0, 126)\n    Proc037(90)\n"
+              f"    SetEntityAnim(0, 130)\n    SetEntityAnim(32, {suit + WALK})\n    Proc008(32, 168, 1)\n    Proc00C(32)\n    SetEntityAnim(32, {suit})\n"
               f"    SetEntityFacing(32, 3)\n    Proc037(60)\n"),
              ("Proc030(48)\n    Proc02D(39)\n", f"Proc030({face(guest, 1 if guest == 'Muffy' else 0)})\n    Proc02D({name + k[guest]})\n")]
     for old, new in edits:
         assert text.count(old) == 1, old; text = text.replace(old, new)
-    for e in GONE:                               # the Harvest Sprites not there: put away, no more of them (they took the
+    for e in [e for e in SPRITES if e not in pews]:                               # the Harvest Sprites not there: put away, no more of them (they took the
                                                  # rows; and came back for its hops at the end)
         text, c = re.subn(rf"(?m)^ *(?!SetEntityPosition)\w+\({e}(, [^)]*)?\)\n", "", text); assert c >= 3, (e, c)
         text, c = re.subn(rf"(?m)^( *)(SetEntityPosition\({e}, .*\)\n)", lambda m: m[1] + m[2] + f"{m[1]}Proc00F({e})\n", text); assert c == 1, e
     for e in pews:                               # and the guests not the sprites' entities either, which twinkle now and then whatever their
         text = re.sub(rf"\b(\w+\()({e})(?=[,)])", lambda m: m[1] + str(PEW_ENTITY[e]) if m[1] in ("SetEntityPosition(", "SetEntityAnim(", "SetEntityFacing(") or m[1].startswith("Proc00") else m[0], text)
-    end = "\n    Proc034(1, 1)\n"; assert text.count(end) == 1   # picture, but FoMT's for these pews; given back to their own day once the scene is dark
-    return text.replace(end, end + "".join(f"    Proc00F({PEW_ENTITY[e]})\n    Proc083({PEW_ENTITY[e]})\n" for e in pews))
+    from .bar_married import BEHIND              # picture, but FoMT's for these pews
+    both = lambda fmt: "".join(f"    {fmt.format(e=e, a=anim(n), w=anim(n) + 4, x=x, x0=x0, f=f)}\n" for e, (n, x0, f, x) in BEHIND.items())
+    seats = "    SetEntityPosition(22, 184, 120, 0)\n"; assert text.count(seats) == 1
+    text = text.replace(seats, both("SetEntityPosition({e}, {x0}, 195, {f})\n    SetEntityAnim({e}, {a})\n    SetEntityFacing({e}, {f})") + seats)
+    # out, as the girl's game's (0030): the two, the family turning to see them, then Kate and Hugh behind (not the sprites' cheers)
+    a, b = text.index("    Proc00A(0, 179, 1)\n"), text.index("    Proc080(22, 20)\n"); assert a < b
+    text = text[:a] + f"""    Proc00A(0, 179, 1)
+    Proc00A(32, 179, 1)
+    SetEntityAnim(0, 134)
+    SetEntityAnim(32, {suit + WALK})
+    Proc00C(0)
+    Proc00C(32)
+{"".join(f"    SetEntityFacing({PEW_ENTITY[e]}, 0){chr(10)}" for e in pews)}    Proc00A(0, 280, 1)
+    Proc00A(32, 280, 1)
+{both("SetEntityAnim({e}, {w})")}{both("Proc008({e}, {x}, 1)")}{both("Proc00C({e})")}{both("SetEntityAnim({e}, {a})")}{both("SetEntityFacing({e}, 0)")}{both("SetEntityAnim({e}, {w})")}{both("Proc00A({e}, 280, 1)")}{both("Proc00C({e})")}    Proc037(60 * 2)
+""" + text[b:]
+    end = "\n    Proc034(1, 1)\n"; assert text.count(end) == 1   # all given back to their own day once the scene is dark
+    return text.replace(end, end + "".join(f"    Proc00F({e})\n    Proc083({e})\n" for e in (*(PEW_ENTITY[e] for e in pews), *BEHIND)))
 PEW_ENTITY = {36: 13, 40: 11, 41: 10}            # Thomas, and the parents of FoMT's bride of 0064
