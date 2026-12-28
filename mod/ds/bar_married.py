@@ -4,7 +4,7 @@ The proposals (feather_yes, in bar.py's feather): the Blue Feather used on them 
 four events seen: HMDS 202 (Muffy; then Griffin is told in his room), Cute 204 (Griffin; then Muffy in hers). A week on the
 wedding in Mineral Town's church, the other of the two in the pews, and the farm: Muffy's are the Goddess's scenes with her
 in them, as Lumina's (lumina_wife.py), Griffin's More Friends' Kappa's, as Rock's (king_scenes.py). Married to the girl
-Griffin keeps the Blue Bar in the evening (people.work_day); Muffy, married, is home for good (Seth, 2026-12-26). Their own wedding (Cute 992, as Rock's and Lumina's Cute 977): a
+Married to the farmer, both are home for good, neither at the Blue Bar (Seth: Muffy 2026-12-26, Griffin 2026-12-28). Their own wedding (Cute 992, as Rock's and Lumina's Cute 977): a
 Saturday morning after their fourth scene, the farmer engaged to no one and married to neither: Griffin at the farmhouse's
 door, then the valley's beach. The lines are the DS games' where they have them (HMDS 202, 203, 1232; Cute 204, 205, 573,
 1216), the rest in their voices."""

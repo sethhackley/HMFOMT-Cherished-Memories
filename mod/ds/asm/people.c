@@ -225,7 +225,8 @@ static void rock_love(u8 *g) {
 // +11, +12: the day (today() + 1, 14 bits) after a scene of which someone stays behind a counter, gone out and in again (Seth,
 // 2026-12-26): the bar's (bit 15 clear: Muffy for the boy, Griffin for the girl), the inn's (bit 14: Ruby)
 // +13, +14: the courted one's record's +22, +23 (the engine's bits: engaged, married, as the King's store's +10, +11 for the
-// others); +15, +16: the day (today() + 1) they were first married to the farmer: no work at the bar that evening
+// others); +15, +16: free (saves of 2026-12-26 to 28 may hold the day of the wedding there). Married to the farmer they are home for
+// good, neither at the bar in the evening (Seth: Muffy 2026-12-26, Griffin 2026-12-28)
 enum { R_LOVE = DS_RESIDENTS + 2 + 2 * FIELDS, R_SCENES = R_LOVE + 2, R_BAR = R_SCENES + 1, R_BITS = R_BAR + 2, R_WED = R_BITS + 2 };
 _Static_assert(R_WED + 2 <= DS_RESIDENTS_END, "the residents' bytes");
 static u32 today(const u8 *g);
@@ -263,14 +264,6 @@ static int res_wedding_due(const u8 *g) {
     Date d; read_date(&d, g + 0x10);
     return d.weekday == 6 && !festival_day(d.season, d.day);
 }
-// married to the girl Griffin keeps the bar in the evening (people.py's work_day), but on Wednesdays (closed), festivals and the
-// day of the wedding; Muffy married to the boy is home for good (Seth, 2026-12-26: not in the way of the festivals' evenings)
-static int ds_works(const u8 *g) {
-    Date d; read_date(&d, g + 0x10);
-    if (d.weekday == 3 || festival_day(d.season, d.day) || (d.season == 3 && d.day == 24)) return 0;
-    if ((STORE(g, R_WED) | STORE(g, R_WED + 1) << 8) == ((today(g) + 1) & 0xFFFF)) return 0;
-    return 1;
-}
 static void king_love(u8 *g) {
     if (!king_ready(g)) {
         for (int i = DS_KING_STORE + 2; i < 1000; i++) STORE(g, i) = 0;
@@ -282,9 +275,6 @@ static void king_love(u8 *g) {
         if (loaded) rec[j] = KSHADOW[j] = STORE(g, DS_KING_STORE + kept_at[j]);
         else if (rec[j] != KSHADOW[j]) STORE(g, DS_KING_STORE + kept_at[j]) = KSHADOW[j] = rec[j];
     rock_love(g); res_love(g);
-    if (res_chosen(g) && !(STORE(g, R_WED) | STORE(g, R_WED + 1)) && (ds_griffin_home(g) || ds_muffy_home(g))) {
-        u32 t = today(g) + 1; STORE(g, R_WED) = t; STORE(g, R_WED + 1) = t >> 8;
-    }
     if (chosen(g) && kbits(g, 0) == 2 && kbits(g, 1) == 0 && !STORE(g, K_DATE)) {
         Date d; read_date(&d, g + 0x10);
         u32 season = d.season, day = d.day + 7;
@@ -500,7 +490,6 @@ static void borrow(u8 *scene, u32 where, int k, const u8 *g) {
     int valley = where >= DS_FIRST_PLACE;
     // Rock at home with her (his day at the farm), or still in Lumina's place outside (it is given back some frames after
     // the farmer has left: not in two places at once)
-    // (Muffy and Griffin married to the farmer do come to the valley: evenings at the bar)
     // (but he does come to the Duck Festival: duck_festival.py)
     int ducks = where == DS_BEACH && (g[0x11] & 0x7F) == (25 - 1) << 2;
     if ((k == ROCK_K && ds_rock_home(g) && !ducks) || ((void **)(scene + 8))[DS_KING_PLACE] == mine) valley = 0;
