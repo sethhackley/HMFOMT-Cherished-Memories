@@ -1,6 +1,6 @@
 // Ducks (Seth, 2026-12-26; mod/ds/ducks.py): a duck is one of the coop's chickens whose spot is marked in the save's tail
 // (savetail.py), so FoMT's own engine feeds, ages, heals, sells and saves it. What differs is here: its pictures, its eggs
-// (three foods after FoMT's 171), the ducklings its eggs hatch, and buying one (a script's flags).
+// (foods after FoMT's 171, with what is made of them), the ducklings its eggs hatch, and buying one (a script's flags).
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef signed char s8;
 #define F(type, at) ((type)((at) | 1))
 #define NOW_GAME (*(u8 *volatile *)0x03000CE0)
@@ -9,7 +9,7 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; 
 #define STR(x) STR_(x)
 enum { SPOTS = 8, HENS = 0x18 + 4, HEN = 48, EGGS = 0x198, HATCHERS = 0x1D8, NOWHERE = 0x234, IN_COOP = 0x11 };
 
-typedef struct { u8 ducks, eggs, hatching, held, taken, bought; } Ducks;       // bits by spot; bits by incubator; the item a
+typedef struct { u8 ducks, eggs, hatching, held, taken, bought, rest; } Ducks; // bits by spot (rest: it laid this morning); bits by incubator; the item a
 #define D(g) ((Ducks *)((g) + DUCKS_AT))                                       // script last asked about, the egg last picked up, 1 + a new duck's spot
 
 static u32 capacity(const u8 *coop) { return F(u32 (*)(const u8 *), 0x0800C570)(coop); }
@@ -57,20 +57,27 @@ int old_insert(u8 *coop, const u8 *new_);
 OLD(old_insert, " push {r4, r5, r6, lr}\n adds r5, r0, #0\n adds r6, r1, #0\n movs r1, #0", 0x0800C8C5)
 int duck_insert(u8 *coop, const u8 *new_) {                                    // 0800C8BC
     int i = old_insert(coop, new_);
-    if (i >= 0 && in_coop(coop)) D(NOW_GAME)->ducks &= ~(1 << i);
+    if (i >= 0 && in_coop(coop)) { D(NOW_GAME)->ducks &= ~(1 << i); D(NOW_GAME)->rest &= ~(1 << i); }
     return i;
 }
 
 // --- the eggs: each morning's as its hen; the one picked up; the one put in an incubator
 void old_day(u8 *coop);
 OLD(old_day, " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8", 0x0800C9F5)
-void duck_day(u8 *coop) {                                                      // 0800C9EC
+void duck_day(u8 *coop) {                                                      // 0800C9EC; a duck lays every other day (Seth, 2026-12-27)
+    if (!in_coop(coop)) { old_day(coop); return; }
+    u16 was[SPOTS][4]; u16 (*egg)[4] = (u16 (*)[4])(coop + EGGS);
+    for (u32 i = 0; i < SPOTS; i++) for (u32 k = 0; k < 4; k++) was[i][k] = egg[i][k];
     old_day(coop);
-    if (!in_coop(coop)) return;
     Ducks *d = D(NOW_GAME);
     for (u32 i = 0; i < capacity(coop); i++) {
-        const u8 *h = hen(coop, i);
-        if (h && F(u8 (*)(const u8 *), 0x0809BCC0)(h)) d->eggs = (d->eggs & ~(1 << i)) | (d->ducks & 1 << i);
+        const u8 *h = hen(coop, i); u32 bit = 1 << i, duck = d->ducks & bit;
+        u32 laid = h && F(u8 (*)(const u8 *), 0x0809BCC0)(h);
+        if (laid && duck && d->rest & bit) {                                   // it did yesterday: what lay there stays
+            for (u32 k = 0; k < 4; k++) egg[i][k] = was[i][k];
+            laid = 0;
+        } else if (laid) d->eggs = (d->eggs & ~bit) | duck;
+        d->rest = (d->rest & ~bit) | (laid && duck ? bit : 0);
     }
 }
 void duck_egg_gone(u8 *coop, u32 i) {                                          // 0800C9B8, all of it
@@ -84,15 +91,27 @@ void duck_egg_food(u8 *food, u32 id) {                                         /
     if (g && D(g)->taken) { D(g)->taken = 0; id = DUCK_EGG + (id - 15 < 2 ? id - 15 : 2); }
     F(void (*)(u8 *, u32), 0x0800DCA8)(food, id);
 }
-static u32 as_hens(u32 id) { return id - DUCK_EGG < 3 ? id - DUCK_EGG + 15 : id; }
+static u32 as_hens(u32 id) { return id - DUCK_EGG < 3 ? id - DUCK_EGG + 15 : id - DUCK_MAYO < 3 ? id - DUCK_MAYO + 22 : id == DUCK_SPA ? 21 : id; }
 u32 duck_food_asked(const u8 *food) {                                          // what a script is told is in hand: a hen's egg
     u8 *g = NOW_GAME; if (g) D(g)->held = *food - DUCK_EGG < 3u;
     return as_hens(*food);
 }
 u32 duck_food_plain(const u8 *food) { return as_hens(*food); }                 // the hot spring
+void duck_spa(u8 *food, u32 id) {                                              // 0801EF48: boiled there; the egg is in the word two before
+    F(void (*)(u8 *, u32), 0x0800DCA8)(food, food[-8] - DUCK_EGG < 3u ? DUCK_SPA : id);
+}
 u8 *old_product(u8 *product, u32 food);
 OLD(old_product, " push {r4, lr}\n sub sp, #4\n adds r4, r0, #0\n str r1, [sp]", 0x0800E105)
-u8 *duck_product(u8 *product, u32 food) { return old_product(product, (food & ~0xFF) | as_hens(food & 0xFF)); }   // shipped, as a hen's
+u8 *duck_product(u8 *product, u32 food) {                                      // shipped, as the hen's, but marked: twice its price
+    u32 id = food & 0xFF, hens = as_hens(id);
+    old_product(product, (food & ~0xFF) | hens);
+    if (hens != id && *product < 103) *product |= 0x80;
+    return product;
+}
+u32 duck_price(const u8 *product) {                                            // 0800E198, all of it (0800E194 gives the number without the mark)
+    u32 id = *product & 0x7F, price = id < 103 ? *(const u16 *)(0x080F0348 + 4 * id) & 0x7FFF : 0;
+    return *product & 0x80 ? 2 * price : price;
+}
 
 void duck_incubate(u8 *coop, u32 i) {                                          // 0800C994, all of it
     if (i >= F(u32 (*)(const u8 *), 0x0800C660)(coop)) return;
@@ -164,6 +183,7 @@ int duck_get_flag(const u8 *engine, u32 flag) {
     flag -= DUCK_FLAGS;
     if (flag < SPOTS) return D(g)->ducks >> flag & 1;
     if (flag == 8) return D(g)->bought;
+    if (flag == 11) return D(g)->held;
     if (flag == 9) return room(COOP(g));
     if (flag == 10) for (u32 i = 0; i < 2; i++) if (D(g)->hatching >> i & 1 && F(u8 (*)(u8 *, u32), 0x0800C720)(COOP(g), i)) return 1;
     return 0;

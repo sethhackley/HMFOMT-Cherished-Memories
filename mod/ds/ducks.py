@@ -4,16 +4,20 @@ As in HMDS they share the hens' house, are bought where the hens are (the Poultr
 eggs, and are fed, held, healed and sold as hens. A duck is one of the coop's chickens, marked in the save's tail
 (asm/ducks.c), so nothing of FoMT's record changes and a save from before has none. Pictures: HMDS's own (chara/animal.bin
 blocks 35 and 36; its item.bin's eggs 422-424). The eggs are three foods after FoMT's 171 (number 171 itself is its
-"none"); scripts, the incubator, the hot spring and the shipping bin take them as the hen's egg of their size."""
+"none"), and so are their mayonnaise and the one boiled in the hot spring (Seth, 2026-12-27); scripts take each as the
+hen's. A duck lays every other day, and what comes of its eggs ships at twice the hen's price (Seth, 2026-12-27)."""
 import re, struct, subprocess
 from . import nds, chara, places, savetail
 
 AT = savetail.SIZE + 0x400                       # asm/ducks.c's bytes in the save's tail (the residents' are at its start)
 FLAGS = 2100                                     # scripts: +0-7 is that spot's a duck; +8 set: buy one, read: 1 + its spot (0:
-                                                 # no room); +9 free spots; +10 a duck's egg hatches today
-BOUGHT, ROOM, HATCHING = FLAGS + 8, FLAGS + 9, FLAGS + 10
+                                                 # room); +9 free spots; +10 a duck's egg hatches today; +11 the
+                                                 # egg a script last asked about was a duck's
+BOUGHT, ROOM, HATCHING, HELD = FLAGS + 8, FLAGS + 9, FLAGS + 10, FLAGS + 11
 PRICE = 1500                                     # as a hen
-FOODS, EGG = 171, 172
+FOODS, EGG, MAYO, SPA = 171, 172, 175, 178        # the eggs and their mayonnaise by size, the boiled one
+LAST = SPA
+HENS = {EGG: 15, EGG + 1: 16, EGG + 2: 17, MAYO: 22, MAYO + 1: 23, MAYO + 2: 24, SPA: 21}   # as asm/ducks.c's as_hens
 FOOD_INFO = 0x080EDCD8
 EGG_ICONS = (12, 436, 476)                       # the unused suns' pictures (rings.py has its own for The Summer Sun)
 HEADS = 452                                      # item.bin's duckling and duck, for the lists
@@ -130,52 +134,82 @@ def hatching():
     k = src.index("    var "); return src[:k] + f'    const DUCK_BORN = "{BORN}"\n' + src[k:]
 
 
+def maker():
+    """FoMT's 220, the Mayonnaise Maker: a duck's egg makes a duck's"""
+    src = fomt(220)
+    for i in range(3):
+        give = f"                Proc048({22 + i})\n"; assert src.count(give) == 1
+        src = src.replace(give, f"                if Func03E({HELD}) == 1\n                {{\n                    Proc048({MAYO + i})\n                }}\n                else\n                {{\n    {give}                }}\n")
+    return src
+
+
 def add_ducks(rom, b):
     """b: places.Builder (after the people's, whose pictures hold the ducks')"""
     import romance
     b.wrap(466, romance.TRUE, b.script(counter()))
+    b.wrap(220, romance.TRUE, b.script(maker()))
     b.wrap(984, HATCHING, b.script(hatching()))
     b.extra.append(install)
 
 
 # --- the eggs' pictures, names and the code
 def icons(rom):
-    """HMDS's three duck eggs in the unused suns' places of husband.py's icon pack (their tiles after the pack's end)"""
-    item = nds.files()["item/item.bin"]; at = PACK - 0x08000000; part = []
-    for size in (4, 16, 8, 32, 32, 8, 4):
-        n = struct.unpack_from("<H", rom, at)[0]; part.append((at + 4, size)); at += 4 + n * size
-    row = lambda i, k: part[i][0] + part[i][1] * k
-    frame = lambda k: row(1, struct.unpack_from("<H", rom, row(6, struct.unpack_from("<2H", rom, row(0, k))[1]))[0])
-    egg = struct.unpack_from("<8H", rom, frame(125)); first = (at + 0x100 - part[3][0] + 31) // 32
+    """HMDS's three duck eggs in the unused suns' places of husband.py's icon pack; after its own pictures their mayonnaise
+    (FoMT's bottles with the duck egg's colours, the cap of HMDS's ketchup, item 431) and the boiled one (HMDS's M egg,
+    coloured as FoMT's hen's is by the spring). Returns {food: picture}"""
+    from . import people
+    item = nds.files()["item/item.bin"]; pack = people.read_pack(rom, PACK - 0x08000000); assert len(pack[0]) == 505, len(pack[0])
+    colours = lambda b: [(c & 31, c >> 5 & 31, c >> 10 & 31) for c in struct.unpack("<16H", b)]
+    row = lambda cs: struct.pack("<16H", *(r | g << 5 | b << 10 for r, g, b in cs))
+    step = lambda k: struct.unpack("<HH", pack[6][struct.unpack("<HH", pack[0][k])[1]])
+    frame = lambda k: struct.unpack("<8H", pack[1][step(k)[0]])
+    def picture(like, tiles, palette):                                          # a new frame, drawn where like's is; its number
+        f = frame(like); pack[1].append(struct.pack("<8H", f[0], f[1], 4, len(pack[3]), 1, len(pack[4]), 0, 0))
+        pack[3].extend(tiles[i:i + 32] for i in range(0, 128, 32)); pack[4].append(palette); return len(pack[1]) - 1
+    out = {}
+    ds = lambda i: (item[160 * i:][:128], item[160 * i + 128:][:32])
     for i, k in enumerate(EGG_ICONS):
-        f = frame(k); was = struct.unpack_from("<8H", rom, f); t = first + 4 * i; o = row(3, t); picture = item[160 * (422 + i):][:160]
-        assert rom[o:o + 128] == b"\xff" * 128 and o + 128 <= PACK_END - 0x08000000 and t < 65536
-        rom[o:o + 128] = picture[:128]; rom[row(4, was[5]):row(4, was[5]) + 32] = picture[128:]
-        struct.pack_into("<8H", rom, f, egg[0], egg[1], egg[2], t, egg[4], was[5], 0, 0)
+        n, at = struct.unpack("<HH", pack[0][k]); pack[6][at] = struct.pack("<HH", picture(125, *ds(422 + i)), step(k)[1]); out[EGG + i] = k
+    egg = colours(ds(423)[1])[:7]; cap = colours(ds(431)[1])
+    own = lambda k: (b"".join(pack[3][frame(k)[3]:][:4]), colours(pack[4][frame(k)[5]]))
+    def add(food, like, tiles, palette):
+        out[food] = len(pack[0]); rest = step(like)[1]
+        pack[0].append(struct.pack("<HH", 1, len(pack[6]))); pack[6].append(struct.pack("<HH", picture(like, tiles, row(palette)), rest))
+    ramp = [tuple(round(egg[1 + k * 5 // 11][c] + (egg[min(6, 2 + k * 5 // 11)][c] - egg[1 + k * 5 // 11][c]) * (k * 5 % 11) / 11) for c in range(3)) for k in range(12)]
+    for i, k in enumerate((284, 285, 286)):                                     # its colours: 1 under it, 2-3 the cap, 4-15 the bottle, dark to light
+        add(MAYO + i, k, own(k)[0], [(0, 31, 0), tuple(v - 5 for v in egg[1]), cap[2], cap[3], *ramp])
+    raw, boiled = own(126)[1], own(131)[1]; assert own(126)[0] == own(131)[0]
+    add(SPA, 131, ds(423)[0], [egg[0]] + [tuple(max(0, v + b - a) for v, a, b in zip(e, raw[k], boiled[k])) for e, k in zip(egg[1:], (2, 4, 8, 10, 12, 14))] + [(0, 0, 0)] * 9)
+    new = b"".join(struct.pack("<HH", len(p), 0) + b"".join(p) for p in pack); o = PACK - 0x08000000; assert len(new) <= PACK_END - PACK, len(new)
+    rom[o:PACK_END - 0x08000000] = new + b"\xff" * (PACK_END - PACK - len(new))
+    return out
 
 
-def foods(rom, space):
-    """FoMT's table of foods with 171 (what a number too high was before) and the three eggs, and the code that reads it"""
+def foods(rom, space, pictures):
+    """FoMT's table of foods with 171 (what a number too high was before) and the ducks', and the code that reads it"""
     o = FOOD_INFO - 0x08000000; table = bytearray(rom[o:o + 16 * FOODS])
     text = lambda s: space.put(s.encode("latin1") + b"\0")
+    names = {EGG + i: (f"Duck Egg {z}", f"Duck Egg {z}\r\nLaid by a Duck.\r\nCan be eaten or shipped.") for i, z in enumerate("SML")}
+    names |= {MAYO + i: (f"Duck Mayonnaise ({z})", f"Duck Mayonnaise ({z})\r\nPlace Duck Eggs in the \r\nMayonnaise Maker.") for i, z in enumerate("SML")}
+    names[SPA] = ("Spa-Boiled Duck Egg", "Spa-Boiled Duck Egg\r\nBoiled in the Hot Spring.\r\nCan be eaten or shipped.")
     table += struct.pack("<IIII", text("Broken Food"), 0, 457, text("No Explanation"))
-    for i, size in enumerate("SML"):
-        _, gains, _, _ = struct.unpack_from("<4I", table, 16 * (15 + i))              # fills as the hen's of its size
-        table += struct.pack("<IIII", text(f"Duck Egg {size}"), gains, EGG_ICONS[i], text(f"Duck Egg {size}\r\nLaid by a Duck.\r\nCan be eaten or shipped."))
+    for k in range(EGG, LAST + 1):
+        _, gains, _, _ = struct.unpack_from("<4I", table, 16 * HENS[k])                # fills as the hen's
+        table += struct.pack("<IIII", text(names[k][0]), gains, pictures[k], text(names[k][1]))
     at = space.put(table); refs = [a for a in range(0, 0x800000, 4) if places.u32(rom, a) == FOOD_INFO]
     assert len(refs) == 8, [hex(a) for a in refs]
     changed = 0
     for a in refs:
         struct.pack_into("<I", rom, a, at)
         limit = [p for p in range(a - 48, a, 2) if rom[p] == 0xAA and rom[p + 1] in (0x28, 0x29, 0x2B)]
-        if limit: rom[limit[-1]] = EGG + 2; changed += 1               # (the name's and the text's are husband.c's now, their old ones never run)
+        if limit: rom[limit[-1]] = LAST; changed += 1               # (the name's and the text's are husband.c's now, their old ones never run)
     assert changed == 6, changed
-    for a in (0xDD74, 0xDD94, 0xDE1C): assert rom[a] == 0xAA; rom[a] = EGG + 2      # what it was cooked with: these three don't read the table
+    for a in (0xDD74, 0xDD94, 0xDE1C): assert rom[a] == 0xAA; rom[a] = LAST         # what it was cooked with: these three don't read the table
 
 
 # is there anything there (171 in a save is still nothing): the rucksack's, the hand's three: ldrb r0, [r, #n]; cmp r0, #170
 THERE = {0xF084: 0x7848, 0xF1CA: 0x7890, 0xF21C: 0x78A0, 0xF2A4: 0x78A8}
-THERE_AT = 0xC9D0                                # after the ways: each one's ldrb, then: 171: cmp r0, #170; else cmp r0, #174
+THERE_AT = 0xC9D0                                # after the ways: each one's ldrb, then: 171: cmp r0, #170; else cmp r0, #LAST
 KITCHEN = (0x96A02, 0x96FE6, 0x9703A, 0x970BA, 0x97142, 0x97194, 0x97200, 0x97258)   # its numbers after 171 are goods: a duck's egg cooks as a hen's
 # --- the quack: HMDS's DUCK_CACKLE (its sound_data.sadl's 179; a duckling's is FoMT's chick's: HMDS has none of its own)
 SONGS, SONG_COUNT, QUACK = 0x0813ABF0, 211, 211
@@ -228,17 +262,17 @@ def sounds(rom, space):
 
 JUMPS = {0x22980: ("duck_anim", "30b50c1c064d406b"), 0x2A714: ("duck_carried_hook", "201ce4f715fe011c"), 0xC8BC: ("duck_insert", "70b5051c0e1c0021"),
          0xC9EC: ("duck_day", "f0b557464e464546"), 0xC9B8: ("duck_egg_gone", "30b5051c0c1cfff7"), 0xE0FC: ("duck_product", "10b581b0041c0091"),
-         0xC994: ("duck_incubate", "30b5051c0c1cfff7"), 0xCBCC: ("duck_hatch", "f0b54f464646c0b4")}
-CALLS = {"duck_food_asked": (0xDCB4, (0x41402,)), "duck_food_plain": (0xDCB4, (0x1EF16, 0x1EF2A) + KITCHEN), "duck_egg_food": (0xDCA8, (0x2E71E, 0x348CA)),
+         0xE198: ("duck_price", "00b5017800206629"), 0xC994: ("duck_incubate", "30b5051c0c1cfff7"), 0xCBCC: ("duck_hatch", "f0b54f464646c0b4")}
+CALLS = {"duck_food_asked": (0xDCB4, (0x41402,)), "duck_food_plain": (0xDCB4, (0x1EF16, 0x1EF2A) + KITCHEN), "duck_egg_food": (0xDCA8, (0x2E71E, 0x348CA)), "duck_spa": (0xDCA8, (0x1EF48,)),
          "duck_egg_icon_hook": (0xD3918, (0x37D44,)), "duck_row_hook": (0x63EB8, (0x643A8,)), "duck_title_hook": (0x7078, (0xA3D68,)),
          "duck_page_hook": ("0348d060", "2748d860", (0x6B650, 0x6B66A)), "duck_sell_hook": ("4c480690", (0x7B416,)), "duck_sound": (0x200C4, (0x22A6A, 0x22B20)), "duck_held_sound_hook": (0x31D74, (0x2F7E2,))}
 BY_R2 = ("duck_egg_icon_hook", "duck_row_hook")   # r3 is in use there
-WAYS = [*range(0x22988, 0x229A0, 8), *range(0xC99C, 0xC9B0, 8), *range(0xC9C0, 0xC9D0, 8), 0x2A71C, 0x2A724]   # the rest of four functions ours replace: the calls' ways there
+WAYS = [*range(0x22988, 0x229A0, 8), *range(0xC99C, 0xC9B0, 8), *range(0xC9C0, 0xC9D0, 8), 0x2A71C, 0x2A724, 0x2A72C]   # the rest of four functions ours replace: the calls' ways there
 
 
 def install(rom, space):
     from . import people
-    icons(rom); foods(rom, space); sounds(rom, space)
+    foods(rom, space, icons(rom)); sounds(rom, space)
     d = places.ROOT / "build/obj"; old = {}
     for name, at in (("OLD_GET", people.GET_FLAG), ("OLD_SET", people.SET_FLAG)):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
@@ -246,7 +280,7 @@ def install(rom, space):
     heads = space.put(nds.files()["item/item.bin"][160 * HEADS:][:320], 4)
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-fno-tree-loop-distribute-patterns", "-nostdlib", *(f"-D{k}={v:#x}" for k, v in old.items()),
-        f"-DDUCKS_AT={AT:#x}", f"-DDUCK_FLAGS={FLAGS}", f"-DDUCK_EGG={EGG}", f"-DQUACK={QUACK}", f"-DDUCK_ANIM={people.DUCK_ANIM}",
+        f"-DDUCKS_AT={AT:#x}", f"-DDUCK_FLAGS={FLAGS}", f"-DDUCK_EGG={EGG}", f"-DDUCK_MAYO={MAYO}", f"-DDUCK_SPA={SPA}", f"-DQUACK={QUACK}", f"-DDUCK_ANIM={people.DUCK_ANIM}",
         *(f"-DDUCK_ICON_{size}={k}" for size, k in zip("SML", EGG_ICONS)), f"-Wl,--defsym=duck_heads={heads:#x}",
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/ducks.c", "-lgcc", "-o", d / "ducks.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "ducks.elf", d / "ducks.bin")
@@ -265,6 +299,9 @@ def install(rom, space):
     for i, (a, load) in enumerate(THERE.items()):
         to = THERE_AT + 4 * i; assert struct.unpack_from("<HH", rom, a) == (load, 0x28AA), hex(a); rom[a:a + 4] = bl(a, to)
         struct.pack_into("<HH", rom, to, load, 0xE000 | max(4 - 2 * i, 0))     # b to the last one's end (which itself is written over next)
-    struct.pack_into("<6H", rom, THERE_AT + 14, 0x28AB, 0xD001, 0x2800 | EGG + 2, 0x4770, 0x28AA, 0x4770)
-    for a, was in ((0xB820, 0x2FAA), (0xFD5E, 0x29AA)): assert places.u32(rom, a) & 0xFFFF == was; rom[a] = EGG + 2   # so many put in the fridge, the rucksack
+    struct.pack_into("<6H", rom, THERE_AT + 14, 0x28AB, 0xD001, 0x2800 | LAST, 0x4770, 0x28AA, 0x4770)
+    # a product's number (0800E194), without the mark that says it is a duck's: b to the rest of the price's function, which ours replaces
+    assert rom[0xE194:0xE198].hex() == "00787047"; struct.pack_into("<H", rom, 0xE194, 0xE004)
+    struct.pack_into("<4H", rom, 0xE1A0, 0x7800, 0x0640, 0x0E40, 0x4770)
+    for a, was in ((0xB820, 0x2FAA), (0xFD5E, 0x29AA)): assert places.u32(rom, a) & 0xFFFF == was; rom[a] = LAST      # so many put in the fridge, the rucksack
     print(f"ducks: {len(code)} bytes of code")
