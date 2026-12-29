@@ -61,6 +61,14 @@ GOOD_NIGHT = {                                                           # the e
 }
 
 
+def held(t):
+    """a first steps' scene (staged by the main build's steps.py) with, at its end, the other parent held there till the farmer goes out, then
+    put by the clock (lumina.AGAIN: else ours walked on from there through the wall, and was not in the house again that day, 2026-12-28)"""
+    from . import lumina
+    end = "    Proc0F2()\n"; assert t.count(end) == 1
+    return t.replace(end, lumina.AGAIN("    ") + end)
+
+
 def text(sid):
     """Kai's scene for the Kappa's sid, him as the Kappa"""
     kai = TOWN[sid]; t = (places.ROOT / f"analysis/scripts/mfomt/{kai:04}.mary").read_text(encoding="latin-1")
@@ -74,7 +82,7 @@ def text(sid):
     t = re.sub(r"\b(Func03E|Proc03F)\((\d+)", lambda m: f"{m[1]}({FLAGS.get(int(m[2]), int(m[2]))}", t)
     if sid == 865: t = t.replace("Proc08C(32, 600)", "Proc08C(32, 867)").replace("Proc08C(35, 599)", "Proc08C(35, 866)")
     if sid == 910:                                                       # after it the child's talk, as the Kappa's; his own AFTER
-        assert t.count("Proc08C(35, 674)") == 1 and t.count(f"Proc08C(32, {AFTER})") == 1; t = t.replace("Proc08C(35, 674)", "Proc08C(35, 911)")
+        assert t.count("Proc08C(35, 674)") == 1 and t.count(f"Proc08C(32, {AFTER})") == 1; t = held(t.replace("Proc08C(35, 674)", "Proc08C(35, 911)"))
     assert not re.search(r"\((599|600|674|236\d|237\d)\b|\(26\b", t), sid
     return t
 

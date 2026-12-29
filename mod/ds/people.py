@@ -1341,6 +1341,8 @@ def add_people(rom, b):
     b.wrap(343, CHOSEN_FLAG, b.script(town_husband.bed(CHOSEN_FLAG, list(zip(said[0], ("Griffin", "Rock", "King"), said[2], said[3])), PEOPLE[names.index(KING)][1], "MOVED(343)")))
     for here, night in ((358, False), (341, True)):                       # out of the house while he waits for her answer
         b.wrap(here, CHOSEN_FLAG, b.script(king_scenes.leaving(CHOSEN_FLAG, *said, f"MOVED({here})", night)))
+    for here in (358, 982):                                               # his line after the child's first steps (town_husband.AFTER) his own talk again
+        b.wrap(here, CHOSEN_FLAG, b.script(f"    if Func03E({romance.FLAG[387]}) == 1\n    {{\n        Proc08D({PEOPLE[names.index(KING)][1]})\n    }}\n    Proc038(MOVED({here}))\n"))   # once she goes out, or the night
     door = places.step(mansion.UP, mansion.go(15, *mansion.room_in(15), mansion.UP))   # her fourth: the door to her room
     head, body = lumina.van_night(*who, door[:-2], mansion.room_in(15)); b.scripts[mansion.MADE[door]] = head + body + "}\n"
     for xy in mansion.FRONT_MAT:                                          # her first heart event, at the mansion's door

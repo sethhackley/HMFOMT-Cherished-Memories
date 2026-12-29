@@ -5,6 +5,7 @@ Here she has a wife's day (mod/asm/husband.c: in the main room, the kitchen from
 daily talk, presents and a picture in bed, and her scenes no longer begin and end with her appearing and vanishing.
 gen_scripts.py calls scenes(), romance.py talk() and build.py raw() and bed()."""
 import pathlib, re, struct
+import steps
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARRIED = "Func03E(371) == 2"
@@ -277,7 +278,8 @@ def scenes(named):
         scene(168, "door", ("            if Func03E(76) == 2 || Func03E(85) == 2 || Func03E(95) == 2 || Func03E(103) == 2 || Func03E(111) == 2\n",
                             f"            if Func03E(76) == 2 || Func03E(85) == 2 || Func03E(95) == 2 || Func03E(103) == 2 || Func03E(111) == 2 || {MARRIED}\n")),
     ] + festivals()
-    return dict(out)
+    out = dict(out); at = next(k for k in out if k.startswith("0864")); out[at] = steps.goddess(out[at])
+    return out
 
 # --- the three dinners' talks, which the decompiler cannot read: the vanishing is blanked out in the code itself
 PUFF = re.compile(rb"\x23\x00\x22\xbe\x00\x21\x1b\0\0\0\x23\x46\x23\x1f\x21\x03\0\0\0\x23\x1f\x21\x04\0\0\0\x23..\x23\x00\x21\x02\0\0\0.{20,60}?\x23\x1f\x21\x0f\0\0\0\x23\x1e\x21\x36\0\0\0\x23\x01\x23\x01\x21\x34\0\0\0", re.S)

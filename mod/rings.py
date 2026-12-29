@@ -13,7 +13,7 @@ SNOW_CONE, SNOW_CONE_ICON = 8, 247                                              
 HELD = 41                                                  # The Summer Sun, unused: the ring the farmer holds up
 def flags(first):
     """More Friends' variables -> ours"""
-    return {721 + b: first + b for b in range(7)} | {708: first + ALL} | {682 + k: first + 8 + k for k in range(6)}
+    return {721 + b: first + b for b in range(7)} | {708: first + ALL} | {682 + k: first + 8 + k for k in range(6)} | {721 + len(BYTES) - 1: first + len(BYTES) - 1}   # the last: the ring held up (show)
 
 GOT = r"Got a ring.\x05"
 SEVEN = r"Tadaaaaa!\x05\x0CYou have collected all\r\n7 rings.\r\nCongratulations!\x05\x0CThat's all. You don't\r\nget a prize, or anything\r\nlike that.\x05"
@@ -201,6 +201,42 @@ def at_home(text):
     return head(text[:i] + f"if Func03E({721 + STARRY}) == 0 {{ TalkOpen() {say} {gift} TalkClose() {show(721, STARRY)} }}\n" + text[i:], RING_GOT=GOT, RING_SEVEN=SEVEN)
 HERS = {s: spring for s in (1153, 1154, 1155, 1157)} | {1158: her_bed, 1388: rick, 1392: at_home} | {s: (lambda t: anniversary(t, 721)) for s in (600, 604, 608, 611, 616)}
 
+# --- More Friends' own ring scenes: her arm goes up, but it has no picture of a ring. As show(): held up over her head
+def held_up(parts, compile_text, first):
+    """parts: one of More Friends' scripts, translated; first: the first ring's variable here. Compiled code, as raw() below:
+    not all of them can be decompiled. With something in her hands already: as it was"""
+    import girl_text, translate
+    d = dict(parts); JUMPS = range(0x18, 0x1F); PUSH = (0x17, 0x22, 0x23)
+    def listing(code, base):
+        out, pc, code = [], 0, code[4:4 + struct.unpack_from("<I", code)[0]]
+        while pc < len(code):
+            op, n = code[pc], translate.SIZE.get(code[pc], 0); arg = int.from_bytes(code[pc + 1:pc + 1 + n], "little")
+            if op in JUMPS: arg += base
+            out.append([base + pc, op, arg, arg]); pc += 1 + n
+        return out, base + pc
+    anim, wait, flag = (translate.FO[n] for n in ("SetEntityAnim", "Proc037", "Proc03F"))
+    ins, _ = listing(d[b"CODE"], 0); is_ = lambda k, *want: all(i[1] in PUSH and i[2] == w if isinstance(w, int) else i[1] == 0x21 and i[2] == w[0] for i, w in zip(ins[k:], want))
+    spots = [k for k in range(len(ins) - 5) if is_(k, 0, 66, (anim,), 60, (wait,)) and not (ins[k - 1][1] == 0x21 and is_(k - 2, 2, (wait,)))]   # (not show()'s own)
+    if not spots: return parts
+    for n, k in reversed(list(enumerate(spots))):
+        ring = next((ins[j][2] - first for j in range(k + 5, min(k + 16, len(ins) - 2)) if ins[j][1] in PUSH and first <= ins[j][2] < first + ALL and is_(j + 1, 1, (flag,))), None)
+        if ring is None: continue                                                                    # her arm up for something else
+        new = dict(girl_text.chunks(compile_text(f"""#include "tools/mary/goodies/lib_fomt.txt"
+script 1 Ring
+{{
+    if Func040() {{ Proc03F({first + len(BYTES) - 1}, {ring}) Proc049({HELD}) SetEntityAnim(0, 402) Proc037(2) SetEntityAnim(0, 66) Proc037(60) Proc046() SetEntityAnim(0, 402) }}
+    else {{ SetEntityAnim(0, 66) Proc037(60) }}
+}}
+"""), 0)); assert not new.get(b"JUMP")
+        extra, end = listing(new[b"CODE"], 100000 * (n + 1))
+        while extra[-1][1] in (0, 0x20): end = extra.pop()[0]                                        # the script's end, and what fills its last word
+        start = extra[0][0]
+        for e in extra:
+            if e[1] in JUMPS: assert e[2] != start and e[2] <= end; e[2] = e[2] if e[2] < end else ins[k + 5][0]
+        assert not any(i[1] in JUMPS and i[2] in [x[0] for x in ins[k + 1:k + 5]] for i in ins)
+        extra[0][0] = ins[k][0]; ins[k:k + 5] = extra                                              # (what jumps to it still does)
+    return translate.assemble(parts, ins, bytearray(d[b"JUMP"]) if d.get(b"JUMP") else None)
+
 # --- the wives on his birthday: these scripts cannot be decompiled, so compiled code goes in after "Happy birthday!"
 WISHES = {638: 12, 640: 3, 644: 25, 647: 21, 650: 19, 653: 12, 861: 31}
 def raw(sid, parts, compile_text, v):
@@ -227,6 +263,7 @@ def raw(sid, parts, compile_text, v):
     assert 1 <= len(love) == len(spots) <= 2, (sid, love, spots)
     for n, k in reversed(list(enumerate(spots))):
         extra, end = listing(new[b"CODE"], 100000 * (n + 1))
+        assert extra[-1][1] == 0x20                                                              # (no filling: held_up)
         while extra[-1][1] == 0x20: end = extra.pop()[0]                                           # the script's end
         for i, e in enumerate(extra):
             if e[1] == 0x21 and e[2] == say: extra[i - 1][2] += len(old)

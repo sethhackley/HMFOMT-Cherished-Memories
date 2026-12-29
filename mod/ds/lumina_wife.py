@@ -61,14 +61,6 @@ def scene_lines():
         "present": {"RING_LINE": own(r"Ten years go by so fast...\x05\x0CI want you to have something\r\nthat lasts, \xFF)!\x05")},
         "fireworks": {"MESSAGE_0": own(r"I just love fireworks.\r\nThey're so beautiful, but\r\nthey disappear so quickly.\x05")},
         "starry": {"MESSAGE_27": own(r"I'd love to stay up here\r\nwith you forever,\r\n\xFF).\x05")},
-        # the child fallen out of bed: no magic of the Goddess's (Seth, 2026-12-23: no sparkle, no "she really can do
-        # anything"); she holds and calms the child (FALL_MAGIC's place)
-        "fall": {"MESSAGE_4": own(r"Don't cry...\r\nMommy's here.\x05"),
-                 "MESSAGE_5": own(r"La la la...\r\nHush now, little one...\x05"),     # the Goddess's spell
-                 "MESSAGE_6": own(r"Shh... There, there.\r\nYou're all right now.\x05"),
-                 "MESSAGE_8": own(r"Now that \xFF* has\r\ncalmed down, let's all\r\ngo back to bed.\x05"),
-                 "MESSAGE_9": own(r"She's such a wonderful\r\nmother...\x05")},
-        "steps": {"MESSAGE_2": own(r"Hold on to my hands...\r\nOne, two, up!\x05")},                    # the Goddess's spell
     }
 
 
@@ -148,12 +140,60 @@ def birth(who, faces, title):
     return src
 
 
-# the Goddess's healing in the fall scene (her sparkle on the child, a white flash): a quiet moment instead, the farmer
-# turned to them as there
-FALL_MAGIC = re.compile(r"(?s)\n    PlaySong\(0, 190\)\n    SetEntityPosition\(70, .*?\n    Proc035\(1, 1\)\n")
-FALL_CALM = "\n    SetEntityFacing(0, 3)\n    Proc037(90)\n"
-# and the child's first steps: her spell and its white flash there too (2026-12-26); she takes the child's hands, who stands up
-STEPS_CALM = "\n    SetEntityFacing(0, 3)\n    Proc037(60)\n    SetEntityAnim(35, 615)\n    Proc037(60)\n"
+# The child fallen out of bed (Seth, 2026-12-28: Muffy "kisses the injury rather than take the baby to the doctor like griffin does"):
+# as Mineral Town's wives (FoMT's 684, Popuri's; all five are one scene), not the Goddess's: she wakes him, "He'll be fine!" (she goes
+# to the Clinic without him, and minds) or "Let's go to the Clinic." (the Doctor sees the child). {her: {its line: hers}}
+FALL = 684
+FALL_LINES = {
+    "Lumina": {0: r"\xFF), wake up!\r\nPlease, wake up!\x05", 1: r"\xFF* fell out\r\nof bed! He's hurt!\x05\x0CWhat should we do?\x05",
+               5: r"How can you say that?\r\n\xFF* is crying!\x05", 6: r"I'm taking him to the\r\nDoctor myself.\x05\x0CDon't cry, \xFF*.\r\nMommy's here.\x05",
+               8: r"Oh, thank goodness...\x05", 10: r"I understand. I'll watch\r\nhim more closely.\x05"},
+    "Muffy": {0: r"\xFF), wake up!\r\nHurry, get up!\x05", 1: r"\xFF* fell out\r\nof bed! He's hurt!\x05\x0COh, what do we do?\x05",
+              5: r"Fine?! Listen to him!\r\nHow can you be so calm?\x05", 6: r"I'm taking him to the\r\nDoctor right now!\x05\x0COh, sweetie...\r\nMommy's got you.\x05",
+              8: r"Really? Oh, thank\r\ngoodness!\x05", 10: r"I will. I'm so sorry,\r\n\xFF*.\x05"},
+}
+
+
+def fall(who):
+    """the Goddess's 866 as FALL with who (31, skin()'s after): her flag (380), standing picture and faces (56 plain, 57 glad, 58 sad)"""
+    src = goddess.read(FALL).replace(f"script {FALL} EventScript_{FALL}", "script 866 EventScript_866")
+    src = re.sub(r"\b(SetEntityPosition|SetEntityAnim|SetEntityFacing|Proc02D|Proc032|Proc083|Proc08A)\(3\b", r"\1(31", src); assert not re.search(r"\(3\b", src)
+    for old, new, n in (("SetEntityAnim(31, 559)", f"SetEntityAnim(31, {goddess.STAND})", 2), ("Proc03F(215, ", "Proc03F(380, ", 2),
+                        ("Proc030(10)", "Proc030(58)", 2), ("Proc030(9)", "Proc030(58)", 2), ("Proc030(8)", "Proc030(57)", 2)):
+        assert src.count(old) == n, (old, src.count(old)); src = src.replace(old, new)
+    for n, t in FALL_LINES[who].items():
+        goddess.check("fall", t); src, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', src); assert k == 1, n
+    return src
+
+
+# The child's first steps (Seth, 2026-12-28: "like the harvest goddess's rather than the standing cutscene of normal girls"): Mineral Town's
+# wives' (FoMT's 664, Popuri's; all five are one scene), not the Goddess's, who puts the child on its feet: the child walks to them, staged as
+# the husbands' (the main build's steps.py). What she says after it, till he goes out: goddess.TEXT's WALKS. {her: {its line: hers}}
+STEPS = 664
+STEPS_LINES = {
+    "Lumina": {0: r"\xFF), come and see!\r\nI have a surprise for you.\x05", 1: r"Over here, \xFF*.\r\nCome to us!\x05",
+               3: r"Did you see that?\r\nHe walked!\x05", 4: r"He took his first steps\r\nthis morning. I was so\r\nhappy, I almost cried.\x05",
+               5: r"I want to remember this\r\nday forever.\x05"},
+    "Muffy": {0: r"\xFF), look!\r\nYou won't believe this!\x05", 1: r"Come on, \xFF*!\r\nShow Daddy what you can do!\x05",
+              3: r"He did it!\r\nIsn't he amazing?\x05", 4: r"He just stood up and\r\nwalked this morning! I\r\nnearly dropped a plate!\x05",
+              5: r"They grow up so fast...\r\nI could just cry!\x05"},
+}
+
+
+def steps(who):
+    """the Goddess's 864 as STEPS with who (31, skin()'s after): her flag (379), standing picture and faces"""
+    import steps as staging
+    from . import town_husband
+    src = goddess.read(STEPS).replace(f"script {STEPS} EventScript_{STEPS}", "script 864 EventScript_864")
+    src = src.replace("    Proc08C(3, 665)\n", "")                         # her line after: her own talk's (WALKS)
+    src = re.sub(r"\b(SetEntityPosition|SetEntityAnim|SetEntityFacing|Proc02D|Proc032|Proc083|Proc08A)\(3\b", r"\1(31", src); assert not re.search(r"\(3\b", src)
+    for old, new, n in (("SetEntityAnim(31, 559)", f"SetEntityAnim(31, {goddess.STAND})", 1), ("Proc03F(205, ", "Proc03F(379, ", 1),
+                        ("Proc030(7)", "Proc030(57)", 2), ("Proc030(8)", "Proc030(57)", 3)):
+        assert src.count(old) == n, (old, src.count(old)); src = src.replace(old, new)
+    for n, t in STEPS_LINES[who].items():
+        goddess.check("steps", t); src, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', src); assert k == 1, n
+    for old, new in staging.edits(31): assert src.count(old) == 1, old; src = src.replace(old, new)
+    return town_husband.held(src)
 
 
 GODDESS_WORDS = re.compile(r"(?i)goddess|my spring|magic|sprite|offering|three hundred|float|hhhrrr|waaa!!\.")
@@ -178,9 +218,8 @@ def sources(of=None, change=None):
     try: out[romance.GODDESS, "talk"] = goddess.talk(romance.GODDESS, romance.GODDESS_NAMED)
     finally: goddess.TEXT.clear(); goddess.TEXT.update(keep)
     news = next(k for k in out if k[1] == "news"); out[news] = clinic(news[0], of.clinic_lines())
+    who = "Lumina" if of is sys.modules[__name__] else "Muffy"; out[866, "fall"] = fall(who); out[864, "steps"] = steps(who)
     for (sid, name), src in out.items():
-        if name == "fall": src, n = FALL_MAGIC.subn(FALL_CALM, src); assert n == 1
-        if name == "steps": src, n = FALL_MAGIC.subn(STEPS_CALM, src); assert n == 1 and "(70," not in src
         lines = {**{k: v for k, v in hers.items() if goddess.TEXT.get(k) != v}, **of.scene_lines().get(name, {})}
         src = re.sub(r'(?m)^    const (\w+) = "(.*)"$', lambda m: f'    const {m[1]} = "{lines.get(m[1], m[2])}"', src)
         src = re.sub(r'(?m)^    const MESSAGE_(\d+) = "(.*)"$', lambda m: f'    const MESSAGE_{m[1]} = "{plain(sid, int(m[1]), m[2])}"', src)

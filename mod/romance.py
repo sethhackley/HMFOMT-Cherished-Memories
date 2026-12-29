@@ -5,7 +5,7 @@ mod/data/mfomt_maps.json come from comparing the two games, see analysis/). The 
 picks her version when a script is loaded (load_hook). Scripts only More Friends has get new numbers after the last one.
 """
 import json, pathlib, re, struct, subprocess, tempfile
-import basement, girl_text, goddess, puppies, rings, special, translate, typos
+import basement, girl_text, goddess, puppies, rings, special, steps, translate, typos
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARY = ROOT / "tools/mary/target/release/mary"
@@ -63,6 +63,7 @@ EDITS = {
 # the moon festival (1322 who waits at the top, 1323): the bachelors' pictures, in a variable too
 EDITS |= {sid: [(f"{v} = {a}\n", f"{v} = {ANIM[a]}\n") for a in (647, 2366, 2513, 824)] for sid, v in ((1322, "var_1"), (1323, "var_3"))}
 EDITS |= special.EDITS
+EDITS |= {sid: steps.edits(who) for sid, who in steps.HUSBANDS.items()} | {steps.KAPPA: steps.kappa()}   # the child's first steps
 
 # Back to Nature: at the altar he turns out to be the boy she met as a child (the ladies' version: gen_scripts.py)
 PROMISE = (r"Do you remember when you\r\nfirst came to Mineral Town\r\nas a kid...?\x05\x0CYou met a boy who played\r\nwith you all day and made\r\n"
@@ -140,6 +141,7 @@ def her_script(other, sid):
     parts = translate.translate(parts, maps, lambda k, v: gaps.add((k, v)))
     gaps = {g for g in gaps if not str(g[1]).startswith("computed")}
     assert not gaps, (sid, gaps)
+    parts = rings.held_up(parts, compile_text, RINGS)
     if sid == 367: parts = puppies.start(parts, PUPPIES)
     return translate.pack(parts)
 

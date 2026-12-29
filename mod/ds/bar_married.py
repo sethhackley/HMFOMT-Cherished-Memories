@@ -160,11 +160,6 @@ def scene_lines():
         "day": {"RING_LINE": ring}, "present": {"RING_LINE": ring},
         "fireworks": {"MESSAGE_0": own(r"I just love fireworks.\r\nThey're so beautiful, but\r\nthey disappear so quickly.\x05")},
         "starry": {"MESSAGE_27": own(r"I'd love to stay up here\r\nwith you forever,\r\n\xFF).\x05")},
-        "fall": {"MESSAGE_4": own(r"Oh, sweetie...\r\nMommy's here.\x05"), "MESSAGE_5": own(r"There, there...\r\nIt's all right.\x05"),
-                 "MESSAGE_6": own(r"See? It doesn't hurt\r\nanymore.\x05"),
-                 "MESSAGE_8": own(r"Now that \xFF* has\r\ncalmed down, let's all\r\ngo back to bed.\x05"),
-                 "MESSAGE_9": own(r"She's such a wonderful\r\nmother...\x05")},
-        "steps": {"MESSAGE_2": own(r"Here, take my hands...\r\nUpsy-daisy!\x05")},
     }
 
 

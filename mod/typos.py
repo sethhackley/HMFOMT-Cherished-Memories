@@ -197,6 +197,7 @@ FIXES += [
     ("m1373", B + ", " + N + "./What", B + " and " + N + "./What"), ("m1381", "I have  ", "I have "), ("m1384", "The spring is coming", "Spring is coming"),
     ("m1385", "You should even \x05think about marrying Ann", "You should even \x05/think about marrying Ann"), ("m1386", "with Doctor and/Carter... I was fun", "with the Doctor/and Carter... It was fun"),
     ("m1391", "Let's eat it.", "Let's eat."), ("m1392", "I never/forget the", "I'll never/forget the"), ("m1392", "|Top of the hill is the/best", "|The top of the hill is the/best"),
+    ("f670.5", "Or do all parents think their/own baby is the smartest...?", "Or do all parents think/their own baby is the/smartest...?"),   # Elli, a letter too wide: "rr do all"
     ("f358.3", "\xff!,", "\xff),"),      # the Goddess, married: the nickname, as the wives
     ("m1392.15", "Top of the hill must be/the best place to watch/the", "The top of the hill must/be the best place to watch/the"), ("m1392", "cook all these?", "cook all this?"),
 ]

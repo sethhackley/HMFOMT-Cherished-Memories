@@ -6,7 +6,7 @@
 0814/1012 Lou is Ruby again, visits on Thursdays and teaches all ten recipes.
 """
 import pathlib, re
-import basement, fishpond, goddess, rings, romance
+import basement, fishpond, goddess, rings, romance, steps
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 S = ROOT / "analysis/scripts"; OUT = ROOT / "mod/gen"
 read = lambda p: p.read_text(encoding="latin-1")
@@ -506,10 +506,14 @@ script 1032 EventScript_1032
 def harvest_goddess():
     for name, text in goddess.scenes(romance.GODDESS_NAMED).items(): (OUT / f"{name}.mary").write_text(text, encoding="latin-1")
 
+# The child's first steps with each of the five wives (steps.py)
+def first_steps():
+    for sid, (name, who) in steps.WIVES.items(): patched(sid, f"steps_{name}", *steps.edits(who))
+
 # The seven rings (rings.py): added to the scripts above and to the game's own
 def seven_rings():
     made = lambda sid: next(iter(OUT.glob(f"{sid:04}_*.mary")), None)
     def source(sid): return made(sid).read_text(encoding="latin-1") if made(sid) else re.sub(r"(?m)^(\s*)case *$", r"\1default", read(S / f"fomt/{sid:04}.mary"))
     for sid, text in rings.his(source, romance.RINGS).items(): (made(sid) or OUT / f"{sid:04}_rings.mary").write_text(text, encoding="latin-1")
 
-OUT.mkdir(exist_ok=True); [p.unlink() for p in OUT.glob("*_rings.mary")]; harvest_goddess(); carter(); mary(); tv_444(); births(); bed(); bookshelf(); won(); mirror(); ruby(); beach_house(); weddings(); opening(); basement.ending(patched, romance.STAND_FLAGS); seven_rings()
+OUT.mkdir(exist_ok=True); [p.unlink() for p in OUT.glob("*_rings.mary")]; harvest_goddess(); first_steps(); carter(); mary(); tv_444(); births(); bed(); bookshelf(); won(); mirror(); ruby(); beach_house(); weddings(); opening(); basement.ending(patched, romance.STAND_FLAGS); seven_rings()

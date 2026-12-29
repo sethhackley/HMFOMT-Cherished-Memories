@@ -119,6 +119,7 @@ def source(sid, face, title, lines=None, fix=None, name="King", glad=None, worri
     if "Proc0A6(" in text: text = romance.keep_music(text)
     if sid == 902: text = home_from_clinic(text)
     if sid in (865, 867, 872): text = home_again(text)
+    if sid == 910 and not town: text = town_husband.held(text)          # (the others': town_husband.text)
     if fix: text = fix(sid, text)                                        # another's own changes (Rock's church: rock.church)
     # a moment after each move to another place (Proc016, and Proc06B with it) before the scene puts him: people.c swaps him into
     # Lumina's place a frame after the place is made (ds_guests), and the scene would put her there instead (the wedding: no King)
@@ -150,7 +151,7 @@ def add(b, place, face, title, stand, chosen, lines=None, fix=None, name="King",
         parts = typos.fix("mfomt", town.get(sid, sid), girl_text.chunks(romance.compile_text(source(sid, face, title, lines, fix, name, glad, worried)), 0))   # as her_script
         gaps = set(); parts = translate.translate(parts, maps, lambda k, v: gaps.add((k, v)))
         assert not {g for g in gaps if not str(g[1]).startswith("computed")}, (sid, gaps)
-        b.raw[numbers[sid]] = translate.pack(parts)
+        b.raw[numbers[sid]] = translate.pack(rings.held_up(parts, romance.compile_text, romance.RINGS))
     if chosen is not None:
         for sid in STARTED: b.wraps[romance.SCRIPT[sid]] = (chosen, numbers[sid])
     return numbers
