@@ -116,6 +116,7 @@ def source(sid, face, title, lines=None, fix=None, name="King", glad=None, worri
     assert "Kappa" not in "".join(re.findall(r'(?m)^    const .*$', text)), sid
     if sid == 860: text = nickname.in_wedding(text, name, title, (face, glad or face))
     text = naming.back(text, KAPPA_ENTITY)
+    if "Proc0A6(" in text: text = romance.keep_music(text)
     if sid == 902: text = home_from_clinic(text)
     if sid in (865, 867, 872): text = home_again(text)
     if fix: text = fix(sid, text)                                        # another's own changes (Rock's church: rock.church)

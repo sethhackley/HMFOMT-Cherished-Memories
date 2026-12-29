@@ -98,11 +98,27 @@ def ask_once(parts):
     at = code.index(ask(36, 37)); assert code[at + 13:at + 20] == ask(38, 39) and code.count(ask(36, 37)) == 1
     return [[n, d[:at] + b"\0" * 13 + d[at + 13:] if n == b"CODE" else d] for n, d in parts]
 
+RUNNING = 208                                    # her child with Kai (this game's 200): 1 while his birth scene runs
+def keep_music(text):
+    """The scene's music goes on after a naming screen. The place is made anew then, and its own music starts (the farm's: Seth,
+    2026-12-28, Griffin's birth) unless the game knows a scene is running: a flag of its own scenes at 1 (0804E08C puts it in the
+    list at +0x214C, which 08019ECC and the like ask for). The scenes of husbands with flags of ours are not known so: one of the
+    game's that is always 0 for a wife of theirs, at 1 for a wedding's naming screen (a nickname), and for a birth from its first
+    music on, as the game has it for its own (else the farm's is heard between the two rooms, and the scene's starts over)."""
+    naming = re.search(r"(?m)^( *)Proc0A6\(([45]), 0\)\n(?:.*\n)*?(?= *Proc035\(3, 1\)\n)", text); start = text.index("PlayBGM(")
+    assert text.count("Proc0A6(") == 1 and start < naming.start()
+    at = text.rindex("\n", 0, start) + 1 if naming[2] == "4" else naming.start(); i = naming[1]
+    assert at == naming.start() or "exit" not in text[at:naming.end()]
+    return f"{text[:at]}{i}Proc03F({RUNNING}, 1)\n{text[at:naming.end()]}{i}Proc03F({RUNNING}, 0)\n{text[naming.end():]}"
+NAMING = (859, 861, 904, 905, 906)               # the Gourmet's and the Kappa's weddings (a nickname) and births
+for sid in NAMING: EDITS.setdefault(sid, [])     # compiled again
+
 def compile_source(sid):
     text = (ROOT / f"analysis/scripts/mfomt/{sid:04}.mary").read_text(encoding="latin-1")
     for old, new in EDITS.get(sid, []):
         assert text.count(old) == 1, (sid, old, text.count(old)); text = text.replace(old, new)
     if sid in rings.HERS: text = rings.HERS[sid](text)
+    if sid in NAMING: text = keep_music(text)
     return compile_text(text)
 
 def compile_text(text):
