@@ -299,6 +299,7 @@ int ds_get_flag(const u8 *engine, u32 flag) {
     if (flag == DS_VISIT_FLAG) return (g && !girl(g) && king_ready(g) && STORE(g, L_EVENTS) == 1) || wedding_due(g) || res_wedding_due(g);   // lumina.py's morning visit
     if (flag == DS_WEDDING_FLAG) return wedding_due(g);                  // (and rock.py's wedding, in the same wrap)
     if (flag == DS_ROCK_CHOSEN_FLAG) return rchosen(g);
+    if (flag == DS_AGAIN_FLAG) return ST->hold;                          // which scene's end: wedding_guests.py's 3 and 4
     if (flag == DS_SCENE_FLAG) return g && king_ready(g) ? STORE(g, L_SCENE) : 0;
     if (flag == DS_ROCK_EVENTS_FLAG) return g ? STORE(g, DS_ROCK_STORE + 2) & 7 : 0;
     if (flag == DS_ROCK_RIVAL_FLAG) return rival(g);
@@ -311,6 +312,7 @@ int ds_get_flag(const u8 *engine, u32 flag) {
         return flag == 51 ? STORE(g, K_DATE) - 1 : STORE(g, K_DATE + 1);
     return -1;
 }
+enum { CARTER = 22 };                                                    // his place (rock.PRIEST)
 int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
     u8 *g = *(u8 *const *)(engine + 0x350);
     if (!g) return 0;
@@ -337,7 +339,7 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
     if (flag == DS_AGAIN_FLAG) {                                         // a scene's end (lumina.AGAIN): 1, held till the farmer leaves;
         if (value == 2) { ST->hold = 0; ST->pending = (1u << DS_PEOPLE) - 1; }   // 2 (lumina.BY_CLOCK), each put where the clock
         else {                                                           // says now (after FoMT's jump to 17:00, its own people are,
-            State *s = ST; s->hold = 1;                                  // ours walked on from where the scene had them: lumina_wife.clinic)
+            State *s = ST; s->hold = value;                                // ours walked on from where the scene had them: lumina_wife.clinic)
             // a scene that began with a way in (rock.py's at the pond, come from the beach): that was no leaving of the
             // farmer's, and those it set to be put by the clock stay where the scene has them (Rock was put back on his
             // walk to the pond when the scene ended, 2026-12-23), their pictures made anew as the update would
@@ -351,6 +353,8 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
             // the scene (Muffy glided off the bar's left side after her black event, Seth, 2026-12-25)
             for (int k = 0; k < DS_PEOPLE; k++)
                 if (s->person[k]) { ((int *)s->person[k])[0x18 / 4] = 0; ((int *)s->person[k])[0x1C / 4] = 0; }
+            int *carter = value >= 3 && s->scene ? ((int **)(s->scene + 8))[CARTER] : 0;   // (his morning's walk: off to the left)
+            if (carter) carter[0x18 / 4] = carter[0x1C / 4] = 0;
         }
         return 1;
     }
@@ -475,7 +479,7 @@ static int due_here(void *e, int k, u32 where) {
 // is out of the valley again (after SWAP_OUT frames, as a guest's), its person then put where its own day says (told of 3
 // minutes, as ours: it was not seen to meanwhile) and its picture made anew
 #define BORROWED 255
-// rock.py's wedding on the beach (lumina.SCENE_FLAG 3): wed_thomas; that morning Rock comes to the farmhouse in Lumina's place, as he lives there once the girl has
+// rock.py's wedding on the beach (lumina.SCENE_FLAG 3): that morning Rock comes to the farmhouse in Lumina's place, as he lives there once the girl has
 // married him (Seth, 2026-12-24): rock_out
 static int wedding(const u8 *g) { return king_ready(g) && (STORE(g, L_SCENE) == 3 || STORE(g, L_SCENE) == 4); }
 // who is in Lumina's place outside the valley, but her: the one the farmer has chosen; on the morning of a wedding of the
@@ -505,23 +509,11 @@ static void borrow(u8 *scene, u32 where, int k, const u8 *g) {
         }
     }
 }
-// rock.py's wedding (Cute 977, re-staged 2026-12-24): Thomas (Rock's place's own person, lent) marries them in a place of
-// the game's whose person never comes to the valley (DS_THOMAS_SLOT), so that Nami and Ruby are guests in theirs; its own
-// person kept in lent[0] (Lumina's and the King's lent are never used: a host's, a guest's) and given back out of the valley as the others are
-static void wed_thomas(u8 *scene, u32 where, const u8 *g) {
-    State *s = ST; void **slot = (void **)(scene + 8) + DS_THOMAS_SLOT; void *thomas = s->lent[ROCK_K];
-    if (thomas && where >= DS_FIRST_PLACE && wedding(g)) {
-        if (*slot == thomas) return;
-        if (!s->lent[KING_K]) s->lent[0] = *slot;                          // (lent[KING_K]: Thomas, while he is in it)
-        *slot = thomas; s->lent[KING_K] = thomas;
-        F(void (*)(void *), 0x0801FDC0)(thomas);                       // seen to as the game sees to a place's people
-    } else if (s->lent[KING_K] && where < DS_FIRST_PLACE && s->frames >= SWAP_OUT) {
-        void *own = s->lent[0]; *slot = own; s->lent[0] = s->lent[KING_K] = 0;
-        if (own) {
-            (*(void (***)(void *, int))((u8 *)own + 0x14))[15](own, 3);
-            F(void (*)(void *), 0x0801FDC0)(own);
-        }
-    }
+// Pastor Carter after the beach weddings (wedding_guests.py): he is the game's own, so its clock had him walk off from there;
+// while the guests are held (3, 4) he is left alone too, till the farmer goes (a new map puts him where his day has him)
+void ds_carter_update(void *e, int minutes) {
+    if (ST->hold >= 3 && minutes < 3 && *(u16 *)((u8 *)e + 4) == DS_BEACH) return;   // (3: a new map's, before hold is 0)
+    F(void (*)(void *, int), OLD_CARTER)(e, minutes);
 }
 enum { FARMHOUSE = 29 };
 enum { IDLE = 240 };                                                     // frames: some game minutes unseen to
@@ -533,7 +525,6 @@ static void ds_guests(u8 *m, u8 *g) {
         s->where = where; s->frames = 0;
         if (s->hold) { s->hold = 0; for (int k = 0; k < DS_PEOPLE; k++) s->pending |= 1u << k; }   // the farmer has left the
     } else if (s->frames < SWAP_OUT && ++s->frames == SWAP_OUT) settle = 1;   // scene's place: each put by the clock
-    wed_thomas(scene, where, g);
     for (int k = 0; k < DS_PEOPLE; k++) {
         int h = ds_host[k];
         if (h == BORROWED) borrow(scene, where, k, g);

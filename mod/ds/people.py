@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import functools, re, struct, subprocess
-from . import bar, bar_married, bride, chara, cute, dstext, duck_festival, ducks, faces, festivals, gifts, groom, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley
+from . import bar, bar_married, bride, chara, cute, dstext, duck_festival, ducks, faces, festivals, gifts, groom, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley, wedding_guests
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -38,7 +38,6 @@ BORROWED = {"Rock": 13, "Nami": 14, "Ruby": 15, "Muffy": 17, "Griffin": 18, "Kai
 # Kai, Vesta and Dr. Hardy (Seth, 2026-12-25: in Muffy's and Griffin's heart events, bar.py) in the places of FoMT's Kai,
 # Doug and the Doctor: Kai's own and the Doctor's for theirs, HMDS's sprites (character.bin 36, 11, 15: HMDS's person - 4, as Ruby's and Rock's)
 # Muffy and Griffin (Seth, 2026-12-24) in Jeff's and Sasha's: the Blue Bar's people, never in the valley themselves
-THOMAS_SLOT = 16                                 # rock.py's wedding: Thomas marries them in this place of the game's (people.c's wed_thomas)
 EXTRAS = ("Kai", "Vesta", "Hardy", "Nami", "Ruby")   # only in a scene (Rock's; Muffy's and Griffin's): away all day, one line if talked to after it
 KING = "Harvest King"                             # not HMDS's: his pictures, portrait and lines are king.py's
 LAB, LEIAS = interiors.LOCATION[interiors.LAB], interiors.LOCATION[interiors.BASEMENT]       # (BASEMENT: basement.c's flags)
@@ -665,7 +664,8 @@ MISPRINTS = [(b"every once and a while", b"every once in a while"), (b"Even we'r
              (b"whether I got happy marrying Muffy", b"whether marrying me made Muffy happy"), (b"bring myself to ask that to Muffy", b"bring myself to ask Muffy that"),
              (b"how the answer would be..", b"what the answer would be..."), (b"all about my past This", b"all about my past. This"),
              (b"I accept everything for what they are.", b"I accept everything for what it is."), (b"for awhile", b"for a while"), (b"gonna' ", b"gonna "),
-             (b"Welcome. \xff$. Make", b"Welcome, \xff$. Make"), (b"Welcome \xff$.", b"Welcome, \xff$."), (b"why're you embarrassed", b"why are you embarrassed")]
+             (b"Welcome. \xff$. Make", b"Welcome, \xff$. Make"), (b"Welcome \xff$.", b"Welcome, \xff$."), (b"why're you embarrassed", b"why are you embarrassed"),
+             (b"I, Thomas, will", b"I, Carter, will")]      # the beach weddings: he marries them, not the mayor (Seth, 2026-12-26)
 
 
 def words(s):
@@ -863,7 +863,8 @@ def talk(name, place, rec, title, first_face):
         {{
 {where}        }}
 """
-    where = duck_festival.talk(name, where, const, say_=lambda c, e: f"            Proc030({face(e)})\n            TalkMessage({c})\n")
+    say_ = lambda c, e: f"            Proc030({face(e)})\n            TalkMessage({c})\n"
+    where = wedding_guests.talk(name, duck_festival.talk(name, where, const, say_), const, say_)
     worth = lambda k: "".join(f"                case {c}\n                {{\n                    var_2 = {g[k]}\n                }}\n" for c, g in GIFTS[name].items())
     lumina = name == "Lumina"
     romance = name in ("Lumina", "Rock", "Muffy", "Griffin")   # a heart: Lumina's and Muffy's for the boy, Rock's and
@@ -910,7 +911,7 @@ def talk(name, place, rec, title, first_face):
 {heart}    TalkOpen()
     Proc02D({title})
     var_1 = {NOT_TAKEN}
-    if Func086({rec}) == 0
+    if Func086({rec}) == 0{wedding_guests.NOT(name)}
     {{
         Proc030({face(INTRO[name][1])})
         TalkMessage(INTRO)
@@ -1150,7 +1151,7 @@ def lumina_head(name="Lumina"):
 
 # --- the code
 def data_header(anims, tiles, pals, owner, names):
-    out = [f"#define DS_ANIMS {len(anims)}\n#define DS_FRAMES {len(tiles)}\n#define DS_PEOPLE {len(PEOPLE)}\n#define DS_HOSTS {len(HOSTS)}\n#define DS_THOMAS_SLOT {THOMAS_SLOT}\n"]
+    out = [f"#define DS_ANIMS {len(anims)}\n#define DS_FRAMES {len(tiles)}\n#define DS_PEOPLE {len(PEOPLE)}\n#define DS_HOSTS {len(HOSTS)}\n"]
     out.append("static const u16 ds_steps[] = {" + ", ".join(f"{f}, {n}" for a in anims for f, n in a) + "};\n")
     starts, k = [], 0
     for a in anims: starts.append(k); k += len(a)
@@ -1221,6 +1222,19 @@ def routines_header(rom, talks):
     out.append("static const u16 ds_where[DS_PEOPLE][2] = {" + ", ".join("{%d, %d}" % ((GUESTS[n][1] * 2)[:2] if n in GUESTS else (0xFFFF, 0xFFFF)) for n in names) + "};\n")
     out.append("const u8 ds_birthday[DS_PEOPLE] = {" + ", ".join(str(s | (d - 1) << 2) for s, d in birthdays()) + "};\n")
     return "".join(out)
+
+
+# whom the farmer can't walk through: 0802CDCC, his own walking (a scene's walks don't look), goes by a list of places, the
+# townspeople's 1 to 35 and some more, but not those the game leaves empty (Seth, 2026-12-28: through Romana and Sebastian, not
+# Ruby or Muffy): ours too, and More Friends' Gourmet and Kappa (special.py). On horseback it is another list, without people
+SOLID_LIST, SOLID_COUNT, SOLID_AT, SOLID_N = 0xF0E88, 0x2CED8, 0x2CEE4, 60
+CARTER_UPDATE = 0xE6C94                          # slot 15 of Pastor Carter's own table (080E6C58): 08034F00
+SOLID_TOO = (94, 95, 96, 97, 98)
+def solid(rom, space):
+    old = struct.unpack_from(f"<{SOLID_N}I", rom, SOLID_LIST); assert old[:35] == tuple(range(1, 36)) and not set(old) & set(SOLID_TOO)
+    assert struct.unpack_from("<H", rom, SOLID_COUNT)[0] == 0x2300 | SOLID_N and places.u32(rom, SOLID_AT) == 0x08000000 + SOLID_LIST
+    at = space.put(struct.pack(f"<{SOLID_N + len(SOLID_TOO)}I", *old, *SOLID_TOO), 4)
+    struct.pack_into("<H", rom, SOLID_COUNT, 0x2300 | SOLID_N + len(SOLID_TOO)); struct.pack_into("<I", rom, SOLID_AT, at)
 
 
 PUPPY_JUMP = 0x37BB8                             # husband.py's: puppy_hook behind ldr r3, [pc] / bx r3
@@ -1321,6 +1335,7 @@ def add_people(rom, b):
                          change=lambda n, src: bar_married.church(src, "Muffy", face("Griffin", 1), NAME + g, face("Muffy", 1)) if n == "wedding"
                          else lumina_wife.birth("Muffy", (face("Griffin", 0), face("Griffin", 1)), NAME + g) if n == "birth"
                          else bar_married.bedtime(src) if n == "bed" else src))
+    wedding_guests.carter(b)
     duck_festival.wife(b, PEOPLE[k][1], NAME + k, lambda e: face("Lumina", e))
     chokers = {}
     for (i, kind, to), n in valley.SCRIPTS.items():                       # her third: the ways into the big tree's place
@@ -1409,6 +1424,7 @@ def install(rom, space, talks):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
     assert rom[NAME_FUNC:NAME_FUNC + 8] == NAME_OLD
     assert rom[BIRTHDAY_FUNC:BIRTHDAY_FUNC + 8] == BIRTHDAY_OLD
+    old["OLD_CARTER"] = places.u32(rom, CARTER_UPDATE); assert old["OLD_CARTER"] & 1
     old["OLD_MAP_FRAME"] = places.u32(rom, MAP_FRAME); assert old["OLD_MAP_FRAME"] & 1 and old["OLD_MAP_FRAME"] != 0x080A64B9
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     husband = {l.split()[2]: int(l.split()[0], 16) for l in run("arm-none-eabi-nm", d / "husband.elf").splitlines() if len(l.split()) == 3}
@@ -1429,4 +1445,6 @@ def install(rom, space, talks):
     struct.pack_into("<I", rom, wife_select, sym["ds_wife_select"] | 1)
     struct.pack_into("<I", rom, MAP_FRAME, sym["ds_map_frame"] | 1)
     struct.pack_into("<HHI", rom, BIRTHDAY_FUNC, 0x4B00, 0x4718, sym["ds_birthday_hook"] | 1)
+    struct.pack_into("<I", rom, CARTER_UPDATE, sym["ds_carter_update"] | 1)
+    solid(rom, space)
     print(f"people: {', '.join(p[0] for p in PEOPLE)}; {len(anims)} animations, {len(tiles)} frames, {n_faces} portraits, {len((d / 'people.bin').read_bytes())} bytes")

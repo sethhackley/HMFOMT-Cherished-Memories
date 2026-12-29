@@ -41,7 +41,7 @@ SUMMER = 1
 BALLOON = rock.BALLOON                           # the DS games' balloons: HMDS's are numbered as Cute's
 TASTING, TASTING_WAIT = (9, 10), 240             # FoMT's "Good" and "Bad" are spelled a letter at a time: its own scripts wait 240
 POSES = rock.POSES
-FOMT = {"Kai": (26, {0: 153, 1: 154}), "Thomas": (13, {0: 117, 1: 118}), "Harvest Goddess": (31, {0: 57, 1: 57})}           # Mineral Town's own Kai: his name and portraits (Seth, 2026-12-26), smiling and laughing
+FOMT = {"Kai": (26, {0: 153, 1: 154}), "Carter": (22, {0: 149, 1: 150}), "Harvest Goddess": (31, {0: 57, 1: 57})}           # Mineral Town's own Kai: his name and portraits (Seth, 2026-12-26), smiling and laughing
 CHOICE_MAX = 26                                  # letters in a choice: FoMT's own longest; 27 shows as nothing (seen 2026-12-25)
 SHORTER = {"Meet him and turn him down.": "Meet and turn him down."}     # the DS's that are longer
 VAR = 189                                        # Cute's variable for the choice made (its calls 0xBA set, 0xB9 read)
@@ -54,7 +54,7 @@ class Game:
     """the calls of one DS game's scripts (both are HMDS's bytecode, with other numbers for some calls)"""
     def __init__(s, is_cute):
         s.cute = is_cute
-        s.WHO = {25: "Griffin", 3: "Muffy", 17: "Ruby", 19: "Hardy", 15: "Vesta", 46: "Thomas", 45: "Harvest Goddess"} if is_cute else {3: "Muffy", 25: "Griffin", 40: "Kai"}
+        s.WHO = {25: "Griffin", 3: "Muffy", 17: "Ruby", 19: "Hardy", 15: "Vesta", 46: "Carter", 45: "Harvest Goddess"} if is_cute else {3: "Muffy", 25: "Griffin", 40: "Kai"}
         s.WARP, s.LOVE, s.CAMERA, s.CAMERA_WAIT = (0x5B, 0x98, 0x5D, 0x5E) if is_cute else (0x4E, 0x8B, 0x50, 0x51)
         s.POSE = 0x23 if is_cute else 0x22
         s.prefix = "Q" if is_cute else "H"
@@ -562,20 +562,18 @@ def date(face, title, place, then):
 
 
 def extra_talk(name, place, title, face):
-    """Kai's, Vesta's or Dr. Hardy's, if talked to after their scene: a line of theirs from it"""
-    from . import people
+    """Kai's, Vesta's or Dr. Hardy's, if talked to after their scene: a line of theirs from it (a wedding: wedding_guests.py)"""
+    from . import people, wedding_guests
     g, k, n = EXTRA_LINES[name]
     text = people.fomt_text(g.strings(k), [n]); e = dict((m, e) for m, w, e in g.dialogue(k)).get(n, 0)
     title, f = (FOMT[name][0], FOMT[name][1][e]) if name in FOMT else (title, face(name, e))
-    return f"""    const LINE = "{text}"
-    var var_0
+    consts_, said = wedding_guests.extra(name, face, f'    const LINE = "{text}"\n', f"    Proc030({f})\n    TalkMessage(LINE)\n")
+    return f"""{consts_}    var var_0
     var_0 = GetEntityFacing({place})
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
     TalkOpen()
     Proc02D({title})
-    Proc030({f})
-    TalkMessage(LINE)
-    TalkClose()
+{said}    TalkClose()
     SetEntityFacing({place}, var_0)
 """
 

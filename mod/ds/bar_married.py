@@ -50,19 +50,19 @@ def feather_yes(name, face, title, place, i):
 
 
 # --- their own wedding, in the morning dispatcher's wrap (people.py) after Rock's and Lumina's. Cute's guests that are ours:
-# Ruby, Rock, Lumina and Vesta; Thomas in his borrowed place (people.c's wed_thomas). Cute's walk over its farm not taken,
+# Ruby, Rock, Lumina and Vesta; Pastor Carter for Cute's Thomas (Seth, 2026-12-26; rock.PRIEST). Cute's walk over its farm not taken,
 # nor the Harvest Goddess's bell at the end (rock.WED_END)
 GUESTS = {17: "Ruby", 18: "Rock", 7: "Lumina", 15: "Vesta"}
 
 
 def wedding(face, title, place):
     """(consts, the body: run when WEDDING_FLAG is 1, then exit)"""
-    from . import people
+    from . import people, wedding_guests
     sc = Scene(CUTE, WEDDING, face, title); home = place("Lumina")
     k = {n: j for j, (n, *_) in enumerate(people.PEOPLE)}
     who = bar.cast(place, "Griffin", "Muffy")
     for n, name in GUESTS.items(): a = people.ANIM + 8 * k[name]; who[n] = (place(name), a, a + 4)
-    who[46] = (people.THOMAS_SLOT, None, None)
+    who[46] = rock.PRIEST
     body, _ = bar.stage(sc, 0, 2460, who, "        ", cut=((0, 184), (247, 490)))
     body = body.replace("PlayBGM(1, 17)", "PlayBGM(1, 6)")                # on the beach: FoMT's wedding music, as Rock's
     griffin = people.ANIM + 8 * k["Griffin"]
@@ -77,9 +77,8 @@ def wedding(face, title, place):
 {rock.EVENT('        ')}        Proc037(60)
 {body}        Proc037(90)
         Proc03F({RIVAL_FLAG}, 5)
-        Proc00F({people.THOMAS_SLOT})
         Proc03F({lumina.SCENE_FLAG}, 0)
-{lumina.AGAIN('        ')}        exit
+{wedding_guests.END(wedding_guests.MUFFYS, '        ')}        exit
     }}
 """
     return bar.consts(sc), text

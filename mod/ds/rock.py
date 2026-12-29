@@ -12,7 +12,7 @@ His and Lumina's (Cute's 973-976: RIVAL_FLAG counts them), for either farmer whi
 - black: the Goddess Pond, 11:00-13:00 on a sunny Tuesday; blue: the beach, 11:10-13:00 on a sunny Saturday from year 2;
   green: the Goddess Pond again from year 3; orange: the beach again from year 4
 Their wedding (Seth, 2026-12-24: Cute 977): the Saturday morning a week after their last scene he comes to the farmhouse,
-then on the beach Thomas marries them (Lumina's grandmother, not Lumina as Cute has it, says "Take good care of her"); after
+then on the beach Pastor Carter marries them (Lumina's grandmother, not Lumina as Cute has it, says "Take good care of her"); after
 it they live at the mansion (his married days: people.rock_days), she is no one's to court and he no one's.
 The girl marrying him (Seth, 2026-12-24): the Blue Feather used on him (Cute 217: he says yes, then they tell Ruby, his
 mother, at the inn), his heart red, all four of his events seen, the Large Bed; then his wedding and their life at the farm
@@ -26,8 +26,8 @@ TALK = 1330                                      # Cute's script of his talk to 
 CHOSEN_FLAG = 2008                               # people.c: the girl has said yes to him (the King's store, his bit)
 WEDDING_FLAG = 2009                              # people.c: his and Lumina's wedding is this morning
 WEDDING, PROPOSAL = 977, 217                     # Cute's: their wedding; the girl's proposal to him
-WHO = {18: "Rock", 7: "Lumina", 4: "Nami", 17: "Ruby", 5: "Romana", 6: "Sebastian", 46: "Thomas", 45: "Harvest Goddess"}   # Cute's person numbers
-FOMT = {"Thomas": (13, {0: 117, 1: 118}), "Harvest Goddess": (31, {0: 57, 1: 57})}   # FoMT's own: name, portraits
+WHO = {18: "Rock", 7: "Lumina", 4: "Nami", 17: "Ruby", 5: "Romana", 6: "Sebastian", 46: "Carter", 45: "Harvest Goddess"}   # Cute's person numbers (46: its Thomas; PRIEST)
+FOMT = {"Carter": (22, {0: 149, 1: 150}), "Harvest Goddess": (31, {0: 57, 1: 57})}   # FoMT's own: name, portraits
 SPEAKER = {(WEDDING, 8): (5, 0)}                 # Cute's "Take good care of her" is Lumina's; her grandmother's (HMDS: Romana 5)
 BLACK, PURPLE, BLUE, YELLOW = 212, 214, 215, 216
 RIVALS = (973, 974, 975, 976)
@@ -150,7 +150,7 @@ def maps():
 
 def cast(place, *names, **ents):
     """{Cute's person: (entity, standing, walking animation)}: the farmer and names (by their places, as people.c's
-    animations: people.ANIM + 8 k, walking 4 on); ents: name -> another entity (an expression), FoMT's own (Thomas: no
+    animations: people.ANIM + 8 k, walking 4 on); ents: name -> another entity (an expression), FoMT's own (no
     animations of ours)"""
     from . import people
     k = {n: i for i, (n, *_) in enumerate(people.PEOPLE)}; num = {v: c for c, v in WHO.items()}
@@ -457,19 +457,17 @@ def beach_rivals(face, title, place):
 
 
 def extra_talk(name, place, title, face):
-    """Nami's or Ruby's, if talked to after his scene: a line of theirs from it"""
-    from . import people
+    """Nami's or Ruby's, if talked to after his scene: a line of theirs from it (a wedding: wedding_guests.py)"""
+    from . import people, wedding_guests
     line, e = {"Nami": ((PURPLE, 0), 0), "Ruby": ((305, 0), 1)}[name]      # Ruby's: her welcome in Griffin's blue
     text = people.fomt_text(cute.strings(line[0]), [line[1]])
-    return f"""    const LINE = "{text}"
-    var var_0
+    consts_, said = wedding_guests.extra(name, face, f'    const LINE = "{text}"\n', f"    Proc030({face(name, e)})\n    TalkMessage(LINE)\n")
+    return f"""{consts_}    var var_0
     var_0 = GetEntityFacing({place})
     SetEntityFacing({place}, GetOppositeFacing(GetEntityFacing(0)))
     TalkOpen()
     Proc02D({title})
-    Proc030({face(name, e)})
-    TalkMessage(LINE)
-    TalkClose()
+{said}    TalkClose()
     SetEntityFacing({place}, var_0)
 """
 
@@ -514,20 +512,22 @@ def entity(place, i="    "):
 
 # --- their wedding (Cute 977), the morning dispatcher's wrap (people.py, with Lumina's visit): Rock at the farmhouse door
 # (Lumina's place holds him outside the valley that morning: lumina.SCENE_FLAG 3, people.c), below the farmer as on Cute's
-# farm; then the beach at Cute's places: Thomas (in people.THOMAS_SLOT's place while it lasts: people.c's wed_thomas) below
+# farm; then the beach at Cute's places: Pastor Carter with Cute's Thomas's lines (Seth, 2026-12-26; his own place of the game's, which
+# none of ours borrows; "I, Thomas,": people.MISPRINTS) below
 # the couple, facing them; her family, Nami and Ruby behind with the farmer (Cute's other guests are not ours; Daryl shares
-# Sebastian's place). It ends with Thomas's "man and wife": the Harvest Goddess's voice giving a bell, which is for nothing
+# Sebastian's place). It ends with his "man and wife": the Harvest Goddess's voice giving a bell, which is for nothing
 # here, is left out (Seth, 2026-12-26). Cute's walk across its farm is not taken (the farmhouse)
-WED_END = 2455                                   # Cute 977 after Thomas's last line: the Goddess's bell, the end
+PRIEST = (22, 2284, 2288)                       # Pastor Carter: his entity, standing, walking
+WED_END = 2455                                   # Cute 977 after Carter's last line: the Goddess's bell, the end
 
 
 def wedding(face, title, place):
     """(consts, the body: run when WEDDING_FLAG is 1, then exit)"""
-    from . import people
+    from . import people, wedding_guests
     sc = Scene(WEDDING, face, title); her = place("Lumina")
     beach = [at for at, c, a in cute.calls_at(WEDDING) if c == C_WARP and a[0] == 4][0]
     home = cast(place, Rock=her)
-    there = cast(place, "Rock", "Lumina", "Romana", "Sebastian", "Nami", "Ruby", Thomas=str(people.THOMAS_SLOT))
+    there = cast(place, "Rock", "Lumina", "Romana", "Sebastian", "Nami", "Ruby") | {46: PRIEST}
     body = f"""    if Func03E({WEDDING_FLAG}) == 1
     {{
         Proc03F({lumina.SCENE_FLAG}, 3)
@@ -537,9 +537,8 @@ def wedding(face, title, place):
         SetEntityFacing(0, {DOWN})
 {EVENT('        ')}{stage(sc, 0, beach, home, '        ')}{stage(sc, beach, WED_END, there, '        ', song=6)}        Proc037(90)
         Proc03F({RIVAL_FLAG}, 5)
-        Proc00F({people.THOMAS_SLOT})
         Proc03F({lumina.SCENE_FLAG}, 0)
-{lumina.AGAIN('        ')}        exit
+{wedding_guests.END(wedding_guests.ROCKS, '        ')}        exit
     }}
 """
     return consts(sc), body
