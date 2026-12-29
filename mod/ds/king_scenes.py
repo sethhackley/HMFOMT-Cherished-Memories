@@ -74,6 +74,29 @@ SHARED_EDITS = {
 } | {sid: [("Proc048(2)", "Proc049(Func126())")] for sid in (865, 867)}                             # the anniversary's present: as the others' (598)
 
 
+def home_from_clinic(text):
+    """the news ends at home at 17:00: the game's clock jump (Proc0F7) puts its own people by their days, but not him, who stayed
+    where the scene had left him, not in the house (Rock: Seth, 2026-12-28). As the wives' (lumina_wife.clinic): the house loaded
+    again, the farmer by the table as ever (Seth, 2026-12-28), he put where his day has him then (the kitchen), so that he is drawn, and
+    then by the clock"""
+    from . import lumina
+    end = "    Proc12A()\n    Proc0F7(17, 0)\n    Proc035(2, 1)\n"; assert text.count(end) == 1
+    return text.replace(end, "    Proc12A()\n    Proc0F7(17, 0)\n    Proc016(29, 327, 112)\n    SetEntityPosition(0, 327, 112, 2)\n"
+                        f"    SetEntityAnim(0, 402)\n    SetEntityPosition({KAPPA_ENTITY}, 112, 76, 2)\n    SetEntityAnim({KAPPA_ENTITY}, {KAPPA_STAND})\n"
+                        f"{lumina.BY_CLOCK('    ')}    Proc035(2, 1)\n")
+
+
+def home_again(text):
+    """the anniversaries end with the house loaded again, he left as the scene had him: he walked on from there, through the wall and
+    away (Griffin's morning, 2026-12-28). Put as home_from_clinic does, where his morning
+    has him (by the table), and by the clock"""
+    from . import lumina
+    text, k = re.subn(r"(?m)^( *)SetEntityPosition\(0, 327, 112, 2\)\n(?= *Proc035\(2, 1\)\n)",
+                      lambda m: f"{m[0]}{m[1]}SetEntityPosition({KAPPA_ENTITY}, 256, 152, 2)\n{m[1]}SetEntityAnim({KAPPA_ENTITY}, {KAPPA_STAND})\n{lumina.BY_CLOCK(m[1])}", text)
+    assert k == 1, k
+    return text
+
+
 def source(sid, face, title, lines=None, fix=None, name="King", glad=None, worried=None):
     """worried: his portrait so, for one with a town husband's scenes (town_husband.py)"""
     from . import king, nickname, town_husband
@@ -93,6 +116,8 @@ def source(sid, face, title, lines=None, fix=None, name="King", glad=None, worri
     assert "Kappa" not in "".join(re.findall(r'(?m)^    const .*$', text)), sid
     if sid == 860: text = nickname.in_wedding(text, name, title, (face, glad or face))
     text = naming.back(text, KAPPA_ENTITY)
+    if sid == 902: text = home_from_clinic(text)
+    if sid in (865, 867, 872): text = home_again(text)
     if fix: text = fix(sid, text)                                        # another's own changes (Rock's church: rock.church)
     # a moment after each move to another place (Proc016, and Proc06B with it) before the scene puts him: people.c swaps him into
     # Lumina's place a frame after the place is made (ds_guests), and the scene would put her there instead (the wedding: no King)
@@ -111,13 +136,13 @@ def add(b, place, face, title, stand, chosen, lines=None, fix=None, name="King",
     flag of her having chosen him (None: not wrapped here: people.py's dispatch between his and Rock's); lines: another's
     (Rock's, rock.SCENE_LINES) instead of his; fix(sid, text): another's changes to a scene's text; name, glad: whose question of a nickname (nickname.py), and his
     pleased portrait for it"""
-    from . import nickname, people, town_husband
+    from . import lumina, nickname, people, town_husband
     town = town_husband.TOWN if name in town_husband.LINES else {}
     scenes = SCENES + festivals.SCENES + (town_husband.FALL, town_husband.AFTER) * bool(town)
     numbers = {sid: b.script() for sid in scenes}
     maps = {"entity": lambda v: place if v == KAPPA_ENTITY else special.ENTITY.get(v, v),
             "person": lambda v: special.ENTITY.get(v, v),            # 98, the Kappa's records: his once she has chosen him
-            "flag": lambda v: nickname.ASKED if v == nickname.SCENE_ASKED else romance.FLAG.get(v, v if v < 56 else romance.ZERO),
+            "flag": lambda v: nickname.ASKED if v == nickname.SCENE_ASKED else v if v == lumina.AGAIN_FLAG else romance.FLAG.get(v, v if v < 56 else romance.ZERO),
             "anim": lambda v: stand if v == KAPPA_STAND else stand + 4 if town and v == town_husband.KAPPA_WALK else v if v >= people.ANIM else romance.ANIM.get(v),   # (ours: as they are)
             "article": lambda v: romance.ARTICLE.get(v), "script": lambda v: numbers.get(v, romance.SCRIPT.get(v, 0))}
     for sid in scenes:

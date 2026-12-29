@@ -100,20 +100,13 @@ SPOUSE_FUNC, ENGAGED_FUNC = 0xA0490, 0xA041C      # whom she is married or engag
 CHOSEN_FLAG = 2000                               # people.c: she has said yes to the Harvest King (no table: people.c answers it)
 def king_defines():
     """people.c's numbers for the King as her husband"""
-    import re
     import romance
     kappa = romance.FLAG[378]; assert [romance.FLAG[m] for m in range(378, 389)] == list(range(kappa, kappa + 11))
-    days = re.search(r"special_days\[3\] = \{ 0x0, (0x[0-9a-f]+), (0x[0-9a-f]+) \}", (places.ROOT / "build/obj/husband_data.h").read_text())
     place = [p[1] for p in PEOPLE if p[0] == KING][0]
     return [f"-DDS_KAPPA_FLAG={kappa}", f"-DDS_CHOSEN_FLAG={CHOSEN_FLAG}", f"-DDS_KING_PLACE={place}", f"-DDS_FIRST_PLACE={places.FIRST_PLACE}",
-            f"-DDS_HOME_DAY={days[2]}", f"-DDS_KING_BED={king_anim('bed')}", f"-DDS_LUMINA_BED={LUMINA_BED}",
+            f"-DDS_KING_BED={king_anim('bed')}", f"-DDS_LUMINA_BED={LUMINA_BED}",
             f"-DDS_ROCK_BED={ROCK_BED}", f"-DDS_MUFFY_BED={MUFFY_ASLEEP}", f"-DDS_GRIFFIN_BED={GRIFFIN_ASLEEP}",
             f"-DDS_WIFE_FLAG={bar_married.WIFE_FLAG}", f"-DDS_RES_CHOSEN_FLAG={bar_married.CHOSEN_FLAG}", f"-DDS_RES_WEDDING_FLAG={bar_married.WEDDING_FLAG}"]
-
-
-def home_day_address():
-    """the husbands' day at the farm (husband.py's special_days[2]), as text"""
-    return re.search(r"special_days\[3\] = \{ 0x0, (0x[0-9a-f]+), (0x[0-9a-f]+) \}", (places.ROOT / "build/obj/husband_data.h").read_text())[2]
 
 
 FEATHER_JUMP = 0x2FBE0
@@ -1193,8 +1186,8 @@ def routines_header(rom, talks):
         theirs = [(j, day) for n, j, day in fests if n == name]
         # FoMT's routine 1 on dry days, 2 when it rains or snows, 3 on their festivals (whatever the weather)
         own = len(all_days[name])                # dry, rain (and Lumina's Saturday)
-        home = name in HOME_DAY                  # married: the Kappa's day at home (husband.py's special_days[2], people.c), the Goddess's
-        at_home = ("DS_HOME_DAY" if name in (KING, "Rock", "Griffin") else wife) if home else None
+        home = name in HOME_DAY                  # married: the wives' day at home (the Goddess's: by the table till 11:00 and from 18:00, the kitchen
+        at_home = wife if home else None         # between, in bed from 20:00), the husbands' too (Seth, 2026-12-28; before, the Kappa's: the kitchen all day)
         for r, day in enumerate(list(all_days[name]) + [day for _, day in theirs], 1):
             paths = []
             for i, (t, at) in enumerate(day):

@@ -101,10 +101,10 @@ def clinic(sid, lines):
     # home at 17:00 (FoMT's clock jump puts its own people by their days; she is not one of them, and stood unseen where
     # the Clinic had her): the house loaded again, as the Goddess's news ends, she put where her day has her then (Mary's
     # at home: by the hearth, 112, 76; put, she is drawn) and then by the clock (people.c: else she walked on from the
-    # Clinic's place, up through the wall and on for ever), he beside her, facing her
+    # Clinic's place, up through the wall and on for ever), he by the table, as whenever the house is loaded (Seth, 2026-12-28)
     end = "    Proc12A()\n    Proc0F7(17, 0)\n    Proc035(2, 1)\n"; assert src.count(end) == 1
     from . import lumina
-    src = src.replace(end, "    Proc12A()\n    Proc0F7(17, 0)\n    Proc016(29, 148, 80)\n    SetEntityPosition(0, 148, 80, 2)\n"
+    src = src.replace(end, "    Proc12A()\n    Proc0F7(17, 0)\n    Proc016(29, 327, 112)\n    SetEntityPosition(0, 327, 112, 2)\n"
                       f"    SetEntityAnim(0, 402)\n    SetEntityPosition(31, 112, 76, 2)\n    SetEntityAnim(31, {goddess.STAND})\n"
                       f"{lumina.BY_CLOCK('    ')}    Proc035(2, 1)\n")
     assert src.count("(31") >= 10 and f"({f['entity']}," not in src
