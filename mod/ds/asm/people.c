@@ -27,6 +27,8 @@ static u32 ds_weekday(const u8 *g) {                                     // from
 #define ROCK_K (DS_PEOPLE - 2)                                           // Rock: the one before him (people.py's BORROWED)
 #define LUMINA_K 0                                                       // Lumina: people.py's first
 #define NAMI_K (DS_PEOPLE - 4)                                           // Nami: Rock's scenes', before Ruby (people.py)
+#define CARTER_K (DS_PEOPLE - 6)                                         // Carter and Flora, before Nami
+#define FLORA_K (DS_PEOPLE - 5)
 #define MUFFY_K (DS_HOSTS + 2)                                           // the residents added after Rock (people.py's RESIDENTS):
 #define GRIFFIN_K (MUFFY_K + 1)                                          // after the first two guests, before Nami
 
@@ -156,6 +158,7 @@ enum { FIELDS = 3, AT = 8, LAST = DS_STORE + 4 + FIELDS * DS_HOSTS, DS_STORE2 = 
 static int at_(int k, int j) {
     if (k == ROCK_K) return DS_KING_STORE + 14 + j;
     if (k == MUFFY_K || k == GRIFFIN_K) return DS_RESIDENTS + 2 + FIELDS * (k - MUFFY_K) + j;   // people.py's RESIDENTS_STORE
+    if (k == CARTER_K || k == FLORA_K) return DS_RESIDENTS + 17 + FIELDS * (k - CARTER_K) + j;   // (past R_WED's two; zeros in every save)
     if (k == KING_K) return DS_STORE3 + 1 + j;
     if (k >= DS_HOSTS + 2) return -1;
     return k < DS_HOSTS ? DS_STORE + 4 + FIELDS * k + j : DS_STORE2 + 2 + FIELDS * (k - DS_HOSTS) + j;
@@ -228,7 +231,7 @@ static void rock_love(u8 *g) {
 // others); +15, +16: free (saves of 2026-12-26 to 28 may hold the day of the wedding there). Married to the farmer they are home for
 // good, neither at the bar in the evening (Seth: Muffy 2026-12-26, Griffin 2026-12-28)
 enum { R_LOVE = DS_RESIDENTS + 2 + 2 * FIELDS, R_SCENES = R_LOVE + 2, R_BAR = R_SCENES + 1, R_BITS = R_BAR + 2, R_WED = R_BITS + 2 };
-_Static_assert(R_WED + 2 <= DS_RESIDENTS_END, "the residents' bytes");
+_Static_assert(R_WED + 2 == DS_RESIDENTS + 17 && R_WED + 2 + 2 * FIELDS <= DS_RESIDENTS_END, "the residents' bytes");
 static u32 today(const u8 *g);
 enum { STAY_BAR, STAY_INN };
 static int ds_stays(const u8 *g, u32 where) {

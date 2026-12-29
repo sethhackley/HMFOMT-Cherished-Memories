@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import functools, re, struct, subprocess
-from . import bar, bar_married, bride, chara, cute, dstext, duck_festival, ducks, faces, festivals, gifts, groom, interiors, king, king_scenes, lumina, lumina_wife, mansion, nds, places, rock, savetail, town_husband, valley, wedding_guests
+from . import bar, bar_married, bride, chara, cute, dstext, duck_festival, ducks, faces, festivals, gifts, groom, interiors, king, king_scenes, lumina, lumina_wife, mansion, mine, nds, places, rock, savetail, town_husband, valley, wedding_guests
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -30,13 +30,14 @@ from . import lumina as lumina_mod
 # GUESTS' locations, the place holds the guest's own person (pictures, talk, day, record), elsewhere the host's (people.c)
 PEOPLE = [("Lumina", 94, 5, 1226), ("Romana", 95, 3, 1239), ("Sebastian", 96, 4, 1242),
           ("Daryl", 96, 18, 1121), ("Leia", 95, 45, 1225), ("Muffy", 17, 1, 1232), ("Griffin", 18, 21, 1216),
-          ("Kai", 26, 36, None), ("Vesta", 24, 11, None), ("Hardy", 20, 15, None), ("Nami", 14, 2, None), ("Ruby", 15, 13, None), ("Rock", 13, 14, 1330),
+          ("Kai", 26, 36, None), ("Vesta", 24, 11, None), ("Hardy", 20, 15, None), ("Carter", 10, 9, 1116), ("Flora", 11, 10, 1124), ("Nami", 14, 2, None), ("Ruby", 15, 13, None), ("Rock", 13, 14, 1330),
           ("Harvest King", 94, None, None)]
 # Rock (Seth, 2026-12-23) and the two his inn scene needs (Nami, Ruby: HMDS's sprites, Cute's portraits) have places of the
 # game's whose people never come to the valley (Thomas, Harris, Ellen): theirs anywhere in the valley (people.c's borrow)
-BORROWED = {"Rock": 13, "Nami": 14, "Ruby": 15, "Muffy": 17, "Griffin": 18, "Kai": 26, "Vesta": 24, "Hardy": 20}
+BORROWED = {"Rock": 13, "Nami": 14, "Ruby": 15, "Muffy": 17, "Griffin": 18, "Kai": 26, "Vesta": 24, "Hardy": 20, "Carter": 10, "Flora": 11}
 # Kai, Vesta and Dr. Hardy (Seth, 2026-12-25: in Muffy's and Griffin's heart events, bar.py) in the places of FoMT's Kai,
 # Doug and the Doctor: Kai's own and the Doctor's for theirs, HMDS's sprites (character.bin 36, 11, 15: HMDS's person - 4, as Ruby's and Rock's)
+# Carter the archaeologist and Flora (Seth, 2026-12-28; the mine: mine.py) in Basil's and Anna's, never in the valley
 # Muffy and Griffin (Seth, 2026-12-24) in Jeff's and Sasha's: the Blue Bar's people, never in the valley themselves
 EXTRAS = ("Kai", "Vesta", "Hardy", "Nami", "Ruby")   # only in a scene (Rock's; Muffy's and Griffin's): away all day, one line if talked to after it
 KING = "Harvest King"                             # not HMDS's: his pictures, portrait and lines are king.py's
@@ -76,7 +77,7 @@ assert RESIDENTS_END - savetail.STORE_AT <= savetail.EXTRA
 assert STORE_END <= 740                          # patches.py's STORE_AT
 BASEMENT = [f"-DWIPE_END={WIPE_END}"]
 BIRTHDAYS = 0x0215A6D0                           # HMDS arm9: a person's birthday, season * 30 + day - 1, by 020A7834's number
-HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7, "Daryl": 22, "Leia": 49, "Rock": 18, "Nami": 4, "Ruby": 17, "Muffy": 3, "Griffin": 4, "Kai": 40, "Vesta": 15, "Hardy": 19}   # HMDS's numbers for people (their scripts' own: call 0x6a)
+HMDS_PERSON = {"Romana": 5, "Sebastian": 6, "Lumina": 7, "Daryl": 22, "Leia": 49, "Rock": 18, "Nami": 4, "Ruby": 17, "Muffy": 3, "Griffin": 4, "Kai": 40, "Vesta": 15, "Hardy": 19, "Carter": 13, "Flora": 14}   # HMDS's numbers for people (their scripts' own: call 0x6a)
 BIRTHDAY_FUNC = 0x9FE74                          # FoMT's birthday of a person (Func07E: the date's byte 0x11 & 0x7F, season | day - 1 << 2), 1-42
 BIRTHDAY_OLD = bytes.fromhex("f0b557464e464546")
 
@@ -84,7 +85,7 @@ BIRTHDAY_OLD = bytes.fromhex("f0b557464e464546")
 def birthdays():
     """[(season from 0, day from 1)] for PEOPLE, from HMDS's own table (Romana Spring 2, Sebastian Fall 23, Lumina Spring 29,
     Daryl Summer 29, Leia Summer 30)"""
-    a = nds.arm9(); index = {5: 3, 6: 4, 7: 5, 22: 20, 49: 47, 18: 16, 4: 2, 17: 15, 3: 1, 40: 38, 15: 13, 19: 17}   # 020A7834: person -> row, from its code (HMDS person - 2 for these)
+    a = nds.arm9(); index = {5: 3, 6: 4, 7: 5, 22: 20, 49: 47, 18: 16, 4: 2, 17: 15, 3: 1, 40: 38, 15: 13, 19: 17, 13: 11, 14: 12}   # 020A7834: person -> row, from its code (HMDS person - 2 for these)
     out = []
     for name, *_ in PEOPLE:
         if name == KING: out.append(king.BIRTHDAY); continue
@@ -229,6 +230,7 @@ def days():
         "Lumina": lumina_days(room, piano, night),
         "Rock": rock_days(),
         **bar_days(),
+        **dig_days(),
         "Nami": ([(0, AWAY)], [(0, AWAY)]), "Ruby": ([(0, AWAY)], [(0, AWAY)], [(0, RUBY_INN)]),   # only in scenes; the inn's counter for the rest of the day of one there (people.c's ds_ruby_inn)
         **{n: ([(0, AWAY)], [(0, AWAY)]) for n in ("Kai", "Vesta", "Hardy")},     # only in Muffy's and Griffin's (bar.py)
         "Romana": ([(0, desk)] + romana + [night], [(0, desk), night]),
@@ -359,6 +361,40 @@ def bar_days():
     # in again, no one was at the counter, Seth 2026-12-26): people.c's ds_muffy_bar
     stays = [(0, MUFFY_BAR)]
     return {"Muffy": (sunny, rain, wed_sunny, wed_rain, stays), "Griffin": (griffin, griffin, griffin_wed, [(0, GRIFFIN_BAR)])}
+
+
+# Carter's and Flora's days (Seth, 2026-12-28). HMDS keeps no list of them its scripts can be asked for; their talk (HMDS 1116,
+# 1124) says the rest: they live in the tent and dig at the site; Flora has Tuesdays off (the Goddess Pond, or the inn when it
+# rains); Carter steps out into the morning sun, "meets the people of the Valley" from 17:00, at the Blue Bar, and heads
+# back to the tent at 22:00. The hours between are ours
+TENT, SITE = interiors.LOCATION[44], mine.HUB_LOCATION
+TENT_OUT, CAVE_OUT = (15, 53, 23), (15, 80, 15)  # below the tent's doorway and the cave's
+CARTER_SUN = (15, 60, 26)
+CARTER_TENT, FLORA_TENT = (TENT, 8 * 12, 8 * 14, DOWN), (TENT, 8 * 19, 8 * 13, DOWN)
+CARTER_SITE, FLORA_SITE = (SITE, 64, 80, UP), (SITE, 192, 104, DOWN)
+CARTER_BAR = (BAR, 8 * 18, 8 * 16, UP)
+FLORA_SPRING = (17, 18, 22)
+FLORA_INN = (interiors.LOCATION[25], 8 * 13, 8 * 19, DOWN)
+
+
+def dig_days():
+    """{name: days}: Carter's [dry, rain], Flora's [dry, rain, Tuesday dry, Tuesday rain]"""
+    for loc, x, y, _ in (CARTER_TENT, FLORA_TENT, CARTER_BAR, FLORA_INN):
+        k = [k for k, l in interiors.LOCATION.items() if l == loc][0]
+        assert all(interiors.at(k, c, y // 8) in valley.WALKABLE for c in (x // 8 - 1, x // 8)), (k, x, y)
+    inn = (interiors.piece_of(2, *INN_MAT)[0], *INN_MAT); bar = (interiors.piece_of(2, *BAR_MAT)[0], *BAR_MAT)
+    def go(t, a, b, facing, inside=None):
+        entries, end = walk_route(t, way(a, b), facing)
+        if inside: entries[-1] = (entries[-1][0], inside)
+        return entries
+    evening = go(CLOCK(17), CAVE_OUT, bar, UP, CARTER_BAR) + go(CLOCK(22), bar, TENT_OUT, UP, AWAY)
+    carter = [(0, CARTER_TENT)] + go(CLOCK(8), TENT_OUT, CARTER_SUN, DOWN) + go(CLOCK(9), CARTER_SUN, CAVE_OUT, UP, CARTER_SITE) + evening
+    carter_rain = [(0, CARTER_TENT)] + go(CLOCK(9), TENT_OUT, CAVE_OUT, UP, CARTER_SITE) + evening
+    night = [(CLOCK(22), AWAY)]
+    flora = [(0, FLORA_TENT)] + go(CLOCK(8), TENT_OUT, CAVE_OUT, UP, FLORA_SITE) + go(CLOCK(18), CAVE_OUT, TENT_OUT, UP, FLORA_TENT) + night
+    off = [(0, FLORA_TENT)] + go(CLOCK(9), TENT_OUT, FLORA_SPRING, UP) + go(CLOCK(16), FLORA_SPRING, TENT_OUT, UP, FLORA_TENT) + night
+    off_rain = [(0, FLORA_TENT)] + go(CLOCK(9), TENT_OUT, inn, UP, FLORA_INN) + go(CLOCK(16), inn, TENT_OUT, UP, FLORA_TENT) + night
+    return {"Carter": (carter, carter_rain), "Flora": (flora, flora, off, off_rain)}
 
 
 # --- the beach festivals (Seth's wish, 2026-12-19): HMDS holds most of the valley's festivals on its beach (its news on the
@@ -556,6 +592,13 @@ LINES = {                                        # each: (HMDS's line numbers, t
                 "mbar": [([98, 99], 0), ([100, 101], 0), ([102, 103, 104], 3), ([105, 106], 1), ([113, 114], 3), ([96, 97], 0)],
                 "mmine": [([107, 108], 0), ([109, 110], 4)], "mhome": [([111], 0), ([112], 4)],
                 "home": [([142], 0), ([143], 1), ([144], 0), ([145], 0)]},
+    # Carter's (HMDS 1116: not his talk about marrying Flora or having lost her to the farmer), by where he is: the dig site,
+    # the tent, the bar, on his way there and back (from 17:00, 22:00), out in the morning
+    "Carter": {"site": [([12, 13], 0), ([15, 16], 1), ([17, 18], 3), ([19, 20], 0), ([21, 22], 1)], "tent": [([29, 30], 1)],
+               "bar": [([36], 0), ([37], 1)], "late": [([43], 1)], "out": [([42], 1)], "home": [([38, 39], 1), ([40, 41], 1)]},
+    # Flora's (HMDS 1124: not her married talk, nor what she says once she is fond of the boy, 120-123: her romance's)
+    "Flora": {"site": [([111, 112], 0), ([80, 113], 5), ([82, 114], 1), ([115, 116], 1), ([117], 1), ([118, 119], 5)],
+              "off": [([126, 127], 5)], "tent": [([124, 125], 5)], "spring": [([129, 130], 1)], "inn": [([131, 132], 1)], "home": [([128], 0)]},
 }
 ROCK_WED_PLACES = {"wbeach": [valley.LOCATION[12]], "wmansion": [HALL, ROMANA_ROOM, SEBASTIAN_ROOM, KITCHEN, LUMINA_ROOM]}
 TALK_TEXT = {"Rock": lambda: cute.strings(rock.TALK), "Griffin": lambda: cute.strings(GRIFFIN_TALK)}   # whose lines are HMDS Cute's (the rest HMDS's: dstext)
@@ -564,13 +607,17 @@ PLACE_KINDS = {"Rock": {"beach": [valley.LOCATION[12]], "spring": [valley.LOCATI
                         "inn": [interiors.LOCATION[k] for k in (25, 27, 32, 28, 29, 30, 31, 26, 33)]},
               "Muffy": {"bar": [BAR, GRIFFIN_ROOM], "mine": [MUFFY_ROOM],
                         "inn": [interiors.LOCATION[k] for k in (25, 27, 32, 28, 29, 30, 31, 26, 33)]},
-              "Griffin": {"bar": [BAR, MUFFY_ROOM], "mine": [GRIFFIN_ROOM]}}
+              "Griffin": {"bar": [BAR, MUFFY_ROOM], "mine": [GRIFFIN_ROOM]},
+              # (a text: a condition of its own, in front of the places after it)
+              "Carter": {"site": [SITE], "tent": [TENT], "bar": [BAR], "late": ["Func03E(3) >= 22"], "out": ["Func03E(3) >= 17"]},
+              "Flora": {"site": [SITE], "off": [f"GetEntityLocation(11) == {TENT} && Func03E(5) == {TUESDAY}"], "tent": [TENT],
+                        "spring": [valley.LOCATION[17]], "inn": [interiors.LOCATION[k] for k in (25, 27, 32, 28, 29, 30, 31, 26, 33)]}}
 # HMDS's expressions (console/face.bin): Lumina 0 as ever, 1 laughing, 2 sulking, 4 glad, 5 shy; Romana 0, 1 laughing,
 # 2 cross; Sebastian 0, 1 laughing, 3 worried; Daryl 0, 1 laughing, 2 cross; Leia 0, 1 laughing, 2 cross, 3 sad, 4 glad,
 # 5 unsure (the others are a stand-in bear's)
 FACE_SECTION = {"Lumina": 6, "Romana": 4, "Sebastian": 5, "Daryl": 23, "Leia": 46,   # face.bin's sections
                 "Rock": ("cute", 19), "Nami": ("cute", 3), "Ruby": ("cute", 18),
-                "Muffy": 2, "Griffin": ("cute", 26), "Kai": 41, "Vesta": ("cute", 16), "Hardy": ("cute", 20)}      # (HMDS Cute's: Rock 0 as ever, 1 laughing,
+                "Muffy": 2, "Griffin": ("cute", 26), "Kai": 41, "Vesta": ("cute", 16), "Hardy": ("cute", 20), "Carter": 14, "Flora": 15}      # (HMDS Cute's: Rock 0 as ever, 1 laughing,
                                                  # 2 cross, 3 down, 4 shy, 5 worried; Nami's six; Ruby 0, 1, 3 worried: her 2 is a bear costume)
 FACES_PACK = 0x0852D984                          # FoMT's portraits: a pack, Proc030's number its animation
 FACES_REFS = (0xADC7C, 0xADD00, 0xADD3C)         # the code's three words that point at it
@@ -580,7 +627,7 @@ def faces_used():
     """[(name, HMDS expression)] in the order they are added to FoMT's portraits"""
     out = []
     for name in [*LINES, *EXTRAS]:
-        if name in bar.FOMT: continue                                    # Kai: FoMT's own portraits
+        if name in bar.FOMT and name in EXTRAS: continue                 # Kai: FoMT's own portraits (its "Carter" is the Pastor)
         own = [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()] + [BIRTHDAY_LINE[name][1], INTRO[name][1]] \
             if name in LINES else [0]
         for e in own + [e for f in FESTIVALS if f[0] == name for _, _, e in f[8]] + lumina.expressions(name) + rock.expressions(name) + bar.expressions(name):
@@ -614,11 +661,16 @@ GIFTS = {
     # what he hates most (Risotto); the jewellery he would pass on to Muffy, so worth as a thing he thinks fine
     "Griffin": {1: (14, 1, 9, 3), 2: (16, 1, 3, 1), 3: (17, 0, 1, 0), 4: (20, 3, -3, -3), 5: (21, 3, -9, -9), 8: (26, 1, 1, 1),
                 10: (29, 0, 1, 0), 11: (32, 1, 1, 0), 12: (35, 1, 3, 1)},
+    # Carter's and Flora's: their scripts' own answers and amounts (his second row for another the same day)
+    "Carter": {1: (3, 1, 9, 3), 2: (4, 1, 3, 1), 3: (5, 0, 1, 0), 4: (6, 3, -3, -3), 5: (7, 2, -9, -9), 8: (8, 1, 1, 1),
+               10: (9, 3, -3, -3), 11: (10, 3, -3, -3), 12: (11, 3, -3, -3)},
+    "Flora": {1: (12, 1, 9, 3), 2: (14, 1, 3, 1), 3: (15, 0, 1, 0), 4: (17, 5, -3, -3), 5: (19, 3, -9, -9), 6: (21, 2, -20, -20),
+              8: (23, 4, 1, 1), 10: (26, 5, -3, -3), 11: (28, 3, -3, -3), 12: (32, 2, -9, -9)},
 }
 # on their birthday, for a present they like or think fine (HMDS's categories 0-3, as FoMT's 1-3): then worth 5 times (both
 # games). HMDS's own lines, but Sebastian's (his line 2: "For me? Are you sure? Thank you very much.") never says it is his
 # birthday, so his is new (Seth's wish, 2026-12-19), in HMDS's way of writing (\x81c its "...")
-BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1), "Daryl": (2, 1), "Leia": (7, 4), "Rock": (4, 1), "Muffy": (5, 4), "Griffin": (7, 1),
+BIRTHDAY_LINE = {"Lumina": (5, 1), "Romana": (2, 1), "Daryl": (2, 1), "Leia": (7, 4), "Rock": (4, 1), "Muffy": (5, 4), "Griffin": (7, 1), "Carter": (2, 1), "Flora": (5, 1),
                  "Sebastian": (b"A birthday present?\nFor me?\nOh my\x81c\x05At my age, I seldom get one.\nThank you very much, truly.\x05", 1)}
 # the first time she talks to them, as FoMT's townspeople (Func086, then Proc083 marks them met; a present waits for the next
 # talk): neither game has these (FoMT has no villa; HMDS's three never introduce themselves), so they are new (Seth's wish,
@@ -641,6 +693,11 @@ INTRO = {
               b"I came here from the city.\nIt's the countryside, but\nthat's what makes it nice.\x05", 1),
     "Griffin": (b"Hm? You're the farmer from\nMineral Town, aren't you?\x05\x0cI'm Griffin. I run the\nBlue Bar.\x05\x0c"
                 b"My family's kept it for\ngenerations. Come by for\na drink sometime.\x05", 0),
+    # nor Carter's or Flora's: new, from their own talk (his ancestor's diary, the tent)
+    "Carter": (b"Hey there! You must be the\nfarmer from Mineral Town.\x05\x0cI'm Carter. I'm digging up\nthe ruins in this valley.\x05\x0c"
+               b"I found them in my\nancestor's diary. We'll\nmake history! Ha-ha-ha!\x05", 1),
+    "Flora": (b"Oh, hello. Are you the\nfarmer from Mineral Town?\x05\x0cI'm Flora. I help the\nprofessor with his\nexcavation.\x05\x0c"
+              b"We live in the tent by the\nwaterfall. Please come and\nvisit sometime.\x05", 1),
     # Leia's is HMDS's own, from meeting her in the basement (script 281)
     "Leia": ([(281, 0), (281, 2), (281, 3), (281, 6), (281, 8), (281, 13)], 0),
 }
@@ -658,7 +715,8 @@ WIDTH, NAME_WIDTH, PAGE = 28, 12, 3              # goddess.check's: 28 character
 
 
 # the DS games' misprints, put right in every line taken from them
-MISPRINTS = [(b"every once and a while", b"every once in a while"), (b"Even we're a family, It'll still cost gold though.", b"Even if we're family, it'll still cost gold."),
+MISPRINTS = [(b"assisstant", b"assistant"), (b"So~,\nare doing", b"So,\nare you doing"),
+             (b"every once and a while", b"every once in a while"), (b"Even we're a family, It'll still cost gold though.", b"Even if we're family, it'll still cost gold."),
              (b"been my my dream", b"been my dream"), (b"I doesn't show", b"It doesn't show"), (b"After married, I've", b"Since I got married, I've"), (b"after we married,", b"after we got married,"),
              (b"Our before and after marriage life hasn't changed.", b"Our life hasn't changed since before we got married."),
              (b"whether I got happy marrying Muffy", b"whether marrying me made Muffy happy"), (b"bring myself to ask that to Muffy", b"bring myself to ask Muffy that"),
@@ -670,6 +728,9 @@ MISPRINTS = [(b"every once and a while", b"every once in a while"), (b"Even we'r
 
 def words(s):
     """HMDS's line as plain words: its full-width spaces and line breaks become spaces; its pages are kept"""
+    # its long wave, a drawl at a sentence's end: FoMT's letters have half of it and a gap ("Arbiter~ .": Seth, 2026-12-29)
+    s = re.sub(rb"\x81`(?=[ \n]*(?:[.!?,]|\x81[c\x99\xcd\xf4]))", b"", s)
+    s = re.sub(rb"\x81`(?=[ \n]*\xff)", b",", s).replace(b"\x81`", b".").replace(b" \x81c ?", b"\x81c?")
     s = re.sub(rb"([.!?])[ \n]*\x81[\x99\xcd\xf4]", rb"\1", s)      # a heart or star after a sentence's end: dropped (". !")
     s = s.replace(b"\x81@", b" ").replace(b"\x81\x99", b"!").replace(b"\x81\xcd", b"!").replace(b"\x81\xf4", b"!")
     pages, out = [p for p in re.split(rb"\x05\x0c|\x05", s) if p.strip()], []
@@ -805,7 +866,8 @@ def talk(name, place, rec, title, first_face):
     places_ += [([valley.LOCATION[6]], choose("garden"))] if "garden" in kinds else []
     places_ += [([ROOM[name]], choose("room"))] if "room" in kinds else []
     places_ += [(locs, choose(kind)) for kind, locs in PLACE_KINDS.get(name, {}).items()]
-    where = "".join(f"""        {'if' if i == 0 else 'else if'} {' || '.join(f'GetEntityLocation({place}) == {loc}' for loc in locs)}
+    at = lambda loc: loc if isinstance(loc, str) else f"GetEntityLocation({place}) == {loc}"
+    where = "".join(f"""        {'if' if i == 0 else 'else if'} {' || '.join(map(at, locs))}
         {{
 {body}        }}
 """ for i, (locs, body) in enumerate(places_))
@@ -1209,6 +1271,7 @@ def routines_header(rom, talks):
         if name == "Rock": tests += (f" if (ds_rock_lumina(g)) return ds_weekday(g) == {TUESDAY} ? 5 : 4;"      # married to Lumina
                                      f" if (ds_weekday(g) == {TUESDAY}) return 3;")                             # Tuesdays, any weather
         if name == "Muffy": tests += f" if (ds_muffy_bar(g)) return 5; if (ds_weekday(g) == {WEDNESDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"   # (rain: 4)
+        if name == "Flora": tests += f" if (ds_weekday(g) == {TUESDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"     # her day off
         if name == "Ruby": tests += " if (ds_ruby_inn(g)) return 3;"
         if name == "Griffin": tests += f" if (ds_griffin_bar(g)) return 4; if (ds_weekday(g) == {WEDNESDAY}) return 3;"
         if home: tests = f" if ({HOME_DAY[name]}(g)) return {n};" + tests

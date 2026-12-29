@@ -28,8 +28,12 @@ EDITS = {20: ([(1, x, 13, 0x3000 | t) for x, t in zip(range(27, 31), (0x22E, 0x2
               [(x, 12, 0x10) for x in range(27, 31)] + [(x, y, 3) for y in (13, 14) for x in range(27, 31)])}
 
 
+MADE = {}                                        # {number, from 1000: sections}: maps put together from HMDS's (mine.py)
+
+
 @functools.lru_cache(maxsize=None)              # read-only: callers copy before changing (render)
 def sections(k):
+    if k in MADE: return MADE[k]
     b, offs, h = raw(k)
     get = lambda o: (lz10(b, o) or (None,))[0]
     s = {"head": h, "tiles": get(h[1]), "pals": b[h[2]:h[3]], "map": get(h[3]), "attr": get(h[4]),

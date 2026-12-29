@@ -402,7 +402,7 @@ def trees(k):
     crown was another's lower part, 2026-12-21); drawn under her are the crowns' tiles in the REACH rows above their own
     tree's foot."""
     s = maps.sections(k); W, H = maps.size(s)
-    base = maps.sections(k - 79 if k >= 79 else k)["attr"]
+    base = maps.sections(k - 79 if 79 <= k < 1000 else k)["attr"]
     up = lambda x, y: 0 <= x < W and 0 <= y < H and maps.entry(s, 2, x, y) & 1023
     solid = lambda x, y: not (0 <= x < W and 0 <= y < H) or base[y * W + x] not in WALKABLE
     def run(x, y):                               # the solid run through (x, y), at most 4 either side
