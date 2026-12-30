@@ -7,6 +7,7 @@ from . import lumina
 from .duck_festival import choose
 
 ROCKS, MUFFYS = 3, 4                             # people.c: held as 1 is
+WALKED = 5                                       # and no wedding: Flora walked home to the tent (dig_events.IN_TENT; Seth, 2026-12-30)
 END = lambda which, i: f"{i}Proc03F({lumina.AGAIN_FLAG}, {which})\n"
 IS = lambda which: f"Func03E({lumina.AGAIN_FLAG}) == {which}"
 ME = b"\xff$"                                    # the farmer's name
@@ -22,7 +23,9 @@ LINES = {                                        # name: {wedding: (text, expres
              MUFFYS: (b"My, what a lovely wedding! Those two look so happy together.\x05\x0cI'll have to cook them something special!\x05", 1)},
     "Muffy": {MUFFYS: (b"I'm really Griffin's wife! Somebody pinch me!\x05\x0cThank you so much for coming, " + ME + b"!\x05", 4)},
     "Griffin": {MUFFYS: (b"Hahaha... Everybody's looking at me. It's kind of embarrassing.\x05\x0cThanks for coming, " + ME + b". It means a lot to us.\x05", 4)},
-    "Vesta": {MUFFYS: (b"Well, it's about time! Those two were made for each other.\x05\x0cYou'd better treat her right, Griffin! Ha ha ha!\x05", 1)}}
+    "Vesta": {MUFFYS: (b"Well, it's about time! Those two were made for each other.\x05\x0cYou'd better treat her right, Griffin! Ha ha ha!\x05", 1)},
+    "Flora": {WALKED: (b"I'm so glad it was you, " + ME + b". I'd have been scared all alone.\x05\x0cPlease don't tell the professor I almost hit you, okay?\x05", 5)},
+    "Carter": {WALKED: (b"You walked Flora home? Thank you, " + ME + b"!\x05\x0cShe says she's tough, but she's scared of the dark. Don't tell her I said so!\x05", 1)}}
 
 
 def talk(name, where, const, say_):
@@ -35,7 +38,7 @@ def talk(name, where, const, say_):
 
 def NOT(name):
     """and not at one of theirs: the first meeting's words are for elsewhere (Sebastian's "Welcome to the villa" on the beach)"""
-    return "".join(f" && Func03E({lumina.AGAIN_FLAG}) != {which}" for which in LINES.get(name, {}))
+    return "".join(f" && Func03E({lumina.AGAIN_FLAG}) != {which}" for which in LINES.get(name, {}) if which != WALKED)
 
 
 def extra(name, face, consts, text):

@@ -213,8 +213,8 @@ def enter(n):
 HAMMER, BLOWS, CRASH = 186, (125, 131), (129, 125, 128)   # FoMT's hammer swung; HMDS's sounds of it and of the wall (FoMT's numbers are the same)
 
 
-def opening(carter, title, face):
-    """(consts, the body of the way into the dig site): HMDS's 638-641: early in the morning or late at night, before he works
+def opening(carter, title, face, warp):
+    """(consts, the body of the way into the dig site; warp: the plain one, or with dig_events.py's scenes): HMDS's 638-641: early in the morning or late at night, before he works
     there or after, Carter comes in behind the farmer, who has a hammer (as in HMDS nothing happens without one): he has found a
     tunnel, the farmer breaks the wall by him, and the next mine is open. HMDS's places, by the doorway that comes"""
     from . import people, dstext, lumina, rock
@@ -237,7 +237,7 @@ def opening(carter, title, face):
              + f"Proc03F({FLAG + 2}, var_7)\nProc016({HUB_LOCATION}, var_8, 80)\n" + put(0, "var_8", 80, UP) + f"SetEntityAnim(0, 402)\nProc037({rock.SWAPPED})\n" + lumina.AGAIN("")
              + put(c, "var_9", 80, "var_6") + "Proc037(2)\nProc035(2, 1)\nProc037(60)\n" + turn(0, "var_5") + say(5, 1) + "Proc037(30)\n"
              + go(c, DOWN, y=112) + go(c, "var_3", x=128) + go(c, DOWN, y=208) + f"Proc00F({c})\nProc037(30)\nProc017(GetEntityX(0), GetEntityY(0), 2)\nProc018()\n" + lumina.AGAIN(""))
-    return consts, f"if Func03E({NEXT}) == 2 && (Func03E(3) < 8 || Func03E(3) >= 21)\n{{\n{scene}}}\nelse\n{{\n{places.warp(HUB_LOCATION, *SITE_IN, UP)}}}\n"
+    return consts, f"if Func03E({NEXT}) == 2 && (Func03E(3) < 8 || Func03E(3) >= 21)\n{{\n{scene}}}\nelse\n{{\n{warp}}}\n"
 
 
 BOULDER = "There's a passage here, but\\r\\na boulder blocks the way.\\x05\\x0CThe dark creatures around\\r\\nhere must be to blame.\\x05"      # ours: HMDS says it nowhere
@@ -307,12 +307,14 @@ def add_mine(rom, b):
     from . import people
     names = [p[0] for p in people.PEOPLE]; k = names.index("Carter"); used = people.faces_used()
     first = struct.unpack_from("<H", rom, people.FACES_PACK - 0x08000000)[0]
-    head, body = opening(people.PEOPLE[k][1], people.NAME + k, lambda e: first + used.index(("Carter", e)))
+    from . import dig_events
+    face = lambda who, e: first + used.index((who, e) if (who, e) in used else (who, 0))
+    consts, way = dig_events.at_site(face, lambda who: people.NAME + names.index(who), lambda who: people.PEOPLE[names.index(who)][1], places.warp(HUB_LOCATION, *SITE_IN, UP))
+    head, body = opening(people.PEOPLE[k][1], people.NAME + k, lambda e: face("Carter", e), way); head = consts + head
     for c in DOOR: b.scripts[valley.SCRIPTS[door()[0], "step", c]] = head + places.step(UP, body)
     from . import keira
     scripts["boulder"] = b.script(f'    const BOULDER = "{BOULDER}"\n    TalkOpen()\n    TalkMessage(BOULDER)\n    TalkClose()\n')
     m, x, y = valley_out(); room = {2: (SWORD_ROOM, *ROOM_IN), 3: (KEIRA_ROOM, *ROOM_IN)}
-    face = lambda who, e: first + used.index((who, e))
     ways = {2: sword.scene(room[2], (m, x, y), (chamber_location(2), 8 * PASS_X[2] + 16, 64), (people.PEOPLE[names.index("Keira")][1], people.SWORD_ANIM), FLAG + sword.FLAG), 3: keira.arrival(face)}
     from . import lumina
     for n, (head, before, after) in ways.items():
@@ -334,6 +336,8 @@ def add_mine(rom, b):
     for n, here in enumerate((SWORD_ROOM, KEIRA_ROOM)): assert b.place([records[ROOMS + n]] * 2, LIKE) == here
     at = places.FIRST_MAP + 4 * (first - places.FIRST_PLACE); MADE["maps"] = at
     rocks.add(b)
+    from . import bath
+    bath.add(rom, b)
     b.extra.append(install)
 
 
@@ -356,8 +360,8 @@ BY = {"mine_cell": 3, "mine_item": 3, "mine_map_hook": 1, "mine_at": 3, "mine_gi
 
 
 def install(rom, space):
-    from . import patches, people
-    d = places.ROOT / "build/obj"; art = rocks.defines(space); old = {"OLD_LOCATION": places.u32(rom, 0x3A90C), "OLD_SCENE_END": places.u32(rom, people.SCENE_END), "OLD_OVERLAY": places.u32(rom, patches.OVERLAY_SLOT)}; assert old["OLD_OVERLAY"] & 1; assert old["OLD_LOCATION"] & 1
+    from . import bath, patches, people
+    d = places.ROOT / "build/obj"; art = rocks.defines(space) + bath.install(rom, space); old = {"OLD_LOCATION": places.u32(rom, 0x3A90C), "OLD_SCENE_END": places.u32(rom, people.SCENE_END), "OLD_OVERLAY": places.u32(rom, patches.OVERLAY_SLOT)}; assert old["OLD_OVERLAY"] & 1; assert old["OLD_LOCATION"] & 1
     for name, at in (("OLD_GET", people.GET_FLAG), ("OLD_SET", people.SET_FLAG)):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
     words = space.put(b"".join(struct.pack("<6H", *w) for floor in MADE["words"] for w in floor), 4); at = MADE["maps"]

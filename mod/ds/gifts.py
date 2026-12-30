@@ -78,6 +78,7 @@ def size(name):
 # is left out, and everything not listed is fine to him (3). Categories as HMDS's: 0 his favourite, 1 loved, 2 liked,
 # 3 fine, 4 disliked, 5 hated, 6 the worst, 9 the coloured grasses (his own line for them, disliked), 10 jewellery,
 # 11 the beauty things, 12 Perfume (his own lines; jewellery and Perfume loved, the beauty things liked)
+GRASS = ["Blue Grass", "Green Grass", "Red Grass", "Yellow Grass", "Orange Grass", "Purple Grass", "Indigo Grass", "Black Grass", "White Grass"]
 SETH = {"Rock": {
     0: ["Cheese Fondue"],
     1: ["Truffle", "Cheese", "Diamond", "Pink Diamond", "French Fries", "Butter"],
@@ -131,6 +132,38 @@ SETH = {"Rock": {
         "Roasted Rice Cake", "Baked Sweet Potato", "Moon Dumplings"],
     4: ['Blue Grass', 'Green Grass', 'Red Grass', 'Yellow Grass', 'Orange Grass', 'Purple Grass', 'Indigo Grass', 'Black Grass', 'White Grass'] + ["Truffle", "Stones", "Lumber"] + ['Bodigizer', 'Bodigizer XL', 'Turbojolt', 'Turbojolt XL'] + ["Pickled Turnip", "Pickles"],
     5: ['Poisonous Mushroom', 'Pirate Treasure', 'Fossil of Fish', 'Lithograph', 'Fish Bones', 'Empty Can', 'Boots', 'Weeds', 'Branches', 'Golden Lumber', 'Animal Fodder', 'Chicken Feed'] + ["Greens", "Apple Jam", "Grape Jam", "Jam Bun", "Apple Pie", "Butter"],
+    10: ["Bracelet", "Necklace", "Earrings", "Broach"],
+    11: ["Dress", "Facial Pack", "Skin Lotion", "Sunblock"],
+    12: ["Perfume"],
+},
+    # Carter's and Flora's (Seth, 2026-12-29: the DS games'; HMDS's table has him love curry). By FoMT's names as above:
+    # Matsutake Truffle, Shiitake Mushroom, Riceballs Rice Ball, Tempura Buckwheat Noodles "Noodles w/ Tempura", Baked Yam Baked
+    # Sweet Potato, stone "Stones", trash what one fishes up. FoMT has no other curries (Flora's favourite is Rainbow Curry, his horror
+    # Ultimate Curry), Wild Grape Wine, Pot Stickers, Dumplings, Fish Stew, steamed or curry buns, Yogurt, Doria, Gratin, Stone Lumber
+    "Carter": {
+    0: ["Candied Potato"],
+    1: ["Lithograph", "Stir Fry", "Cheese Fondue", "Buckwheat Noodles", "Noodles w/ Tempura", "Vegetable Juice", "Vegetable Latte",
+        "Truffle Rice", "Sashimi"],
+    2: ["Truffle", "Eggplant", "Cheese", "Wool", "Yarn", "The Spring Sun", "The Summer Sun", "The Autumn Sun", "The Winter Sun",
+        "Wine", "Rice Ball", "Grilled Fish", "Pizza", "Cheese Cake", "Salad", "Bamboo Rice", "Sushi"],
+    4: GRASS + ["Strawberry", "Curry Bread", "Curry Noodles", "Bodigizer", "Turbojolt", "Bodigizer XL", "Turbojolt XL", "Elli Leaves"],
+    5: ["Poisonous Mushroom", "Mushroom", "Pirate Treasure", "Fossil of Fish", "Fish Bones", "Empty Can", "Boots", "Weeds",
+        "Branches", "Stones", "Golden Lumber", "Animal Fodder", "Chicken Feed", "Curry Rice", "Baked Sweet Potato", "Mushroom Rice"],
+    10: ["Bracelet", "Necklace", "Earrings", "Broach"],
+    11: ["Dress", "Facial Pack", "Skin Lotion", "Sunblock"],
+    12: ["Perfume"],
+},
+    "Flora": {
+    1: ["Curry Rice", "Fossil of Fish", "Diamond", "Pink Diamond", "Lithograph"],
+    2: ["Turnip", "Potato", "Cucumber", "Strawberry", "Cabbage", "Tomato", "Corn", "Onion", "Pumpkin", "Pineapple", "Eggplant",
+        "Carrot", "Sweet Potato", "Spinach", "Green Pepper", "Apple", "SUGDW Apple", "HMSGB Apple", "AEPFE Apple", "Wild Grapes",
+        "Truffle", "Milk", "Cheese", "Wool", "Yarn", "Small Fish", "Medium Fish", "Large Fish", "The Spring Sun", "The Summer Sun",
+        "The Autumn Sun", "The Winter Sun", "Wine", "Curry Powder", "Chocolate", "Curry Bread", "Grilled Fish", "Cheese Fondue",
+        "Curry Noodles", "Pizza", "Cheese Cake", "Butter", "Sushi", "Sashimi"],
+    4: [g for g in GRASS if g != "Red Grass"] + ["Stones", "Lumber", "Bodigizer", "Turbojolt", "Bodigizer XL", "Turbojolt XL"],
+    5: ["Poisonous Mushroom", "Pirate Treasure", "Fish Bones", "Empty Can", "Boots", "Weeds", "Branches", "Golden Lumber",
+        "Animal Fodder", "Chicken Feed"],
+    6: ["Red Grass"],
     10: ["Bracelet", "Necklace", "Earrings", "Broach"],
     11: ["Dress", "Facial Pack", "Skin Lotion", "Sunblock"],
     12: ["Perfume"],

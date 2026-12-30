@@ -25,7 +25,7 @@ Their scenes together (Cute 988-991: RIVAL_FLAG counts them), for either farmer:
 Each ends as FoMT's heart events do: everyone stays where the scene left them until the farmer walks out (lumina.AGAIN).
 Kai, Vesta and Dr. Hardy are in them only (people.EXTRAS: HMDS's sprites in the places of FoMT's Kai, Doug and the Doctor)."""
 import re
-from . import cute, dsscript, dstext, interiors, king, lumina, nds, places, rock, valley
+from . import cute, dsscript, dstext, interiors, king, lumina, mine, nds, places, rock, valley
 from .rock import DOWN, UP, LEFT, RIGHT, FACING, FARMER, MAX_WAIT, SWAPPED, hours, put_px
 
 EVENTS_FLAG = 2010                               # people.c: the courted one's heart events seen (RESIDENTS +10, bits 0-2)
@@ -41,7 +41,7 @@ SUMMER = 1
 BALLOON = rock.BALLOON                           # the DS games' balloons: HMDS's are numbered as Cute's
 TASTING, TASTING_WAIT = (9, 10), 240             # FoMT's "Good" and "Bad" are spelled a letter at a time: its own scripts wait 240
 POSES = rock.POSES
-FOMT = {"Kai": (26, {0: 153, 1: 154}), "Carter": (22, {0: 149, 1: 150}), "Harvest Goddess": (31, {0: 57, 1: 57})}           # Mineral Town's own Kai: his name and portraits (Seth, 2026-12-26), smiling and laughing
+FOMT = {"Kai": (26, {0: 153, 1: 154}), "Pastor Carter": (22, {0: 149, 1: 150}), "Harvest Goddess": (31, {0: 57, 1: 57})}           # Mineral Town's own Kai: his name and portraits (Seth, 2026-12-26), smiling and laughing
 CHOICE_MAX = 26                                  # letters in a choice: FoMT's own longest; 27 shows as nothing (seen 2026-12-25)
 SHORTER = {"Meet him and turn him down.": "Meet and turn him down."}     # the DS's that are longer
 VAR = 189                                        # Cute's variable for the choice made (its calls 0xBA set, 0xB9 read)
@@ -54,7 +54,8 @@ class Game:
     """the calls of one DS game's scripts (both are HMDS's bytecode, with other numbers for some calls)"""
     def __init__(s, is_cute):
         s.cute = is_cute
-        s.WHO = {25: "Griffin", 3: "Muffy", 17: "Ruby", 19: "Hardy", 15: "Vesta", 46: "Carter", 45: "Harvest Goddess"} if is_cute else {3: "Muffy", 25: "Griffin", 40: "Kai"}
+        s.WHO = {25: "Griffin", 3: "Muffy", 17: "Ruby", 19: "Hardy", 15: "Vesta", 46: "Pastor Carter", 45: "Harvest Goddess"} if is_cute else {3: "Muffy", 25: "Griffin", 40: "Kai", 17: "Ruby"}
+        s.WHO.update({13: "Carter", 14: "Flora"})                          # the archaeologist and his assistant (dig_events.py)
         s.WARP, s.LOVE, s.CAMERA, s.CAMERA_WAIT = (0x5B, 0x98, 0x5D, 0x5E) if is_cute else (0x4E, 0x8B, 0x50, 0x51)
         s.POSE = 0x23 if is_cute else 0x22
         s.prefix = "Q" if is_cute else "H"
@@ -118,11 +119,20 @@ def on_grid(y):
     return y - 1 if y % 8 == 1 else y
 
 
+SITE_LOW = (200, 208)                            # the dig site's lowest: the farmer's, the others' (its way out; the DS's go on below it)
+
+
+def fit(loc, y, farmer):
+    """y in our place loc: in the dig site no lower than its way out"""
+    return min(y, SITE_LOW[0 if farmer else 1]) if loc == mine.HUB_LOCATION else y
+
+
 def locate(m, x, y):
     """(our location, its x and y offset from the DS map's pixels) of DS map m at (x, y), or None: the valley's pieces
     (valley.PIECES, JOINED ones the place they are part of), the rooms (interiors), HMDS's farm as FoMT's"""
     if m == 1: return FARM, HMDS_FARM_AT[0] - FARM_AT[0], HMDS_FARM_AT[1] - FARM_AT[1]
     if m in interiors.LOCATION and m >= 16: return interiors.LOCATION[m], 0, 0
+    if m == mine.SITE: return mine.HUB_LOCATION, 0, 0
     for i in range(len(valley.PIECES)):
         maps, x0, x1, y0, y1 = valley.piece(i)
         if maps[0] == m and x0 <= x // 8 < x1 and y0 <= y // 8 < y1:
@@ -155,18 +165,29 @@ class Scene:
 
     def choice(s, *numbers):
         for n in numbers:
-            text = s.s[n].decode("latin-1").replace("\x05", "").strip(); text = SHORTER.get(text, text)
+            text = s.s[n].replace(b"\x81c", b"...").decode("latin-1").replace("\x05", "").strip(); text = SHORTER.get(text, text)
             assert len(text) <= CHOICE_MAX, (s.k, n, text)
             s.consts[f"C{s.g.prefix}{s.k}_{n}"] = text
         return f"TalkChoice{len(numbers)}(" + ", ".join(f"C{s.g.prefix}{s.k}_{n}" for n in numbers) + ")"
 
 
-def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=None, fades=(), where=None, extra=None):
+DIGGERS = (13, 14)                               # Carter, Flora: their balloons that stay are taken away where the DS does
+
+
+def ours(sc, text, who, i):
+    """a script of ours in a scene: ENTITY(n), STAND(n), WALK(n) are DS person n's; a line "SAY n n .." says the scene's lines n"""
+    say = lambda m: "TalkOpen()\n" + lumina.hearts(sc.say([int(n) for n in m[1].split()], "")) + "TalkClose()\n"
+    text = re.sub(r"(?m)^SAY ([\d ]+)\n", say, text)
+    return re.sub(r"(ENTITY|STAND|WALK)\((\d+)\)", lambda m: str(who[int(m[2])][("ENTITY", "STAND", "WALK").index(m[1])]), re.sub(r"(?m)^(?=.)", i, text))
+
+
+def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=None, fades=(), where=None, extra=None, gone=()):
     """sc's script from offset lo to hi (the listing's) in FoMT's (rock.stage's, for either game, its places by locate):
     who: {DS person: (entity, standing, walking animation)}; opened: the talk box is open, keep: leave it open (a choice
     follows); fix: {offset: a walk's end instead (DS pixels)}; cut: [(from, to)] not taken; var: Cute's VAR (the choice
     made) for its tests; fades: offsets of the farmer's puts made in the dark (HMDS's own fade around them); where: the
     DS map (map, x, y) it is on as it starts (else its last warp before lo: not across a choice's branches, plan's).
+    gone: entities sent away wherever it warps to (their day may have them there), or a text: a script of ours then (someone put there);
     extra: {offset: a script of ours before the call there} (ENTITY(n), STAND(n), WALK(n): DS person n's, and their animations). Returns the script and the map it ends on"""
     g = sc.g; calls = g.calls_at(sc.k)
     cut = list(cut) + (g.var_cuts(sc.k, var) if var is not None else [])
@@ -182,13 +203,13 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
         if st["open"]: out.append(f"{i}TalkClose()\n"); st["open"] = False
     def shown():
         if st["fade"]:
-            out.append(f"{i}Proc037({SWAPPED})\n" + lumina.AGAIN(i) + "".join(placed.values()) + f"{i}Proc037(1)\n{i}Proc035(2, 1)\n{i}Proc037(20)\n")
+            out.append(f"{i}Proc037({SWAPPED})\n" + lumina.AGAIN(i) + "".join(f"{i}Proc00F({e})\n" if isinstance(e, int) else re.sub(r"(?m)^(?=.)", i, e) for e in gone) + "".join(placed.values()) + f"{i}Proc037(1)\n{i}Proc035(2, 1)\n{i}Proc037(20)\n")
             st["fade"] = False; placed.clear()
     X = lambda x: x - st["at"][1]
-    Y = lambda y: on_grid(y - st["at"][2])
+    Y = lambda y, who=1: fit(st["at"][0], on_grid(y - st["at"][2]), who == 0)
     for at, c, a in calls:
         if at < lo or at >= hi: continue
-        if at in (extra or {}): shown(); settle(); close(); out.append(re.sub(r"(ENTITY|STAND|WALK)\((\d+)\)", lambda m: str(who[int(m[2])][("ENTITY", "STAND", "WALK").index(m[1])]), re.sub(r"(?m)^(?=.)", i, extra[at])))
+        if at in (extra or {}): shown(); settle(); close(); out.append(ours(sc, extra[at], who, i))
         if any(f <= at < t for f, t in cut): continue
         here = st["at"] is not None
         if c == 0x02 and st["posed"]: st["posed"] = False; continue        # the DS's wait for a pose: ours has its own
@@ -202,7 +223,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
         if c == 0x16 and len(a) == 4 and a[0] in who and here:
             close(); e, stand, _ = who[a[0]]; f = FACING[a[3]]
             if e in moving: arrive(e)
-            put = f"{i}SetEntityPosition({e}, {X(a[1])}, {Y(a[2])}, {f})\n{i}SetEntityFacing({e}, {f})\n" + (f"{i}SetEntityAnim({e}, {stand})\n" if stand else "")
+            put = f"{i}SetEntityPosition({e}, {X(a[1])}, {Y(a[2], a[0])}, {f})\n{i}SetEntityFacing({e}, {f})\n" + (f"{i}SetEntityAnim({e}, {stand})\n" if stand else "")
             if a[0] == 0 and at in fades and not st["fade"]: put = f"{i}Proc034(2, 1)\n{put}{i}Proc037(20)\n{i}Proc035(2, 1)\n"
             out.append(put)
             if st["fade"] and a[0] != 0: placed[e] = put
@@ -221,11 +242,14 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
             close(); e, _, walk = who[a[0]]; to = (fix or {}).get(at, a[1])
             if e in moving: arrive(e)
             if walk: out.append(f"{i}SetEntityAnim({e}, {walk})\n")
-            out.append(f"{i}{'Proc008' if c == 0x26 else 'Proc00A'}({e}, {X(to) if c == 0x26 else Y(to)}, {a[2]})\n"); moving.append(e)
+            out.append(f"{i}{'Proc008' if c == 0x26 else 'Proc00A'}({e}, {X(to) if c == 0x26 else Y(to, a[0])}, {a[2]})\n"); moving.append(e)
         elif c == 0x28 and len(a) == 1 and a[0] in who and here:
             if who[a[0]][0] in moving: arrive(who[a[0]][0])
         elif c == 0x2A and len(a) == 3 and a[0] in who and a[1] in BALLOON:
             close(); out.append(f"{i}Proc011({who[a[0]][0]}, {BALLOON[a[1]]}, 0)\n"); st["tasting"] = BALLOON[a[1]] in TASTING
+            if a[2] == -1 and a[0] in DIGGERS: st["kept"] = a[0]           # till it is taken away
+        elif c == 0x2B and a and st.get("kept") == a[0]:
+            close(); out.append(f"{i}Proc012({who[a[0]][0]})\n"); st["kept"] = None
         elif c == g.POSE and len(a) == 2 and a[0] == 0 and a[1] in POSES and here:
             close(); settle(); pose, frames, sound = POSES[a[1]]
             if sound: out.append(f"{i}PlaySong(0, {sound})\n")
@@ -238,8 +262,8 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
             out.append(f"{i}Proc017({X(a[0])}, {Y(a[1])}, {a[2]})\n")
         elif c == g.CAMERA_WAIT and here:
             out.append(f"{i}Proc018()\n")
-        elif c == g.LOVE and len(a) == 2 and g.WHO.get(a[0]) in ("Muffy", "Griffin"):
-            out.append(f"{i}Proc08A({sc.face(g.WHO[a[0]], 0)}, {a[1]})\n")
+        elif c == g.LOVE and len(a) == 2 and g.WHO.get(a[0]) in ("Muffy", "Griffin", "Carter", "Flora"):
+            out.append(lumina.loves(sc.face(g.WHO[a[0]], 0), a[1], i))
     shown(); settle()
     if not keep: close()
     elif not st["open"]: out.append(f"{i}TalkOpen()\n")
@@ -248,11 +272,12 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
 
 def plan(sc, steps, who, i, opened=False, var=None, where=None):
     """a scene's course: steps, each (lo, hi[, options]) staged, or ("choice", (its options' lines), [steps of each]),
-    whose branches set Cute's VAR to their number (a step's own "var" wins) for their tests; where: the DS map it starts
+    whose branches set Cute's VAR to their number (a step's own "var" wins) for their tests, ("until", steps, options,
+    steps of the first) asked again and again till the second is chosen (var_6), or ("script", a script of ours); where: the DS map it starts
     on (each step goes on from where the last ended). Returns the script and the map the first branch ends on"""
     out = ""
     if where is None:
-        g = sc.g; lo = steps[0][0]
+        g = sc.g; lo = next(s[0] for s in steps if isinstance(s[0], int))
         where = [a for at, c, a in g.calls_at(sc.k) if c == g.WARP and len(a) == 3 and at < lo][-1]
     for j, step in enumerate(steps):
         if step[0] == "choice":
@@ -267,6 +292,14 @@ def plan(sc, steps, who, i, opened=False, var=None, where=None):
             assert len({tuple(locate(*e)) for e in ends}) == 1 or j == len(steps) - 1, (sc.k, ends)   # (a step after: one place)
             where = ends[0]
             continue
+        if step[0] == "script":
+            out += ("" if not opened else f"{i}TalkClose()\n") + ours(sc, step[1], who, i); opened = False; continue
+        if step[0] == "until":
+            _, asked, options, no = step; j2 = i + "    "
+            text, end = plan(sc, [*asked, ("choice", options, [no, []])], who, j2, opened=opened, var=var, where=where)
+            last = f"{j2}    default\n{j2}    {{\n"; assert text.count(last) == 1
+            out += f"{i}var_6 = 0\n{i}do\n{i}{{\n" + text.replace(last, last + f"{j2}        TalkClose()\n{j2}        var_6 = 1\n") + f"{i}}} while var_6 == 0\n"
+            opened = False; continue
         lo, hi, *more = step; opts = dict(more[0]) if more else {}
         keep = j + 1 < len(steps) and steps[j + 1][0] == "choice"
         if "who" in opts: who_ = opts.pop("who")
@@ -276,14 +309,16 @@ def plan(sc, steps, who, i, opened=False, var=None, where=None):
     return out, where
 
 
+NUM = {"Griffin": 25, "Muffy": 3, "Ruby": 17, "Hardy": 19, "Vesta": 15, "Kai": 40, "Carter": 13, "Flora": 14}     # both DS games' numbers
+
+
 def cast(place, *names, **ents):
     """{DS person: (entity, standing, walking)}: names by their places (Cute's and HMDS's numbers both: the farmer 0,
     Muffy 3 in both games); ents: name -> another entity, with the name's animations"""
     from . import people
     k = {n: j for j, (n, *_) in enumerate(people.PEOPLE)}
-    num = {"Griffin": 25, "Muffy": 3, "Ruby": 17, "Hardy": 19, "Vesta": 15, "Kai": 40}
     out = {0: FARMER}
-    for n in names: a = people.ANIM + 8 * k[n]; out[num[n]] = (ents.get(n, place(n)), a, a + 4)
+    for n in names: a = people.ANIM + 8 * k[n]; out[NUM[n]] = (ents.get(n, place(n)), a, a + 4)
     return out
 
 
@@ -303,18 +338,19 @@ def opening(g, k, lo, who, mark, cond, hide=(), i="    ", warp=True, start=None)
     for p, px, py, f in sorted(puts, key=lambda a: a[0] != 0):                # the farmer first
         e, stand, _ = who[p]; f = FACING[f]
         if p == 0 and loc in valley.LOCATION.values(): py = max(py, dy + TOP)    # not on a way out at the place's top
-        body += f"{i}    SetEntityPosition({e}, {px - dx}, {on_grid(py - dy)}, {f})\n{i}    SetEntityFacing({e}, {f})\n"
+        body += f"{i}    SetEntityPosition({e}, {px - dx}, {fit(loc, on_grid(py - dy), p == 0)}, {f})\n{i}    SetEntityFacing({e}, {f})\n"
         if stand: body += f"{i}    SetEntityAnim({e}, {stand})\n"
         if p == 0: body += f"{i}    Proc037(2)\n"
     body += "".join(f"{i}    Proc00F({e})\n" for e in hide)
     return f"{i}if var_8 == 0 && {cond}\n{i}{{\n{body}{i}}}\n"
 
 
-def closing(mark, body, flag, value, i="    "):
+def closing(mark, body, flag, value, i="    ", quiet=""):
     """the after of a way in: everyone held from the start (lumina.AGAIN: else people.c's update by the clock walks
-    those it has not seen updated a while off on their day, mid-scene), the scene, the camera back, the flag"""
+    those it has not seen updated a while off on their day, mid-scene), the scene, the camera back, the flag;
+    quiet: a script of ours at the end of all (the place's own music back: dig_events.MUSIC)"""
     return f"{i}if var_8 == {mark}\n{i}{{\n{lumina.AGAIN(i + '    ')}{body}{i}    Proc017(GetEntityX(0), GetEntityY(0), 2)\n{i}    Proc018()\n" \
-           f"{i}    Proc03F({flag}, {value})\n{lumina.AGAIN(i + '    ')}{i}}}\n"
+           f"{i}    Proc03F({flag}, {value})\n{lumina.AGAIN(i + '    ')}{re.sub(r'(?m)^(?=.)', i + '    ', quiet)}{i}}}\n"
 
 
 # --- who may see them
@@ -465,7 +501,7 @@ def scene(name, face, title, place, cond, hide=()):
 
 def num_in(g, k, name):
     """whether name is in script k (put, or speaking)"""
-    n = {"Griffin": 25, "Muffy": 3, "Ruby": 17, "Hardy": 19, "Vesta": 15, "Kai": 40}[name]
+    n = NUM[name]
     return any(c == 0x16 and a and a[0] == n for _, c, a in g.calls_at(k)) or any(w == n for _, w, _ in g.dialogue(k))
 
 

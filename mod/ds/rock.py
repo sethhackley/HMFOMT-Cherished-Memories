@@ -114,7 +114,7 @@ def rival(n):
 
 SUNNY = "Func03E(6) == 0"
 RAIN = "Func03E(6) == 1"
-LOVE = lambda face, n, i: f"{i}Proc08A({face('Rock', 0)}, {n})\n"
+LOVE = lambda face, n, i: lumina.loves(face("Rock", 0), n, i)
 
 
 # --- Cute's staging, in FoMT's engine (Seth, 2026-12-24: "re-stage his scenes from Cute's scripts"). Cute's calls (its
@@ -495,7 +495,7 @@ def add(b, face, title, place, choker_scripts, extra=None):
     i, _, mat = interiors.outside(door)
     sc, b1, a1 = purple(face, title, place)
     inn = places.step(UP, lumina.arrival(interiors.go(rooms[0], interiors.bottom(rooms[0])), b1 + xi[1], a1 + xi[2]))
-    for xy in mat: b.scripts[valley.SCRIPTS[i, "step", xy]] = consts(sc) + xi[0] + "    var var_7, var_8\n" + inn
+    for xy in mat: b.scripts[valley.SCRIPTS[i, "step", xy]] = consts(sc) + xi[0] + "    var var_6, var_7, var_8\n" + inn
     # his room's door (upstairs, 28's): his yellow event
     (cell, room_cell), = [(ca, cb) for (a, ca), (bb, cb) in interiors.LINKS if a == 28 and bb == ROOM]
     facing = interiors.kind(28, cell)[0]

@@ -73,6 +73,7 @@ static void unblock(u8 *map, const Mine *m) {                            // the 
 }
 #include "dark.c"
 #include "rocks.c"
+#include "bath.c"
 int mine_placed(int location) {                                          // 08017128, 080D8120: the farmer is put somewhere: the level FoMT keeps as
     u8 *g = NOW_GAME;                                                    // the deepest of its own mines (0: none of them)
     if (location >= FIRST && location <= LAST) return g && M(g)->mine ? 0 : location - FIRST;
@@ -87,14 +88,22 @@ static const u16 floor_maps[4] = { MINE_MAPS }, hub_maps[5] = { HUB_MAPS },
                  last_maps[4] = { LAST_MAPS };   // by FoMT's kinds of floor; by how many mines are open
 extern const u16 mine_words[6][6][6];                                    // a cell's tile words by floor and state (mine.py); 4, 5: the chambers'
 extern const u16 site_words[5][2][6];                                    // the dig site's cells, by how many mines are open: plain, dug
-int mine_map(int lake, int level) {                                      // 0803A8D0: the map of a mine's level (-1: FoMT's)
+// 0803A8A4's caller, from what it pushed (r4, r5, r6, lr): a save written in a place and loaded there asks for the map before
+// map_hook has kept the game's address, so it is kept here: the four callers that ask for the game in play have it in r4's word
+static void whose(const u32 *pushed) {
+    static const u32 callers[4] = { 0x08019FCF, 0x0801A03B, 0x0801A0FB, 0x080AAF8F };
+    for (int i = 0; i < 4; i++) if (pushed[3] == callers[i]) NOW_GAME = **(u8 *const *const *)pushed;
+}
+int mine_map(int lake, int level, const u32 *pushed) {                   // 0803A8D0: the map of a mine's level (-1: FoMT's)
+    whose(pushed);
     const Mine *m = in();
     if (lake || !m) return -1;
     if (hides(m)) return last_maps[2 * (m->mine - 2) + opened(m)];
     return floor_maps[!level ? 0 : level % 5 == 0 ? 1 : level % 3 == 0 ? 2 : 3];
 }
-int mine_hub(int location) {                                             // the dig site's map (0: another place)
-    u8 *g = NOW_GAME;
+int mine_hub(int location, u32 season, const u32 *pushed) {              // the dig site's map, the grove's (0: another place)
+    whose(pushed); u8 *g = NOW_GAME;
+    if (location == GROVE) return bath(g) ? BATH_MAPS + season : 0;
     if (location != HUB_LOCATION) return 0;
     return hub_maps[g && M(g)->open < 5 ? M(g)->open : 0];
 }
@@ -247,19 +256,31 @@ static void sword_give(u8 *g) {
     M(g)->cleared |= 16;
 }
 // 0802FD9A: a tool comes down on what is ahead (farmer +0x3F: how it is swung). Nothing for the sword (as for one FoMT has no use for)
-__attribute__((used)) int sword_down(const u8 *f) { return f[0x3F] == 0 && (*(const u8 *const *)(f + 0x38))[0x5C] == SWORD; }
+static int sword_out(const u8 *f) { return f[0x3F] == 0 && (*(const u8 *const *)(f + 0x38))[0x5C] == SWORD; }
+// but weeds: cut as by the sickle (Seth, 2026-12-30), on the field and on the valley's yellow plots (patches.c's in front of the
+// plot lookup, 0801C0F8), and only when they are what is ahead: a crop or the grass is left alone
+static int weeds_ahead(const u8 *f) {
+    int x = *(const short *)(f + 10), y = *(const short *)(f + 14); u32 way = f[0x20];
+    if (way == 0) y += 16; else if (way == 1) y -= 16; else if (way == 2) x -= 16; else x += 16;
+    if (x < 0 || y < 0) return 0;
+    u16 at[4] = {(*(const u16 *)(f + 4) & 0x3FF) | (x & 63) << 10, (x >> 6 & 0x3FF) | (y & 63) << 10, y >> 6 & 0x3FF, 0};
+    struct { const u32 *plot; u16 of[4]; } found;
+    if (!F(int (*)(void *, const u16 *, void *), 0x0801C0F8)(*(void *const *)f, at, &found)) return 0;
+    return (*found.plot >> 8 & 15) == 8 && (*found.plot >> 2 & 63) == 0x15;
+}
+__attribute__((used)) int sword_down(const u8 *f) { return sword_out(f) && !weeds_ahead(f); }
 
 // 08025068: the farmer's stamina and weariness change: not by swinging the sword (Seth, 2026-12-29; HMDS's costs as any tool)
 void orig_change(u8 *f, int stamina, int worn);
 __attribute__((used)) void farmer_change(u8 *f, int stamina, int worn) {
-    if (stamina <= 0 && worn >= 0 && (f[0x3C] == 9 || f[0x3C] == 2) && sword_down(f)) return;      // (2: held back, 9: swung)
+    if (stamina <= 0 && worn >= 0 && (f[0x3C] == 9 || f[0x3C] == 2) && sword_out(f)) return;      // (2: held back, 9: swung)
     orig_change(f, stamina, worn);
 }
 
 // --- the scripts' (MINE_FLAG on: mine.py's FLAG)
 __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
     u8 *g = *(u8 *const *)(engine + 0x350); flag -= MINE_FLAG;
-    if (flag > 13 || !g) return -1;
+    if (flag > 14 || !g) return -1;
     Mine *m = M(g); u32 n = m->mine - 1u;
     switch (flag) {
     case 0: return m->mine;
@@ -269,6 +290,7 @@ __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
     case 11: return sword(g);
     case 12: return n < 4 && opened(m);
     case 13: return sword_held(g);
+    case 14: return bath(g);
     case 8: return n < 4;
     case 9: { int r = m->note; m->note = 0; return r; }
     case 10:                                                             // Carter finds the next (2: and the farmer has a hammer)
@@ -282,13 +304,14 @@ __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
 }
 __attribute__((used)) int mine_set(const u8 *engine, u32 flag, u32 value) {
     u8 *g = *(u8 *const *)(engine + 0x350); flag -= MINE_FLAG;
-    if (flag > 13) return 0;
+    if (flag > 14) return 0;
     if (!g) return 1;
     Mine *m = M(g);
     if (flag == 0) { m->mine = value; m->depth = m->fall = m->note = 0; }
     if (flag == 2 && value < 5) m->open = value;
     if (flag == 11 && value) sword_give(g);
     if (flag == 13) rocks_do(engine, g, value);
+    if (flag == 14) bath_do(engine, g, value);
     return 1;
 }
 
@@ -312,10 +335,10 @@ __asm__(".syntax unified\n.thumb\n.align 2\n"
         ".thumb_func\n.global mine_placed_hook\nmine_placed_hook:\n mov r0, sl\n bl mine_placed\n adds r1, r0, #0\n ldr r0, =0x08017151\n bx r0\n"
         ".thumb_func\n.global mine_warped_hook\nmine_warped_hook:\n mov r0, sl\n bl mine_placed\n adds r1, r0, #0\n ldr r0, =0x080D8149\n bx r0\n"
         // 0803A8D0, r0 1 in the lake's mine, r4 the level
-        ".thumb_func\n.global mine_map_hook\nmine_map_hook:\n push {r0}\n adds r1, r4, #0\n bl mine_map\n pop {r1}\n cmp r0, #0\n bge 2f\n adds r0, r1, #0\n cmp r4, #0\n bne 1f\n movs r0, #0x38\n"
+        ".thumb_func\n.global mine_map_hook\nmine_map_hook:\n push {r0}\n adds r1, r4, #0\n add r2, sp, #4\n bl mine_map\n pop {r1}\n cmp r0, #0\n bge 2f\n adds r0, r1, #0\n cmp r4, #0\n bne 1f\n movs r0, #0x38\n"
         "2: ldr r1, =0x0803AB29\n bx r1\n1: ldr r1, =0x0803A8D9\n bx r1\n"
         // 0803A908, in front of places.s's: r5 the location, r4 the season, r2 the farmhouse's size (the house's map goes by it: r1-r3 kept)
-        ".thumb_func\n.global mine_hub_hook\nmine_hub_hook:\n push {r1, r2, r3}\n adds r0, r5, #0\n bl mine_hub\n pop {r1, r2, r3}\n cmp r0, #0\n beq 1f\n ldr r1, =0x0803AB29\n bx r1\n1: ldr r0, =" STR(OLD_LOCATION) "\n bx r0\n"
+        ".thumb_func\n.global mine_hub_hook\nmine_hub_hook:\n push {r1, r2, r3}\n adds r0, r5, #0\n adds r1, r4, #0\n add r2, sp, #12\n bl mine_hub\n pop {r1, r2, r3}\n cmp r0, #0\n beq 1f\n ldr r1, =0x0803AB29\n bx r1\n1: ldr r0, =" STR(OLD_LOCATION) "\n bx r0\n"
         // 080A6808, r3 the map scene: what is drawn over a map as it is put up (the cells, for the mines')
         ".thumb_func\n.global mine_redraw_hook\nmine_redraw_hook:\n ldr r2, [r3, #4]\n cmp r2, #0x3D\n bhi 1f\n ldr r0, =0x080A6813\n bx r0\n1: push {r2}\n adds r0, r2, #0\n bl mine_floor\n pop {r2}\n cmp r0, #0\n beq 1f\n"
         " ldr r0, =0x080A6AAB\n bx r0\n1: adds r0, r2, #0\n bl mine_site\n cmp r0, #0\n beq 1f\n mov r0, r8\n mov r1, sb\n ldr r1, [r1]\n bl site_draw\n1: ldr r0, =0x080A746F\n bx r0\n.ltorg\n"

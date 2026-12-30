@@ -214,6 +214,7 @@ PLOT_JUMP, FARM_STUB, DAY_JUMP, FRAME_SLOT, LOAD_SLOT, OVERLAY_SLOT, DRAW_FUNC =
 DRAW_OLD = bytes.fromhex("f0b557464e464546e0b483b0071c0091")
 SWEEPS = (("OLD_HAMMER_SWEEP", 0xE5FB0, 0x0801CBB1, "patches_hammer_sweep"), ("OLD_AXE_SWEEP", 0xE5FB4, 0x0801CFB9, "patches_axe_sweep"))
 EFFECTS = (0x1C982, 0x1C9A2, 0x1C9C2, 0x1C9E2, 0x1CA02, 0x1CEAE, 0x1CEE0)   # the hammer's and axe's, by the farm's places
+JUMP_ASKED, JUMP_FUNC = 0x2566E, 0x25294         # the farmer running into something solid
 EFFECT_STUB = 0x1C108                            # in the plot lookup's old body (basement.py jumps from its start)
 
 
@@ -256,6 +257,12 @@ def install(rom, space):
     for _, at, _, name in SWEEPS: struct.pack_into("<I", rom, at, sym[name] | 1)
     struct.pack_into("<6HI", rom, EFFECT_STUB, 0xB410, 0x4C02, 0x46A4, 0xBC10, 0x4760, 0x46C0, sym["patches_effect"] | 1)
     for a in EFFECTS: rom[a:a + 4] = far(a, EFFECT_STUB)
+    # 08025294, may one jump over what is ahead: asked everywhere, not on the farm alone (08025670: ldr r2, [sp, #0x50] / cmp r2, #2 /
+    # bne), and answered by patches_jump: bx pc / nop / ldr r12, [pc] / bx r12 / .word
+    assert rom[JUMP_ASKED:JUMP_ASKED + 6].hex() == "149a022a79d1", rom[JUMP_ASKED:JUMP_ASKED + 6].hex()
+    assert rom[JUMP_FUNC:JUMP_FUNC + 16] == base[JUMP_FUNC:JUMP_FUNC + 16]
+    struct.pack_into("<H", rom, JUMP_ASKED + 2, 0x4292)                   # cmp r2, r2
+    struct.pack_into("<2H3I", rom, JUMP_FUNC, 0x4778, 0x46C0, 0xE59FC000, 0xE12FFF1C, sym["patches_jump"] | 1)
     # 080AA6D0: push {r4} / ldr r4, [pc, #8] / mov r12, r4 / pop {r4} / bx r12 / nop / .word patches_draw
     struct.pack_into("<6HI", rom, DRAW_FUNC, 0xB410, 0x4C02, 0x46A4, 0xBC10, 0x4760, 0x46C0, sym["patches_draw"] | 1)
     print(f"patches: {sum(summary().values())} spots in {len(pieces())} places, {len((d / 'patches.bin').read_bytes())} bytes")

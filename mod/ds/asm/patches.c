@@ -275,6 +275,40 @@ int patches_plot(Scene *sc, const u16 *pos, Found *out) {
     return 1;
 }
 
+// 08025294, whether the farmer, running into something solid, jumps over it (dir: the way; r: where they stand, x0, y0, x1, y1):
+// the game's own only on the farm's field, whatever is in the way, if there is room behind it. The same on the valley's yellow
+// plots (Seth, 2026-12-30), but only over what lies on them: not a hedge, a fence or the river
+typedef struct { short x0, y0, x1, y1; } Rect;
+#define blocked F(int (*)(const void *, const Rect *), 0x080AC070)      // (1: something solid in it)
+static int lies_on(u8 *g, const Piece *pc, u32 px, u32 py) {
+    const State *st = STATE;
+    if (px >= pc->gw || py >= pc->gh) return 0;
+    if (st->window && px >= st->wx && py >= st->wy && px < st->wx + COLS && py < st->wy + ROWS)
+        return is_debris(field(g)[(py - st->wy) * COLS + px - st->wx]);
+    u32 n = pc->grid[py * pc->gw + px];
+    return (n && !cleared(g, pc->first + n - 1)) || drop_at(g, pc, px, py) >= 0;
+}
+int patches_jump(const u8 *f, const void *map, int dir, const Rect *r) {
+    u32 at = *(const u16 *)(f + 4) & 0x3FF; const Piece *pc = 0; Rect to = {r->x0, r->y0, r->x1, r->y1};   // (by its parts: no memcpy here)
+    if (at != 2 && (!(pc = piece_of(at)) || !STATE->active || &piece_at[STATE->active - 1] != pc)) return 0;
+    if (at == 2 && !(r->x1 > 271 && r->x0 < 961 && r->y1 > 175 && r->y0 < 577)) return 0;      // (the field's sides, as the game's)
+    int n = 16 + (dir < 2 ? r->y1 - r->y0 : r->x1 - r->x0);
+    if (dir == 1 || dir == 2) n = -n;
+    if (dir < 2) to.y0 += n, to.y1 += n; else to.x0 += n, to.x1 += n;
+    if (blocked(map, &to)) return 0;
+    if (!pc) return 1;
+    u8 *g = *(u8 **)(*(u8 *const *)f + 0x1038);
+    int any = 0, x0 = r->x0 < to.x0 ? r->x0 : to.x0, x1 = r->x1 > to.x1 ? r->x1 : to.x1, y0 = r->y0 < to.y0 ? r->y0 : to.y0, y1 = r->y1 > to.y1 ? r->y1 : to.y1;
+    for (int y = y0 >> 3; y < (y1 + 7) >> 3; y++)
+        for (int x = x0 >> 3; x < (x1 + 7) >> 3; x++) {
+            Rect cell = {8 * x, 8 * y, 8 * x + 8, 8 * y + 8};
+            if (!blocked(map, &cell)) continue;
+            if (!lies_on(g, pc, x / 2, y / 2)) return 0;
+            any = 1;
+        }
+    return any;
+}
+
 // the tools' "is this the farm?" (when they draw what they did): a valley place with spots is
 u32 patches_farm(Scene *sc) {
     if (piece_of(sc->v->location(sc))) return 2;

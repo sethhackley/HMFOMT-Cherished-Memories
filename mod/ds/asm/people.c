@@ -143,7 +143,12 @@ static void ds_update(void *e, int minutes) {
             // (only into the entry after it: further on, the clock has jumped, as after a scene or a festival, and the walk
             // is long over: Lumina's to the spring stood still at 8:00 when the clock was 11:00, 2026-12-23)
             int walking = on && on->points && *((u8 *)e + 0x3E) < on->n && *((u8 *)e + 0x3C) == r && i == now_at + 1;
-            if (!walking && (now_at != i || *((u8 *)e + 0x3C) != r)) minutes = 3;
+            // nor when a walk was over a little before its time: the game's step (08035380) has them in the next entry then and
+            // calls this, and the clock's was still the walk's: they jumped back a minute's way, short of where they were going,
+            // and walked it again (Seth, 2026-12-30: Flora and Lumina at the spring; everyone's walks): 5, as an entry over a join
+            // may have a minute to spare, and a few follow each other
+            int early = now_at == i + 1 && now_at < day->n && day->entries[now_at].time <= t + 5;
+            if (!walking && !(early && *((u8 *)e + 0x3C) == r) && (now_at != i || *((u8 *)e + 0x3C) != r)) minutes = 3;
         }
     }
     F(void (*)(void *, int), 0x08034F00)(e, minutes);
@@ -256,7 +261,7 @@ static void rock_love(u8 *g) {
 // +11, +12: the day (today() + 1, 14 bits) after a scene of which someone stays behind a counter, gone out and in again (Seth,
 // 2026-12-26): the bar's (bit 15 clear: Muffy for the boy, Griffin for the girl), the inn's (bit 14: Ruby)
 // +13, +14: the courted one's record's +22, +23 (the engine's bits: engaged, married, as the King's store's +10, +11 for the
-// others); +15, +16: free (saves of 2026-12-26 to 28 may hold the day of the wedding there). Married to the farmer they are home for
+// others); +15, +16: ds_dig_tent's day (saves of 2026-12-26 to 28 may hold the day of the wedding there). Married to the farmer they are home for
 // good, neither at the bar in the evening (Seth: Muffy 2026-12-26, Griffin 2026-12-28)
 enum { R_LOVE = DS_RESIDENTS + 2 + 2 * FIELDS, R_SCENES = R_LOVE + 2, R_BAR = R_SCENES + 1, R_BITS = R_BAR + 2, R_WED = R_BITS + 2 };
 _Static_assert(R_WED + 2 == DS_RESIDENTS + 17 && R_WED + 2 + 2 * FIELDS <= DS_RESIDENTS_END, "the residents' bytes");
@@ -275,8 +280,15 @@ static void stay(u8 *g, u32 where) {
 static int ds_muffy_bar(const u8 *g) { return !girl(g) && ds_stays(g, STAY_BAR); }
 static int ds_griffin_bar(const u8 *g) { return girl(g) && ds_stays(g, STAY_BAR); }
 static int ds_ruby_inn(const u8 *g) { return ds_stays(g, STAY_INN); }
+// Flora and Carter after her black event (the boy's), Carter after his yellow (the girl's): gone home to the tent, there for the rest of that day
+// (today() + 1, in R_WED's two)
+#define DIG_SCENE(g) (STORE(g, DS_RESIDENTS + 31) & 7)                    // G_SCENES's, below
+static int dig_today(const u8 *g) { return (STORE(g, R_WED) | STORE(g, R_WED + 1) << 8) == ((today(g) + 1) & 0xFFFF); }
+static int ds_dig_tent(const u8 *g, int carter) { return (carter || !girl(g)) && DIG_SCENE(g) == (girl(g) ? 4 : 1) && dig_today(g); }
+// the hot spring where Flora and the farmer dug (bath.py): from the day after her blue event, the boy's third (its day in the same two)
+__attribute__((used)) int ds_bath_built(const u8 *g) { return !girl(g) && DIG_SCENE(g) >= 3 && !dig_today(g); }
 #define VSHADOW (RSHADOW + 2)
-_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 12 <= 0x03004FE0, "IWRAM: the records, State and shadows");
+_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 15 <= 0x03004FE0, "IWRAM: the records, State and shadows");
 _Static_assert(DS_PEOPLE <= 32, "pending: a bit each");
 static int courted(const u8 *g) { return girl(g) ? GRIFFIN_K : MUFFY_K; }
 static int res_at(int j) { return j < 2 ? R_LOVE + j : R_BITS + j - 2; }
@@ -290,6 +302,11 @@ static void res_love(u8 *g) {
 // Keira's love for the boy, as those (Seth, 2026-12-29: keira.py), and her heart events: bits 0-3 how far they are, 4-7 the gem
 enum { P_LOVE = DS_RESIDENTS + 26, P_EVENTS = P_LOVE + 2 };
 _Static_assert(P_LOVE == DS_RESIDENTS + 23 + FIELDS && P_EVENTS < DS_RESIDENTS_END, "Keira's bytes");
+// Flora's love for the boy, or Carter's for the girl (Seth, 2026-12-29: dig_events.py), as Muffy's or Griffin's: the one a save
+// may court; +2 that one's heart events seen (bits 0-2) and their two's scenes (bits 3-5); +3, +4 kept for the engine's bits
+// of the engaged and married (their proposals and weddings, later)
+enum { G_LOVE = P_EVENTS + 1, G_SCENES = G_LOVE + 2 };
+_Static_assert(G_SCENES == DS_RESIDENTS + 31 && G_SCENES + 2 < DS_RESIDENTS_END, "Carter's and Flora's bytes");
 #define PSHADOW (VSHADOW + 4)
 static void keira_love(u8 *g) {
     u8 *rec = RECS[KEIRA_K].b + LOVE, loaded = 0;
@@ -297,6 +314,26 @@ static void keira_love(u8 *g) {
     for (int j = 0; j < 2; j++)
         if (loaded) rec[j] = PSHADOW[j] = STORE(g, P_LOVE + j);
         else if (rec[j] != PSHADOW[j]) STORE(g, P_LOVE + j) = PSHADOW[j] = rec[j];
+}
+#define GSHADOW (PSHADOW + 2)
+static void dig_love(u8 *g) {
+    u8 *rec = RECS[girl(g) ? CARTER_K : FLORA_K].b + LOVE, loaded = 0;
+    for (int j = 0; j < 2; j++) loaded |= STORE(g, G_LOVE + j) != GSHADOW[j];
+    for (int j = 0; j < 2; j++)
+        if (loaded) rec[j] = GSHADOW[j] = STORE(g, G_LOVE + j);
+        else if (rec[j] != GSHADOW[j]) STORE(g, G_LOVE + j) = GSHADOW[j] = rec[j];
+}
+// Whose the loves kept are: some of the STORE's are one for the two farmers (Flora's or Carter's, Muffy's or Griffin's, Lumina's or
+// the King's). The other farmer's save loaded over this one (the diary's Load), with the very same number in it, was taken for the
+// same game, and the love of the one never courted there, 0, was put in it (Seth, 2026-12-30: Flora's blue event did not come
+// after Carter's game). Another farmer: all of them are read again
+#define WHOSE (GSHADOW + 2)
+static void whose_loves(u8 *g) {
+    u8 who = 0xA0 | (girl(g) ? 1 : 0);
+    if (*WHOSE == who) return;
+    *WHOSE = who;
+    KSHADOW[0] = ~STORE(g, DS_KING_STORE + kept_at[0]); RSHADOW[0] = ~STORE(g, DS_ROCK_STORE); VSHADOW[0] = ~STORE(g, R_LOVE);
+    PSHADOW[0] = ~STORE(g, P_LOVE); GSHADOW[0] = ~STORE(g, G_LOVE);
 }
 static u32 res_events(const u8 *g) { return g ? STORE(g, R_SCENES) & 7 : 0; }
 static u32 res_rival(const u8 *g) { return g ? STORE(g, R_SCENES) >> 3 & 7 : 0; }
@@ -311,12 +348,13 @@ static void king_love(u8 *g) {
         for (int i = DS_KING_STORE + 2; i < 1000; i++) STORE(g, i) = 0;
         STORE(g, DS_KING_STORE) = girl(g) ? 'K' : 'L'; STORE(g, DS_KING_STORE + 1) = 'M';
     }
+    whose_loves(g);
     u8 *rec = RECS[sk(g)].b + LOVE, loaded = 0;
     for (int j = 0; j < 4; j++) loaded |= STORE(g, DS_KING_STORE + kept_at[j]) != KSHADOW[j];
     for (int j = 0; j < 4; j++)
         if (loaded) rec[j] = KSHADOW[j] = STORE(g, DS_KING_STORE + kept_at[j]);
         else if (rec[j] != KSHADOW[j]) STORE(g, DS_KING_STORE + kept_at[j]) = KSHADOW[j] = rec[j];
-    rock_love(g); res_love(g); keira_love(g);
+    rock_love(g); res_love(g); keira_love(g); dig_love(g);
     if (chosen(g) && kbits(g, 0) == 2 && kbits(g, 1) == 0 && !STORE(g, K_DATE)) {
         Date d; read_date(&d, g + 0x10);
         u32 season = d.season, day = d.day + 7;
@@ -341,7 +379,7 @@ int ds_get_flag(const u8 *engine, u32 flag) {
     if (flag == DS_VISIT_FLAG) return (g && !girl(g) && king_ready(g) && STORE(g, L_EVENTS) == 1) || wedding_due(g) || res_wedding_due(g);   // lumina.py's morning visit
     if (flag == DS_WEDDING_FLAG) return wedding_due(g);                  // (and rock.py's wedding, in the same wrap)
     if (flag == DS_ROCK_CHOSEN_FLAG) return rchosen(g);
-    if (flag == DS_AGAIN_FLAG) return ST->hold;                          // which scene's end: wedding_guests.py's 3 and 4
+    if (flag == DS_AGAIN_FLAG) return ST->hold;                          // which scene's end: wedding_guests.py's 3 to 5
     if (flag == DS_SCENE_FLAG) return g && king_ready(g) ? STORE(g, L_SCENE) : 0;
     if (flag == DS_ROCK_EVENTS_FLAG) return g ? STORE(g, DS_ROCK_STORE + 2) & 7 : 0;
     if (flag == DS_ROCK_RIVAL_FLAG) return rival(g);
@@ -349,6 +387,12 @@ int ds_get_flag(const u8 *engine, u32 flag) {
     if (flag == DS_KEIRA_EVENTS_FLAG) return g ? STORE(g, P_EVENTS) & 15 : 0;
     if (flag == DS_KEIRA_GEM_FLAG) return g ? STORE(g, P_EVENTS) >> 4 : 0;
     if (flag == DS_RES_RIVAL_FLAG) return res_rival(g);
+    if (flag == DS_DIG_EVENTS_FLAG) return g ? STORE(g, G_SCENES) & 7 : 0;
+    if (flag == DS_DIG_RIVAL_FLAG) return g ? STORE(g, G_SCENES) >> 3 & 7 : 0;
+    if (flag == DS_BED_FLAG) {                                           // where the bed is in the farmhouse's three sizes
+        static const u16 bed[] = { 216, 336, 400, 400 };
+        return g ? bed[F(u32 (*)(const u8 *), 0x0800BF14)(g + 500) & 3] : 0;
+    }
     if (flag == DS_RES_DATE_FLAG) return g && !girl(g) && res_events(g) == 3;   // bar.py's Muffy's date: the boy out of the farmhouse
     if (!chosen(g)) return -1;
     if (flag >= DS_KAPPA_FLAG && flag < DS_KAPPA_FLAG + ALIASES) return kbits(g, flag - DS_KAPPA_FLAG);
@@ -381,6 +425,13 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
         ds_sync(g); u8 *b = &STORE(g, R_SCENES); *b = (*b & ~7) | (value & 7);
         if (value == 1 || (girl(g) && value >= 3)) stay(g, STAY_BAR);    // Griffin's blue and yellow: "back to the bar"
         if (value == 3 && girl(g)) stay(g, STAY_INN);                    // his blue: Ruby cooked for them
+        return 1;
+    }
+    if (flag == DS_DIG_EVENTS_FLAG || flag == DS_DIG_RIVAL_FLAG) {
+        ds_sync(g); int up = flag == DS_DIG_RIVAL_FLAG ? 3 : 0; u8 *b = &STORE(g, G_SCENES);
+        *b = (*b & ~(7 << up)) | (value & 7) << up;
+        if (!up && (value == (girl(g) ? 4 : 1) || (!girl(g) && value == 3))) { u32 t = today(g) + 1; STORE(g, R_WED) = t; STORE(g, R_WED + 1) = t >> 8; }   // ds_dig_tent, ds_bath_built
+        if (!up && value == (girl(g) ? 3 : 2)) stay(g, STAY_INN);        // Carter's blue, Flora's purple: Ruby is at the inn
         return 1;
     }
     if (flag == DS_RES_RIVAL_FLAG) { ds_sync(g); u8 *b = &STORE(g, R_SCENES); *b = (*b & ~(7 << 3)) | (value & 7) << 3; return 1; }
@@ -683,8 +734,10 @@ void *ds_love_res(const u8 *people, u32 who) {
     if (who - DS_MUFFY_FACE < DS_MUFFY_FACES) k = MUFFY_K;
     else if (who - DS_GRIFFIN_FACE < DS_GRIFFIN_FACES) k = GRIFFIN_K;
     else if (who - DS_KEIRA_FACE < DS_KEIRA_FACES) k = KEIRA_K;
+    else if (who - DS_CARTER_FACE < DS_CARTER_FACES) k = CARTER_K;
+    else if (who - DS_FLORA_FACE < DS_FLORA_FACES) k = FLORA_K;
     else return 0;
-    if ((k == GRIFFIN_K) != girl(g)) return 0;
+    if ((k == GRIFFIN_K || k == CARTER_K) != girl(g)) return 0;
     ds_sync(g);
     return &RECS[k];
 }

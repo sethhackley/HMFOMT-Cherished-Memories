@@ -162,8 +162,7 @@ def quarrel(face, title, place, hall_warp):
     {{
         case 1
         {{
-{lumina_}            Proc08A({face('Lumina', 0)}, -2000)
-{friends(-10)}        }}
+{lumina_}{LOVE(face, -2000, '            ')}{friends(-10)}        }}
         case 2
         {{
 {romana_}{oops}{friends(-10)}        }}
@@ -188,7 +187,14 @@ RES_CHOSEN_FLAG = 2013                           # bar_married.CHOSEN_FLAG: the 
 FREE = (f"Func03E(568) != 1 && Func03E({FLAG}) == 0 && Func03E({RES_CHOSEN_FLAG}) == 0 && Func03E({ROCK_RIVAL_FLAG}) != 5 && "
         + " && ".join(f"Func03E({f}) == 0" for f in ENGAGED + MARRIED))
 SUNNY = "Func03E(6) == 0"
-LOVE = lambda face, n, i: f"{i}Proc08A({face('Lumina', 0)}, {n})\n"
+HEART_STEP = 10000                               # FoMT's hearts change colour at every so much love (08012770: 9999, 19999 ... 59999)
+def loves(who, n, i):
+    """the script giving love to who (a face's number). A wrong answer in a heart event (n under 0; the DS games' -2000) takes no more
+    than the heart has over its colour's least: love is lost, never a colour (Seth, 2026-12-30, for all the valley's)"""
+    if n >= 0: return f"{i}Proc08A({who}, {n})\n"
+    over = f"Func089({who}) % {HEART_STEP}"
+    return (f"{i}if {over} < {-n}\n{i}{{\n{i}    Proc08A({who}, 0 - {over})\n{i}}}\n{i}else\n{i}{{\n{i}    Proc08A({who}, {n})\n{i}}}\n")
+LOVE = lambda face, n, i: loves(face("Lumina", 0), n, i)
 FADE = lambda i, wait=60: f"{i}TalkClose()\n{i}Proc034(2, 1)\n{i}Proc037({wait})\n{i}Proc035(2, 1)\n{i}TalkOpen()\n"
 # a moment gone by without the screen going dark: at the big tree a fade let the camera drift back to where the way in
 # had put it (the scene's people at the screen's edge after it)
