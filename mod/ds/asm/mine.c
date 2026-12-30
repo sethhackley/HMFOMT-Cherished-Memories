@@ -20,19 +20,32 @@ enum { STAIRS = 1, MONEY = 2, CURSED = 4, GRASS = 0xB, JUNK = 0xC, COPPER, SILVE
                                                                          // (site_articles), a hole
 enum { GRID = 0x2E58, SITE_KIND = 5, SITE_W = 14, SITE_H = 7, SITE_X = 2, SITE_Y = 8 };    // the dig site's ground: cells, and tiles to it
 
-typedef struct { u8 mine, open; u16 depth, fall, note, best[4]; } Mine;   // mine: 1-4, 0 none; open: how many are; fall: floors the next
-#define M(g) ((Mine *)((g) + MINE_AT))                                  // way down goes (0: one); note: what the Goddess comes for (below)
+typedef struct { u8 mine, open; u16 depth, fall, note, best[4]; u8 cleared; } Mine;   // mine: 1-4, 0 none; open: how many are; fall: floors the next
+#define M(g) ((Mine *)((g) + MINE_AT))                                  // way down goes (0: one); note: what the Goddess comes for (below);
+                                                                         // cleared: the last floors' animals all beaten once, a bit a mine;
+                                                                         // 16 the sword given; 32, 64 the chambers' floors beaten (opened)
 static const u16 floors[4] = { MINE_FLOORS }, falls[4] = { 1, 10, 100, 300 }, notes[10] = { 100, 200, 300, 400, 500, 1000, 2000, 3000, 4000, 5000 };
 
 static Mine *in(void) { u8 *g = NOW_GAME; return g && M(g)->mine - 1u < 4 ? M(g) : 0; }
 static u32 roll(u32 n) { return (rand_() >> 4) % n; }
 static int bottom(const Mine *m) { return m->depth >= floors[m->mine - 1]; }
+// the floor with a chamber behind its wall (Seth, 2026-12-29: 25 of mine 2, the sword; 30 of mine 3, Keira; HMDS's are the last): 0 none
+static u32 chamber(const Mine *m) { static const u8 at[4] = { CHAMBERS }; return at[m->mine - 1]; }
+static int hides(const Mine *m) { return m->depth && m->depth == chamber(m); }
+static u32 level(const Mine *m) {                                        // FoMT's level that stands for a depth. Keira's floor: one of the
+    return m->mine == 3 && hides(m) ? KEIRA_LEVEL : 1 + (m->depth - 1) % LEVELS;      // shape its map has, that no other depth has
+}
 
 // --- going down
 static u32 clamp(const Mine *m, u32 n) {                                 // n floors down from here, no deeper than the last; never as
     u32 left = floors[m->mine - 1] - m->depth;                           // many as come back to the same location
     if (n > left) n = left;
     return n && n % LEVELS == 0 ? n - 1 : n;
+}
+static u32 fallen(const Mine *m, u32 n) {                                // a fall ends at the chamber's floor, not past it (the sword's:
+    u32 c = chamber(m);                                                  // till the farmer has it)
+    if (m->depth < c && m->depth + n > c && !(m->mine == 2 && m->cleared & 16)) n = c - m->depth;
+    return clamp(m, n);
 }
 u32 mine_next(u32 location) {                                            // 08015E64: the location below this one
     Mine *m = in();
@@ -44,23 +57,39 @@ u32 mine_next(u32 location) {                                            // 0801
         for (int i = 0; i < 10; i++) if (was < notes[i] && notes[i] <= m->depth) m->note = notes[i];
         if (bottom(m)) m->note = 1;
     }
-    return m->depth ? FIRST + 1 + (m->depth - 1) % LEVELS : FIRST;
+    return m->depth ? FIRST + level(m) : FIRST;
 }
 static void site_fill(u8 *g);
+#define OPENED(m) (16 << ((m)->mine - 1))
+static int opened(const Mine *m) {                                       // mines 2 and 3: the boulder is gone (or their last floor was beaten
+    return m->mine - 2u < 2 && m->cleared & (OPENED(m) | 1 << (m->mine - 1));         // when the chamber was still there)
+}
+static u32 pass_x(const Mine *m) { return m->mine == 2 ? 28 : 13; }      // the passage's first column (mine.py's PASS_X), 4 wide
+static void unblock(u8 *map, const Mine *m) {                            // the boulder in the passage goes, before the farmer's eyes
+    static const u16 nothing[6] = { 0x3FF, 0x3FF, 0x3FF, 0x3FF, 0x3FF, 0x3FF }, scripts[2] = { PASS_SCRIPTS };
+    u32 w = m->mine == 2 ? 60 : 30, x = pass_x(m), *ground = *(u32 **)(map + 0x2C);
+    for (u32 y = 1; y < 6; y += 2) for (u32 i = 0; i < 4; i += 2) F(void (*)(void *, u32, u32, u32, const u16 *), 0x080AA540)(map, x + i, y, 6, nothing);
+    for (u32 i = 0; i < 4; i++) ground[6 * w + x + i] = scripts[m->mine - 2] << 2;
+}
+#include "dark.c"
 int mine_placed(int location) {                                          // 08017128, 080D8120: the farmer is put somewhere: the level FoMT keeps as
     u8 *g = NOW_GAME;                                                    // the deepest of its own mines (0: none of them)
     if (location >= FIRST && location <= LAST) return g && M(g)->mine ? 0 : location - FIRST;
-    if (g) M(g)->mine = 0, M(g)->depth = 0, M(g)->fall = 0;
+    if (location == SWORD_ROOM || location == KEIRA_ROOM) return 0;      // (behind a floor: still in that mine, its floor as it was)
+    if (g) M(g)->mine = 0, M(g)->depth = 0, M(g)->fall = 0, none(g);
     if (g && location == HUB_LOCATION) site_fill(g);
     return location > 308 && location <= 563 ? location - 308 : 0;
 }
 
 // --- what it looks like
-static const u16 floor_maps[4] = { MINE_MAPS }, hub_maps[5] = { HUB_MAPS };   // by FoMT's kinds of floor; by how many mines are open
-extern const u16 mine_words[4][6][6];                                    // a cell's tile words by floor and state (mine.py)
+static const u16 floor_maps[4] = { MINE_MAPS }, hub_maps[5] = { HUB_MAPS },
+                 last_maps[4] = { LAST_MAPS };   // by FoMT's kinds of floor; by how many mines are open
+extern const u16 mine_words[6][6][6];                                    // a cell's tile words by floor and state (mine.py); 4, 5: the chambers'
 extern const u16 site_words[5][2][6];                                    // the dig site's cells, by how many mines are open: plain, dug
 int mine_map(int lake, int level) {                                      // 0803A8D0: the map of a mine's level (-1: FoMT's)
-    if (lake || !in()) return -1;
+    const Mine *m = in();
+    if (lake || !m) return -1;
+    if (hides(m)) return last_maps[2 * (m->mine - 2) + opened(m)];
     return floor_maps[!level ? 0 : level % 5 == 0 ? 1 : level % 3 == 0 ? 2 : 3];
 }
 int mine_hub(int location) {                                             // the dig site's map (0: another place)
@@ -71,7 +100,7 @@ int mine_hub(int location) {                                             // the 
 const u16 *mine_cell(const u8 *grid, u32 x, u32 y) {                     // 0809E0AC: a cell's tile words
     u32 s = state_(grid, x, y), kind = *(const u32 *)grid;
     if (kind == SITE_KIND) return site_words[M(NOW_GAME)->open % 5][s == DUG];
-    if (in() && s < 6 && kind < 4) return mine_words[kind][s];
+    const Mine *m = in(); if (m && s < 6 && kind < 4) return mine_words[hides(m) ? m->mine + 2 : kind][s];
     return s < 5 ? (const u16 *)0x086DC3C4 + 6 * s : 0;
 }
 int mine_site(u32 map) { for (int i = 0; i < 5; i++) if (map == hub_maps[i]) return 1; return 0; }
@@ -81,7 +110,7 @@ void site_draw(void *scene, const u8 *g) {                               // the 
     for (u32 y = 0; y < SITE_H; y++) for (u32 x = 0; x < SITE_W; x++)
         if (state_(grid, x, y) == DUG) F(void (*)(void *, u32, u32, u32, const u16 *), 0x080AA540)(scene, SITE_X + 2 * x, SITE_Y + 2 * y, DUG, mine_cell(grid, x, y));
 }
-int mine_floor(u32 map) { return map - floor_maps[0] < 4; }              // whether map is one of the floors' (they are in a row)
+int mine_floor(u32 map) { return map - floor_maps[0] < 4 || map - last_maps[0] < 4; }        // whether map is one of the floors' (in a row)
 
 // --- what lies in it
 static u8 *cell(u8 *grid, int x, int y) { return grid + 4 + 2 * x + 56 * y; }
@@ -147,10 +176,12 @@ __attribute__((used)) void mine_fill(u8 *grid, int level, int rocks, const u8 *k
     for (int i = 0; i < rocks; i++) for (int t = 0; t < 9; t++) {
         int x = roll(w), y = roll(h), free = state_(grid, x, y) == PLAIN;
         if (!free) continue;
+        if (hides(m) && y < 2 && 2 * x + 5u > pass_x(m) && 2 * x < pass_x(m) + 2) free = 0;      // before the passage, where one comes out
         for (int k = 0; k < 12; k++) if (kept[4 * k] == x && kept[4 * k + 1] == y) free = 0;     // someone stands there
         if (!free) continue;
         u16 *c = (u16 *)cell(grid, x, y); *c = (*c & 0xFC00) | rock(m) << 4 | ROCK; break;
     }
+    DARK(NOW_GAME)->fresh = 1;
 }
 extern const u8 site_odds[6][10][2];                                     // HMDS's (mine.py's finds): the least and the most of each
 static void site_fill(u8 *g) {                                           // the dig site's ground, filled each time one comes in (HMDS's)
@@ -195,20 +226,47 @@ __attribute__((used)) u32 mine_dig(u8 *grid, u32 x, u32 y, u8 *g) {      // 0809
     return r;
 }
 
+// --- the Legendary Sword (sword.py): FoMT's tool 82
+enum { SWORD = 82, HAND = 0x1C34, RUCKSACK = 0x1C38, TOOLS = RUCKSACK + 0x24, KNOWS = 0x1BD8 + 0x2C };    // KNOWS: how well the farmer
+static int sword(const u8 *g) {                                          // knows each kind of tool. 0: none well enough (HMDS's: one of them to
+    if (M((u8 *)g)->cleared & 16) return 3;                              // the full), 1: it may be the farmer's, 2: but there is no room, 3: it is
+    int knows = 0, room = !g[HAND + 1];                                  // (an empty place: how many are 0, whatever the tool)
+    for (int i = 0; i < 6; i++) knows |= *(const u16 *)(g + KNOWS + 4 * i) >= 65500;
+    for (u32 i = 0; i < g[TOOLS] && i < 8; i++) room |= !g[TOOLS + 4 + 2 * i + 1];
+    return !knows ? 0 : room ? 1 : 2;
+}
+static void sword_give(u8 *g) {
+    if (M(g)->cleared & 16) return;
+    if (F(u32 (*)(u8 *, int, u32), 0x0800FEC8)(g + RUCKSACK, SWORD, 1)) { if (g[HAND + 1]) return; g[HAND] = SWORD; g[HAND + 1] = 1; }
+    M(g)->cleared |= 16;
+}
+// 0802FD9A: a tool comes down on what is ahead (farmer +0x3F: how it is swung). Nothing for the sword (as for one FoMT has no use for)
+__attribute__((used)) int sword_down(const u8 *f) { return f[0x3F] == 0 && (*(const u8 *const *)(f + 0x38))[0x5C] == SWORD; }
+
+// 08025068: the farmer's stamina and weariness change: not by swinging the sword (Seth, 2026-12-29; HMDS's costs as any tool)
+void orig_change(u8 *f, int stamina, int worn);
+__attribute__((used)) void farmer_change(u8 *f, int stamina, int worn) {
+    if (stamina <= 0 && worn >= 0 && (f[0x3C] == 9 || f[0x3C] == 2) && sword_down(f)) return;      // (2: held back, 9: swung)
+    orig_change(f, stamina, worn);
+}
+
 // --- the scripts' (MINE_FLAG on: mine.py's FLAG)
 __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
     u8 *g = *(u8 *const *)(engine + 0x350); flag -= MINE_FLAG;
-    if (flag > 10 || !g) return -1;
+    if (flag > 12 || !g) return -1;
     Mine *m = M(g); u32 n = m->mine - 1u;
     switch (flag) {
     case 0: return m->mine;
     case 1: return m->depth;
     case 2: return m->open;
-    case 3: if (!m->fall && n < 4) m->fall = clamp(m, 1 + roll(falls[n])); return m->fall;
+    case 3: if (!m->fall && n < 4) m->fall = fallen(m, 1 + roll(falls[n])); return m->fall;
+    case 11: return sword(g);
+    case 12: return n < 4 && opened(m);
     case 8: return n < 4;
     case 9: { int r = m->note; m->note = 0; return r; }
     case 10:                                                             // Carter finds the next (2: and the farmer has a hammer)
         if (m->open && (m->open > 3 || m->best[m->open - 1] < floors[m->open - 1])) return 0;
+        if (m->open == 2 && !(m->cleared & 2)) return 0;                   // the third: the animals of floor 255 beaten too, as in HMDS
         if (g[0x1C34] >> 3 == 3 && g[0x1C35]) return 2;                    // in hand, or in the rucksack
         for (u32 i = 0; i < g[0x1C5C] && i < 8; i++) if (g[0x1C60 + 2 * i] >> 3 == 3 && g[0x1C61 + 2 * i]) return 2;
         return 1;
@@ -217,11 +275,12 @@ __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
 }
 __attribute__((used)) int mine_set(const u8 *engine, u32 flag, u32 value) {
     u8 *g = *(u8 *const *)(engine + 0x350); flag -= MINE_FLAG;
-    if (flag > 10) return 0;
+    if (flag > 12) return 0;
     if (!g) return 1;
     Mine *m = M(g);
     if (flag == 0) { m->mine = value; m->depth = m->fall = m->note = 0; }
     if (flag == 2 && value < 5) m->open = value;
+    if (flag == 11 && value) sword_give(g);
     return 1;
 }
 
@@ -230,10 +289,13 @@ __asm__(".syntax unified\n.thumb\n.align 2\n"
         DISPLACED("orig_fill", " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8\n push {r5, r6, r7}\n sub sp, #0x28\n mov sl, r0\n str r1, [sp]\n", "0x0809D178")
         DISPLACED("orig_dig", " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8\n push {r5, r6, r7}\n sub sp, #8\n adds r6, r0, #0\n mov sl, r2\n", "0x0809D8F8")
         ".thumb_func\n.global orig_item\norig_item:\n push {r4, r5, r6, r7, lr}\n mov r7, r8\n push {r7}\n sub sp, #0x10\n ldr r3, =0x0809DA09\n bx r3\n.ltorg\n"
+        DISPLACED("orig_change", " push {r4, r5, r6, r7, lr}\n mov r7, sl\n mov r6, sb\n mov r5, r8\n", "0x08025070")
         DISPLACED("orig_at", " push {r4, r5, r6, r7, lr}\n mov r7, sb\n mov r6, r8\n push {r6, r7}\n", "0x0801C1A0")
         // 08025B64, r0 the farmer, r1 the find: the dig site's as the ores (08025CF8 on: r4 where the item's number goes)
         ".thumb_func\n.global mine_give_hook\nmine_give_hook:\n push {r4, r5, r6, lr}\n sub sp, #0x28\n adds r6, r0, #0\n adds r4, r1, #0\n adds r0, r1, #0\n bl mine_article\n adds r1, r0, #0\n beq 1f\n"
         " ldr r5, [r6, #0x14]\n mov r4, sp\n adds r4, #0xf\n adds r0, r4, #0\n ldr r2, =0x08025DF3\n bx r2\n1: adds r1, r4, #0\n ldr r2, =0x08025B6D\n cmp r1, #0x22\n bx r2\n.ltorg\n"
+        // 0802FD9A, r7 how the tool is swung, sl the farmer
+        ".thumb_func\n.global sword_hook\nsword_hook:\n mov r0, sl\n bl sword_down\n cmp r0, #0\n bne 1f\n ldrb r0, [r7]\n cmp r0, #0xd\n bhi 1f\n ldr r1, =0x0802FDA5\n bx r1\n1: ldr r1, =0x08031C7D\n bx r1\n.ltorg\n"
         // 0802FC3A, r2 the location: r3 whether it is a mine's
         ".thumb_func\n.global mine_ground_hook\nmine_ground_hook:\n adds r0, r2, #0\n bl mine_ground\n adds r3, r0, #0\n ldr r0, =0x0802FC47\n bx r0\n.ltorg\n"
         // 08015E64, r2 the location, r3 0: r8 the next, r6 its level (FoMT's own count)
@@ -244,8 +306,8 @@ __asm__(".syntax unified\n.thumb\n.align 2\n"
         // 0803A8D0, r0 1 in the lake's mine, r4 the level
         ".thumb_func\n.global mine_map_hook\nmine_map_hook:\n push {r0}\n adds r1, r4, #0\n bl mine_map\n pop {r1}\n cmp r0, #0\n bge 2f\n adds r0, r1, #0\n cmp r4, #0\n bne 1f\n movs r0, #0x38\n"
         "2: ldr r1, =0x0803AB29\n bx r1\n1: ldr r1, =0x0803A8D9\n bx r1\n"
-        // 0803A908, in front of places.s's: r5 the location, r4 the season
-        ".thumb_func\n.global mine_hub_hook\nmine_hub_hook:\n adds r0, r5, #0\n bl mine_hub\n cmp r0, #0\n beq 1f\n ldr r1, =0x0803AB29\n bx r1\n1: ldr r0, =" STR(OLD_LOCATION) "\n bx r0\n"
+        // 0803A908, in front of places.s's: r5 the location, r4 the season, r2 the farmhouse's size (the house's map goes by it: r1-r3 kept)
+        ".thumb_func\n.global mine_hub_hook\nmine_hub_hook:\n push {r1, r2, r3}\n adds r0, r5, #0\n bl mine_hub\n pop {r1, r2, r3}\n cmp r0, #0\n beq 1f\n ldr r1, =0x0803AB29\n bx r1\n1: ldr r0, =" STR(OLD_LOCATION) "\n bx r0\n"
         // 080A6808, r3 the map scene: what is drawn over a map as it is put up (the cells, for the mines')
         ".thumb_func\n.global mine_redraw_hook\nmine_redraw_hook:\n ldr r2, [r3, #4]\n cmp r2, #0x3D\n bhi 1f\n ldr r0, =0x080A6813\n bx r0\n1: push {r2}\n adds r0, r2, #0\n bl mine_floor\n pop {r2}\n cmp r0, #0\n beq 1f\n"
         " ldr r0, =0x080A6AAB\n bx r0\n1: adds r0, r2, #0\n bl mine_site\n cmp r0, #0\n beq 1f\n mov r0, r8\n mov r1, sb\n ldr r1, [r1]\n bl site_draw\n1: ldr r0, =0x080A746F\n bx r0\n.ltorg\n"

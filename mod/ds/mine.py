@@ -7,36 +7,56 @@ mine's locations (52-307), so FoMT's own engine digs, breaks, saves and redraws 
 FoMT's sizes, with the DS game's own rocks, holes and stairs (its stamps) in the place of FoMT's.
 """
 import struct, subprocess
-from . import maps, places, savetail, trail, valley
+from . import dark, maps, places, savetail, sword, trail, valley
 
 FLOORS = (10, 255, 999, 9999)
+CHAMBERS = (0, 25, 30, 0)                        # each mine's floor with a chamber behind its wall (Seth, 2026-12-29; HMDS: the last ones,
+KEIRA_LEVEL = 249                                # 255 and 999); FoMT's level for Keira's (mine.c): of her map's shape (every 15th from 9), over 240
 AT = savetail.SIZE + 0x600                       # asm/mine.c's bytes in the save's tail (the ducks' are at +0x400)
 FLAG = 2200                                      # mine.c's script flags: +0 which mine one is in (0: none), +1 its depth, +2 how many are
-                                                 # open, +3 how many floors the next way down goes, +4-7 the deepest been to in each
+                                                 # open, +3 how many floors the next way down goes, +4-7 the deepest been to in each,
+                                                 # +11 the sword (sword.FLAG), +12 the way to this mine's chamber is open
 CAVE = 7                                         # HMDS's map outdoors with the cave door (its cells DOOR)
 DOOR = [(79, 14), (80, 14)]
 # FoMT's floors: 0 the first (30x26, 13x6 cells), 1 every fifth (60x70, 28x28), 2 every third (30x42, 13x14), 3 the rest (as 0)
 KINDS = [(58, 13, 6), (63, 28, 28), (61, 13, 14), (60, 13, 6)]
 HUB, SITE = 1000, 57                             # maps.MADE: the dig site with 0-4 doorways open (HUB + n), then the floors
 FLOOR = HUB + 5
+# behind the back wall of mine 2's floor 25 (FoMT's kind 1) and mine 3's floor 30 (kind 2; CHAMBERS), HMDS's passage (its map 59's),
+# a boulder in it till the dark animals there are beaten (Seth, 2026-12-29); it leads to HMDS's chamber (its map 64): the
+# Legendary Sword's (sword.py), and Keira's with her bed and her message board (keira.py)
+LASTS, ROOMS = FLOOR + 4, FLOOR + 8              # maps.MADE: each chamber's floor with the boulder and without; the two chambers
+LAST_KINDS = {2: 1, 3: 2}                        # the mine: its chamber's floor's kind
+PASSAGE, CHAMBER = 59, 64
+PASS_X = {2: 28, 3: 13}                          # the passage's first column (4 wide) in ours: the middle
+BED = (12, 11)                                   # HMDS's stamp 7: the board and the bed, for one asleep at (128, 122)
+BOARD_CELLS = [(x, y) for x in (12, 13) for y in (11, 12, 13)]
+BED_CELLS = [(x, y) for x in range(14, 18) for y in range(11, 18)]
 MATS = [3, 11, 19, 27]                           # the doorways' columns in HMDS's map 57 (2 wide, code 0x13)
 ROCK, DUG, PIT, UP_, DOWN_, TUNNEL = range(6)    # HMDS's stamps
 STATES = [None, DUG, DOWN_, UP_, ROCK, PIT]      # a cell's state (FoMT's 0-4, and ours: 5 a hole): the stamp that shows it
 WALL_P = 14                                      # layers 1 and 2's palette 0 is the wall's (layer 0's 2), put where none is
 
 
-def stamps():
-    s = dict(maps.sections(SITE)); s["s7"] = s["s6"]
+def stamps(k=SITE):
+    s = dict(maps.sections(k)); s["s7"] = s["s6"]
     return valley.crop_stamps(s)
 
 
-def made(k, cols, rows, put=()):
-    """HMDS's map k's columns and rows in the order given (a list; None: an empty row), with stamps put on it: (number, layer, x, y)"""
+def made(k, cols, rows, put=(), over=()):
+    """HMDS's map k's columns and rows in the order given (a list; None: an empty row), with stamps put on it: (number, layer, x, y);
+    over: (map, its first column and row, columns, rows, where to): a piece of another map in its place"""
     s = maps.sections(k); W, H = maps.size(s); w, h = len(cols), len(rows)
     wall = lambda e: e | WALL_P << 12 if e and not e >> 12 else e
     layers = [[(maps.entry(s, L, x, y) if not L else wall(maps.entry(s, L, x, y))) if y is not None else 0 for y in rows for x in cols] for L in range(3)]
     attr = [s["attr"][y * W + x] if y is not None else 3 for y in rows for x in cols]
-    st = stamps()
+    for k2, x2, y2, cw, ch, x, y in over:
+        s2 = maps.sections(k2); W2, _ = maps.size(s2); assert s2["tiles"] == s["tiles"] and s2["pals"] == s["pals"]
+        for a in range(cw):
+            for c in range(ch):
+                attr[(y + c) * w + x + a] = s2["attr"][(y2 + c) * W2 + x2 + a]
+                for L in range(3): e = maps.entry(s2, L, x2 + a, y2 + c); layers[L][(y + c) * w + x + a] = wall(e) if L else e
+    st = {n: v for k2 in (SITE, CHAMBER) for n, v in enumerate(stamps(k2)) if k2 == SITE or n >= 7}
     for n, L, x, y in put:
         sw, sh, words = st[n]
         for i, e in enumerate(words):
@@ -56,16 +76,33 @@ def make():
         cols = [x for x in range(W) if not 2 + 2 * cw <= x < W - 2]
         rows = [*range(1, 8), *floor[:2 * ch], H - 6, *range(H - 6, H)]
         assert (len(cols), len(rows)) == ((60, 70) if i == 1 else (30, 7 + 2 * ch + 7)), (i, len(cols), len(rows))
-        maps.MADE[FLOOR + i] = made(k, cols, rows + [None] * 2, [(n, 1, 2 * j, len(rows)) for j, n in enumerate(STATES) if n is not None])
+        cells = [(n, 1, 2 * j, len(rows)) for j, n in enumerate(STATES) if n is not None]
+        maps.MADE[FLOOR + i] = made(k, cols, rows + [None] * 2, cells)
+        for m, kind in LAST_KINDS.items():
+            if kind != i: continue
+            at = made(k, cols, rows + [None] * 2, cells, [(PASSAGE, 13, 1, 6, 7, PASS_X[m] - 1, 0)]); maps.MADE[LASTS + 2 * (m - 2)] = at
+            w, h = maps.size(at); words = list(struct.unpack(f"<{3 * w * h}H", at["map"]))
+            for y in range(1, 6):
+                for x in range(PASS_X[m], PASS_X[m] + 4): assert words[w * h + y * w + x]; words[w * h + y * w + x] = 0          # the boulder
+            maps.MADE[LASTS + 2 * (m - 2) + 1] = dict(at, map=struct.pack(f"<{3 * w * h}H", *words))
+    W, H = maps.size(maps.sections(CHAMBER))
+    for n in range(2): maps.MADE[ROOMS + n] = made(CHAMBER, list(range(W)), [*range(H), None, None], [(7, 1, *BED)] if n else [])
 
 
 make()
 
 
 def convert(k):
-    """valley.convert of a made map, without its rows of stamps: (picture, palette, layers, size, the states' words)"""
+    """valley.convert of a made map, without its rows of stamps: (picture, palette, layers, size, the states' words). A chamber's
+    floor without its boulder is the one with it, less the boulder: the same tiles, so that the cells' words hold for both"""
+    if LASTS <= k < ROOMS and (k - LASTS) % 2:
+        img, day, layers, (w, h), words = convert(k - 1); layers = [list(l) for l in layers]; x0 = PASS_X[last_mine(k)]
+        for L in (1, 2):
+            for y in range(7): layers[L][y * w + x0:y * w + x0 + 4] = [0x3FF] * 4
+        return img, day, layers, (w, h), words
     w, h = maps.size(maps.sections(k)); img, day, night, layers, frames = valley.convert(k, 0, w, None, 0, h); assert day == night and not frames
-    h -= 2; words = [[0x3FF, 0x3FF] + [layers[1][(h + r) * w + 2 * j + c] for r in (0, 1) for c in (0, 1)] for j in range(len(STATES))]
+    h -= 2
+    words = [[0x3FF, 0x3FF] + [layers[1][(h + r) * w + 2 * j + c] for r in (0, 1) for c in (0, 1)] for j in range(len(STATES))]
     return img, day, [l[:w * h] for l in layers], (w, h), words
 
 
@@ -202,34 +239,54 @@ def opening(carter, title, face):
     return consts, f"if Func03E({NEXT}) == 2 && (Func03E(3) < 8 || Func03E(3) >= 21)\n{{\n{scene}}}\nelse\n{{\n{places.warp(HUB_LOCATION, *SITE_IN, UP)}}}\n"
 
 
+BOULDER = "There's a passage here, but\\r\\na boulder blocks the way.\\x05\\x0CThe dark creatures around\\r\\nhere must be to blame.\\x05"      # ours: HMDS says it nowhere
+ROOM_IN = (128, 208)                             # a chamber's way in, and out: its bottom row
+
+
+def chamber_location(n): return 52 + (KEIRA_LEVEL if n == 3 else CHAMBERS[n - 1])          # mine.c's level()
+
+
+def valley_out():
+    """(location, x, y) outside, before the cave's door"""
+    i, x0, y0 = door(); return valley.LOCATION[i], 8 * (DOOR[1][0] - x0), 8 * (DOOR[0][1] + 2 - y0)
+
+
 def door():
     """(the piece outdoors with the cave door, x0, y0 of it)"""
     from . import interiors
     return interiors.piece_of(CAVE, DOOR[0][0], DOOR[0][1] + 1)
 
 
-HUB_LOCATION = None                              # set below: the last of the DS build's places
+HUB_LOCATION = SWORD_ROOM = KEIRA_ROOM = None     # set below: the last of the DS build's places
 
 
 def out_of_site():
-    i, x0, y0 = door(); return places.step(DOWN, places.warp(valley.LOCATION[i], 8 * (DOOR[1][0] - x0), 8 * (DOOR[0][1] + 2 - y0), DOWN))
+    return places.step(DOWN, places.warp(*valley_out(), DOWN))
 
 
 def set_door():
     """the cave door outdoors: a way in (valley.STEPS, before the valley is made)"""
-    global HUB_LOCATION
+    global HUB_LOCATION, SWORD_ROOM, KEIRA_ROOM
     from . import interiors
-    HUB_LOCATION = max(interiors.LOCATION.values()) + 1; i, _, _ = door()
+    HUB_LOCATION = max(interiors.LOCATION.values()) + 1; SWORD_ROOM, KEIRA_ROOM = HUB_LOCATION + 4, HUB_LOCATION + 5; i, _, _ = door()
     for c in DOOR: valley.STEPS.setdefault(i, {})[c] = places.step(UP, places.warp(HUB_LOCATION, *SITE_IN, UP))
 
 
 set_door()
 
 
+def last_mine(k): return 2 + (k - LASTS) // 2 if LASTS <= k < ROOMS else None
+
+
 def terrain(k, b, scripts):
-    w, h = maps.size(maps.sections(k)); attr = maps.sections(k)["attr"]; out = []; h -= 2
+    w, h = maps.size(maps.sections(k)); attr = maps.sections(k)["attr"]; out = []; h -= 2; last = last_mine(k)
     for y in range(h):
         for x in range(w):
+            if last and y < 7 and PASS_X[last] <= x < PASS_X[last] + 4:
+                out.append(valley.SOLID if y < (6 if (k - LASTS) % 2 else 4) else scripts["in", last] << 2 if (k - LASTS) % 2 else scripts["boulder"] << 17 | valley.SOLID); continue
+            if k >= ROOMS:
+                if k == ROOMS + 1 and (x, y) in BOARD_CELLS + BED_CELLS: out.append(scripts["board" if x < 14 else "bed"] << 17 | valley.SOLID); continue
+                if attr[y * w + x] == 0x10: out.append(scripts["back", k - ROOMS + 2] << 2); continue
             c = attr[y * w + x]; mat = next((n + 1 for n, m in enumerate(MATS) if k < FLOOR and n < k - HUB and m - 1 <= x < m + 3), None)      # the doorway's whole width
             if c == 0x10: out.append(scripts["out" if k < FLOOR else "up"] << 2)
             elif mat and y == 7: out.append(scripts[mat] << 2)
@@ -250,14 +307,29 @@ def add_mine(rom, b):
     first = struct.unpack_from("<H", rom, people.FACES_PACK - 0x08000000)[0]
     head, body = opening(people.PEOPLE[k][1], people.NAME + k, lambda e: first + used.index(("Carter", e)))
     for c in DOOR: b.scripts[valley.SCRIPTS[door()[0], "step", c]] = head + places.step(UP, body)
+    from . import keira
+    scripts["boulder"] = b.script(f'    const BOULDER = "{BOULDER}"\n    TalkOpen()\n    TalkMessage(BOULDER)\n    TalkClose()\n')
+    m, x, y = valley_out(); room = {2: (SWORD_ROOM, *ROOM_IN), 3: (KEIRA_ROOM, *ROOM_IN)}
+    face = lambda who, e: first + used.index((who, e))
+    ways = {2: sword.scene(room[2], (m, x, y), (chamber_location(2), 8 * PASS_X[2] + 16, 64), (people.PEOPLE[names.index("Keira")][1], people.SWORD_ANIM), FLAG + sword.FLAG), 3: keira.arrival(face)}
+    from . import lumina
+    for n, (head, before, after) in ways.items():
+        scripts["in", n] = b.script(head + places.step(UP, lumina.arrival(places.warp(*room[n], UP), before, after)))
+        scripts["back", n] = b.script(places.step(DOWN, places.warp(chamber_location(n), 8 * PASS_X[n] + 16, 64, DOWN)))
+    MADE["pass"] = [scripts["in", n] for n in (2, 3)]
+    scripts["board"] = b.script(keira.board()); scripts["bed"] = b.script(f"    Proc038({people.TALKS['Keira']})\n")
     b.wrap(978, IN, b.script(stairs())); b.wrap(977, IN, b.script(surface()))
-    for k in (*range(HUB, HUB + 5), *range(FLOOR, FLOOR + 4)):
+    for k in (*range(HUB, HUB + 5), *range(FLOOR, ROOMS + 2)):
         img, pal, layers, (w, h), words = convert(k); codes, index = trail.codes_of(terrain(k, b, scripts))
         i, p = b.space.put(places.pack(img)), b.space.put(places.pack(pal))
         records[k] = places.record(b.space, i, p, p, layers, codes, index, w, h, 1)
-        MADE["words" if k >= FLOOR else "site"].append(words)
+        if k < LASTS or k < ROOMS and (k - LASTS) % 2 == 0: MADE["words" if k >= FLOOR else "site"].append(words)      # (the chambers' floors after the four)
+        elif k < ROOMS:      # the open passage's upper layers hold nothing (mine.c's opened)
+            assert {layers[L][y * w + x] for L in (1, 2) for y in range(7) for x in range(PASS_X[last_mine(k)], PASS_X[last_mine(k)] + 4)} == {0x3FF}
     first = b.place([records[HUB + n] for n in range(4)], LIKE); assert first == HUB_LOCATION, first
     b.place([records[FLOOR + n] for n in range(4)], LIKE); b.place([records[HUB + 4]] * 2, LIKE)   # maps only: nobody goes there
+    b.place([records[LASTS + n] for n in range(4)], LIKE)
+    for n, here in enumerate((SWORD_ROOM, KEIRA_ROOM)): assert b.place([records[ROOMS + n]] * 2, LIKE) == here
     at = places.FIRST_MAP + 4 * (first - places.FIRST_PLACE); MADE["maps"] = at
     b.extra.append(install)
 
@@ -274,28 +346,33 @@ def finds():
 JUMPS = {0x15E64: ("mine_next_hook", "501c8046161c333e"), 0x17128: ("mine_placed_hook", "002150463538fe28"), 0xD8120: ("mine_warped_hook", "002150463538fe28"), 0x3A8D0: ("mine_map_hook", "002c01d1382027e1"),
          0xA6808: ("mine_redraw_hook", "5a683d2a01d900f0"), 0x9E0AC: ("mine_cell", "00b5d3009b1adb00"), 0x9DA00: ("mine_item", "f0b5474680b484b0"),
          0x1C198: ("mine_at", "f0b54f464646c0b4"), 0x25B64: ("mine_give_hook", "70b58ab0061c2229")}
+JUMPS |= {0x25068: ("farmer_change", "f0b557464e464546")}                # the sword costs no stamina
+JUMPS |= {0x18064: ("dark_tick_hook", "1148404400680028")}               # asm/dark.c
 LONG = {0x9D168: ("mine_fill", "f0b557464e464546e0b48ab082460091"), 0x9D8E8: ("mine_dig", "f0b557464e464546e0b482b0061c9246")}
-BY = {"mine_cell": 3, "mine_item": 3, "mine_map_hook": 1, "mine_at": 3, "mine_give_hook": 2}                    # the register for the jump where r0 holds something
+BY = {"mine_cell": 3, "mine_item": 3, "mine_map_hook": 1, "mine_at": 3, "mine_give_hook": 2, "farmer_change": 3}                    # the register for the jump where r0 holds something
 
 
 def install(rom, space):
     from . import people
-    d = places.ROOT / "build/obj"; old = {"OLD_LOCATION": places.u32(rom, 0x3A90C)}; assert old["OLD_LOCATION"] & 1
+    d = places.ROOT / "build/obj"; old = {"OLD_LOCATION": places.u32(rom, 0x3A90C), "OLD_SCENE_END": places.u32(rom, people.SCENE_END)}; assert old["OLD_LOCATION"] & 1
     for name, at in (("OLD_GET", people.GET_FLAG), ("OLD_SET", people.SET_FLAG)):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
     words = space.put(b"".join(struct.pack("<6H", *w) for floor in MADE["words"] for w in floor), 4); at = MADE["maps"]
-    site = space.put(b"".join(struct.pack("<6H", *w) for m in MADE["site"] for w in m[:2]), 4); odds = space.put(finds(), 4)
+    site = space.put(b"".join(struct.pack("<6H", *w) for m in MADE["site"] for w in m[:2]), 4); odds = space.put(finds(), 4); darks = space.put(dark.rows(), 4)
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-fno-tree-loop-distribute-patterns", "-nostdlib", *(f"-D{k}={v:#x}" for k, v in old.items()),
-        f"-DMINE_AT={AT:#x}", f"-DMINE_FLAG={FLAG}", f"-DHUB_LOCATION={HUB_LOCATION}", f"-DHOLE_SCRIPT={MADE['hole']}", "-DMINE_FLOORS=" + ",".join(map(str, FLOORS)),
-        "-DMINE_MAPS=" + ",".join(str(at + 4 + i) for i in range(4)), "-DHUB_MAPS=" + ",".join(map(str, [*range(at, at + 4), at + 8])), f"-Wl,--defsym=mine_words={words:#x},--defsym=site_words={site:#x},--defsym=site_odds={odds:#x}",
+        f"-DMINE_AT={AT:#x}", f"-DDARK_AT={AT + 0x20:#x}", f"-DDARK_ANIM={people.DARK_ANIM}", f"-DMINE_FLAG={FLAG}", f"-DHUB_LOCATION={HUB_LOCATION}", f"-DHOLE_SCRIPT={MADE['hole']}", "-DMINE_FLOORS=" + ",".join(map(str, FLOORS)), "-DCHAMBERS=" + ",".join(map(str, CHAMBERS)), f"-DKEIRA_LEVEL={KEIRA_LEVEL}",
+        "-DMINE_MAPS=" + ",".join(str(at + 4 + i) for i in range(4)), "-DLAST_MAPS=" + ",".join(str(at + 12 + i) for i in range(4)), "-DPASS_SCRIPTS=" + ",".join(map(str, MADE["pass"])), f"-DSWORD_ROOM={SWORD_ROOM}", f"-DKEIRA_ROOM={KEIRA_ROOM}",
+        "-DHUB_MAPS=" + ",".join(map(str, [*range(at, at + 4), at + 8])), f"-Wl,--defsym=mine_words={words:#x},--defsym=site_words={site:#x},--defsym=dark_rows={darks:#x},--defsym=site_odds={odds:#x}",
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/mine.c", "-lgcc", "-o", d / "mine.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "mine.elf", d / "mine.bin")
     sym = {l.split()[2]: int(l.split()[0], 16) for l in run("arm-none-eabi-nm", d / "mine.elf").splitlines() if len(l.split()) == 3}
     code = (d / "mine.bin").read_bytes(); assert space.put(code, 16) == code_at
     for a, (name, was) in JUMPS.items():
         assert rom[a:a + 8].hex() == was, (hex(a), rom[a:a + 8].hex()); struct.pack_into("<HHI", rom, a, 0x4800 | BY.get(name, 0) << 8, 0x4700 | BY.get(name, 0) << 3, sym[name] | 1)
+    assert rom[0x1846E:0x1847A].hex() == "4869c269081c291cbbf04dfa"; struct.pack_into("<3HI", rom, 0x1846E, 0x4B01, 0x4718, 0x46C0, sym["dark_draw_hook"] | 1)
+    struct.pack_into("<I", rom, people.SCENE_END, sym["dark_end"] | 1)
     for a, (name, was) in LONG.items():          # push {r4} / ldr r4, [pc, #8] / mov r12, r4 / pop {r4} / bx r12 / nop / .word (as savetail.py's)
         assert rom[a:a + 16].hex() == was, (hex(a), rom[a:a + 16].hex()); struct.pack_into("<6HI", rom, a, 0xB410, 0x4C02, 0x46A4, 0xBC10, 0x4760, 0x46C0, sym[name] | 1)
     struct.pack_into("<I", rom, 0x3A90C, sym["mine_hub_hook"] | 1)
@@ -307,6 +384,7 @@ def install(rom, space):
     assert places.u32(rom, 0xAA5D8) == 0x080AA5DC and rom[0xAA5C8:0xAA5CC].hex() == "042856d8"
     table = space.put(rom[0xAA5DC:0xAA5F0] + struct.pack("<I", sym["mine_hole"] & ~1), 4)       # (mov pc: no mark)
     struct.pack_into("<I", rom, 0xAA5D8, table); rom[0xAA5C8] = 5
+    sword.install(rom, space, sym["sword_hook"] | 1)
     print(f"mine: {len(code)} bytes of code, the dig site at {HUB_LOCATION}")
 
 
@@ -314,9 +392,9 @@ def preview(path):
     from PIL import Image
     from mapdata import draw
     shots = []
-    for k in (HUB, HUB + 4, FLOOR, FLOOR + 3, FLOOR + 2, FLOOR + 1):
+    for k in (HUB, HUB + 4, FLOOR, FLOOR + 3, FLOOR + 2, FLOOR + 1, *range(LASTS, ROOMS + 2)):
         img, day, layers, (w, h), words = convert(k); layers = [list(l) for l in layers]
-        if k >= FLOOR:
+        if LASTS > k >= FLOOR:
             for j in range(1, 6):
                 for i in range(4): layers[1][(9 + i // 2) * w + 2 + 4 * j + i % 2] = words[j][2 + i]
         shots.append(draw(img, day, layers, w, h))

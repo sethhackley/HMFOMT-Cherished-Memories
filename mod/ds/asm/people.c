@@ -29,6 +29,7 @@ static u32 ds_weekday(const u8 *g) {                                     // from
 #define NAMI_K (DS_PEOPLE - 4)                                           // Nami: Rock's scenes', before Ruby (people.py)
 #define CARTER_K (DS_PEOPLE - 6)                                         // Carter and Flora, before Nami
 #define FLORA_K (DS_PEOPLE - 5)
+#define KEIRA_K (CARTER_K - 1)                                           // Keira (keira.py), before them
 #define MUFFY_K (DS_HOSTS + 2)                                           // the residents added after Rock (people.py's RESIDENTS):
 #define GRIFFIN_K (MUFFY_K + 1)                                          // after the first two guests, before Nami
 
@@ -38,19 +39,30 @@ typedef struct { u8 b[24]; } Record;
 // --- their pictures: animations DS_ANIM on, frames DS_FRAME on (in front of hooks.s's anim_data_hook, frame_data_hook)
 // each frame its objects (ds_parts from ds_part_at[k], 4 halfwords each) and its tiles (ds_tiles from ds_tile_at[k])
 void ds_anim(u32 *out, u32 k) { out[0] = (u32)&ds_steps[2 * ds_step_at[k]]; *(u16 *)(out + 1) = ds_step_count[k]; }
-void ds_frame(u32 *out, u32 k) {
+void ds_frame(u32 *out, u32 sprite, u32 k) {
+    int swing = k >= DS_FRAMES - SWING_FRAMES;                             // the farmer with the Legendary Sword (sword_swing.py): the
+    if (swing) ((void (*)(u32 *, u32, u32))(OLD_FRAME))(out, sprite, 567); // colours of FoMT's charged swing, in the clothes worn
     out[0] = (u32)&ds_parts[4 * ds_part_at[k]]; *(u16 *)(out + 1) = ds_part_at[k + 1] - ds_part_at[k];
     out[2] = (u32)&ds_tiles[ds_tile_at[k]]; *(u16 *)(out + 3) = 4 * (ds_tile_at[k + 1] - ds_tile_at[k]);
-    out[4] = (u32)ds_pals[ds_owner[k]]; *(u16 *)(out + 5) = 32;
+    if (!swing) { out[4] = (u32)ds_pals[ds_owner[k]]; *(u16 *)(out + 5) = 32; }
     out[6] = 0; *(u16 *)(out + 7) = 0;
+}
+// FoMT's animation k of the pack of people while the Legendary Sword is in the farmer's hand: the sickle held back (358-369) or
+// swung (394-397) is HMDS's sword (sword_swing.py: 12 and 4, the boy's then the girl's), given in out. 0: it is not
+__attribute__((used)) int ds_swing(u32 *out, const u32 *sprite, u32 k) {
+    const u8 *g = *(const u8 *const *)0x03000CE0; u32 n = k < 370 ? k - 358 : k - 394 + 12;
+    if (k >= 398 || (k >= 370 && k < 394) || sprite[1] != 0x0858BA2C || (u32)g >> 24 != 2 || g[0x1C34] != SWORD) return 0;
+    ds_anim(out, DS_ANIMS - SWINGS + n + (g[0x21B3] >> 6 == 1 ? SWINGS / 2 : 0)); return 1;
 }
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_anim_hook\nds_anim_hook:\n"
         " ldr r3, =" STR(DS_ANIM) " + " STR(DS_ANIMS) "\n cmp r2, r3\n bhs 1f\n ldr r3, =" STR(DS_ANIM) "\n subs r3, r2, r3\n bcc 1f\n"
         " push {r0, lr}\n adds r1, r3, #0\n bl ds_anim\n pop {r0}\n pop {r3}\n bx r3\n"
-        "1: ldr r3, =" STR(OLD_ANIM) "\n bx r3\n.ltorg\n"
+        "1: ldr r3, =358\n cmp r2, r3\n blo 2f\n adds r3, #40\n cmp r2, r3\n bhs 2f\n"
+        " push {r0, r1, r2, lr}\n bl ds_swing\n cmp r0, #0\n pop {r0, r1, r2}\n beq 3f\n pop {r3}\n bx r3\n"
+        "3: pop {r3}\n mov lr, r3\n2: ldr r3, =" STR(OLD_ANIM) "\n bx r3\n.ltorg\n"
         ".thumb_func\n.global ds_frame_hook\nds_frame_hook:\n"
         " ldr r3, =" STR(DS_FRAME) " + " STR(DS_FRAMES) "\n cmp r2, r3\n bhs 1f\n ldr r3, =" STR(DS_FRAME) "\n subs r3, r2, r3\n bcc 1f\n"
-        " push {r0, lr}\n adds r1, r3, #0\n bl ds_frame\n pop {r0}\n pop {r3}\n bx r3\n"
+        " push {r0, lr}\n adds r2, r3, #0\n bl ds_frame\n pop {r0}\n pop {r3}\n bx r3\n"
         "1: ldr r3, =" STR(OLD_FRAME) "\n bx r3\n.ltorg\n");
 
 // --- their names: 0809FE3C gives the name of 0-42; DS_NAME on are theirs
@@ -72,7 +84,7 @@ static int which(void *e) {                                               // +0x
 // lent: the game's own people whose places Rock, Nami and Ruby have while the farmer is in the valley (people.py's BORROWED)
 // idle: frames since the game last updated each (ds_update), minute: the clock's minute when ds_guests last looked
 typedef struct { u8 *scene; void *person[DS_PEOPLE]; u32 where, frames, pending, hold; void *lent[DS_PEOPLE];
-                 u16 idle[DS_PEOPLE]; u32 minute, manual; } State;
+                 u16 idle[DS_PEOPLE]; u32 minute; u16 manual, tick; u32 kept; } State;   // tick: ds_map_frame's; kept: rounds()
 // in bed at home (special.c's special_pose, husband.c's goddess_pose): the King, and Lumina as the boy's wife (Seth,
 // 2026-12-23: she was not seen in bed: her bed picture, people.lumina_bed, was only in lumina_wife.py's scenes)
 #define spouse_ F(u32 (*)(const u8 *), 0x080A0490)
@@ -81,6 +93,7 @@ static int ds_rock_home(const u8 *g);
 static int ds_muffy_home(const u8 *g);
 static int ds_griffin_home(const u8 *g);
 static void bed_pose(void *e, int k) {
+    if (k == KEIRA_K) { set_stand(e, DS_KEIRA_BED); set_walk(e, DS_KEIRA_BED); return; }   // asleep day and night
     const u8 *g = *(const u8 **)((u8 *)e + 0x34);
     u32 bed = k == KING_K ? DS_KING_BED : k == LUMINA_K && ds_lumina_home(g) ? DS_LUMINA_BED : k == ROCK_K && ds_rock_home(g) ? DS_ROCK_BED
         : k == MUFFY_K && ds_muffy_home(g) ? DS_MUFFY_BED : k == GRIFFIN_K && ds_griffin_home(g) ? DS_GRIFFIN_BED : 0;
@@ -95,7 +108,7 @@ static void *ds_create(void *e) {
     // them only their shadow showed (Seth, 2026-12-23: Lumina at the start of a day in the house), so standing at once
     if (!*(u16 *)((u8 *)e + 0x22)) F(void (*)(void *, u32), 0x080321B0)(e, DS_ANIM + 8 * k);
     bed_pose(e, k);
-    return attach(new_(0x8C), e, 4, 27, 1, 0, 0, 0);                        // as the townspeople (special.c)
+    return attach(new_(0x8C), e, 4, 27, k == KEIRA_K ? 3 : 1, 0, 0, 0);     // as the townspeople (special.c); 3: no shadow, in her bed
 }
 // The townsperson's update (08034F00) places one by the clock only when told of more than 2 minutes at once; the game's
 // own people are kept up by their records each morning, these three are not: when the clock is in another of their
@@ -106,6 +119,7 @@ static u32 clock_now(void *e) {
     return (hour < 0 ? hour + 24 : hour) * 60 + (v >> 5 & 63);
 }
 static void ds_sync(u8 *g);
+#define rand_ F(u32 (*)(void), 0x080D11E4)
 #define ST ((State *)((DS_RECORDS + 27 * DS_PEOPLE + 3) & ~3))        // after the records and their shadow
 static void ds_update(void *e, int minutes) {
     int k = which(e);
@@ -137,8 +151,18 @@ static void ds_update(void *e, int minutes) {
     // is where the farmer is), which it missed
     if (fresh) F(void (*)(void *), 0x0801FDC0)(e);
 }
+// Carter and Flora wander about the dig site as in HMDS (Seth, 2026-12-29): FoMT's other kind of path (where's 0x1000: round and
+// round its points, a wait at each: people.py's CARTER_SITE), frame by frame, so it goes on though the clock stands still there.
+// How long a wait is, is left to chance (+0x40 counts it up): the two are never long in step
+// (only while the farmer is there, LOCATION_NOW: else it would change the game's other chances all day)
+#define ROUNDS 0x1000
+static void ds_step(void *e) {
+    int k = which(e); u16 *wait = (u16 *)((u8 *)e + 0x40);
+    if ((k == CARTER_K || k == FLORA_K) && *wait == 1 && (*(const volatile u16 *)0x020027FC & 0x3FF) == DS_DIG_SITE && (*(u16 *)((u8 *)e + 4) & 0x3FF) == DS_DIG_SITE) *wait = 2 + rand_() % DS_DIG_CHANCE;
+    F(void (*)(void *), 0x08034EB5)(e);
+}
 static const void *const ds_vtable[18] = {                               // 080E69D8 with the create and update here
-    0, 0, (void *)0x080DC9CD, (void *)0x0803240D, (void *)0x0801FDC1, (void *)0x08034E8D, (void *)0x08034EB5, (void *)0x0801FE49, (void *)0x0801FF79,
+    0, 0, (void *)0x080DC9CD, (void *)0x0803240D, (void *)0x0801FDC1, (void *)0x08034E8D, ds_step, (void *)0x0801FE49, (void *)0x0801FF79,
     (void *)0x08034EA1, (void *)0x0801FF6D, (void *)0x0803242D, ds_create, (void *)0x08034EE1, (void *)0x08034EF9, ds_update, 0, 0 };
 // --- their friendship: FoMT's own records (+8 friendship, +9 the day's talk and present and days not talked to, +10 met),
 // kept in STORE from DS_STORE ("DSPL", 3 bytes each of the hosts, the day last seen to; then "D2" and the first two
@@ -149,7 +173,6 @@ static const void *const ds_vtable[18] = {                               // 080E
 typedef struct { u8 year, season, day, weekday; } Date;                  // seasons from 0, days from 1 (husband.c)
 #define read_date F(void (*)(Date *, const u8 *), 0x0803D52C)
 #define night F(void (*)(void *, u32), 0x0809E3E8)                         // FoMT's night for a person's record
-#define rand_ F(u32 (*)(void), 0x080D11E4)
 enum { FIELDS = 3, AT = 8, LAST = DS_STORE + 4 + FIELDS * DS_HOSTS, DS_STORE2 = LAST + 2, DS_STORE3 = DS_STORE2 + 2 + FIELDS * 2 };
 #define SHADOW ((u8 *)DS_RECORDS + sizeof(Record) * DS_PEOPLE)          // what STORE held when last looked at
 // Rock's 3 (Seth, 2026-12-23) after the King's own in his STORE (DS_KING_STORE + 14: zero till then, king_love's), the King's
@@ -159,6 +182,7 @@ static int at_(int k, int j) {
     if (k == ROCK_K) return DS_KING_STORE + 14 + j;
     if (k == MUFFY_K || k == GRIFFIN_K) return DS_RESIDENTS + 2 + FIELDS * (k - MUFFY_K) + j;   // people.py's RESIDENTS_STORE
     if (k == CARTER_K || k == FLORA_K) return DS_RESIDENTS + 17 + FIELDS * (k - CARTER_K) + j;   // (past R_WED's two; zeros in every save)
+    if (k == KEIRA_K) return DS_RESIDENTS + 23 + j;                       // (then K_LOVE's 3)
     if (k == KING_K) return DS_STORE3 + 1 + j;
     if (k >= DS_HOSTS + 2) return -1;
     return k < DS_HOSTS ? DS_STORE + 4 + FIELDS * k + j : DS_STORE2 + 2 + FIELDS * (k - DS_HOSTS) + j;
@@ -248,7 +272,7 @@ static int ds_muffy_bar(const u8 *g) { return !girl(g) && ds_stays(g, STAY_BAR);
 static int ds_griffin_bar(const u8 *g) { return girl(g) && ds_stays(g, STAY_BAR); }
 static int ds_ruby_inn(const u8 *g) { return ds_stays(g, STAY_INN); }
 #define VSHADOW (RSHADOW + 2)
-_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 10 <= 0x03004FE0, "IWRAM: the records, State and shadows");
+_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 12 <= 0x03004FE0, "IWRAM: the records, State and shadows");
 _Static_assert(DS_PEOPLE <= 32, "pending: a bit each");
 static int courted(const u8 *g) { return girl(g) ? GRIFFIN_K : MUFFY_K; }
 static int res_at(int j) { return j < 2 ? R_LOVE + j : R_BITS + j - 2; }
@@ -258,6 +282,17 @@ static void res_love(u8 *g) {
     for (int j = 0; j < 4; j++)
         if (loaded) rec[j] = VSHADOW[j] = STORE(g, res_at(j));
         else if (rec[j] != VSHADOW[j]) STORE(g, res_at(j)) = VSHADOW[j] = rec[j];
+}
+// Keira's love for the boy, as those (Seth, 2026-12-29: keira.py), and her heart events: bits 0-3 how far they are, 4-7 the gem
+enum { P_LOVE = DS_RESIDENTS + 26, P_EVENTS = P_LOVE + 2 };
+_Static_assert(P_LOVE == DS_RESIDENTS + 23 + FIELDS && P_EVENTS < DS_RESIDENTS_END, "Keira's bytes");
+#define PSHADOW (VSHADOW + 4)
+static void keira_love(u8 *g) {
+    u8 *rec = RECS[KEIRA_K].b + LOVE, loaded = 0;
+    for (int j = 0; j < 2; j++) loaded |= STORE(g, P_LOVE + j) != PSHADOW[j];
+    for (int j = 0; j < 2; j++)
+        if (loaded) rec[j] = PSHADOW[j] = STORE(g, P_LOVE + j);
+        else if (rec[j] != PSHADOW[j]) STORE(g, P_LOVE + j) = PSHADOW[j] = rec[j];
 }
 static u32 res_events(const u8 *g) { return g ? STORE(g, R_SCENES) & 7 : 0; }
 static u32 res_rival(const u8 *g) { return g ? STORE(g, R_SCENES) >> 3 & 7 : 0; }
@@ -277,7 +312,7 @@ static void king_love(u8 *g) {
     for (int j = 0; j < 4; j++)
         if (loaded) rec[j] = KSHADOW[j] = STORE(g, DS_KING_STORE + kept_at[j]);
         else if (rec[j] != KSHADOW[j]) STORE(g, DS_KING_STORE + kept_at[j]) = KSHADOW[j] = rec[j];
-    rock_love(g); res_love(g);
+    rock_love(g); res_love(g); keira_love(g);
     if (chosen(g) && kbits(g, 0) == 2 && kbits(g, 1) == 0 && !STORE(g, K_DATE)) {
         Date d; read_date(&d, g + 0x10);
         u32 season = d.season, day = d.day + 7;
@@ -307,6 +342,8 @@ int ds_get_flag(const u8 *engine, u32 flag) {
     if (flag == DS_ROCK_EVENTS_FLAG) return g ? STORE(g, DS_ROCK_STORE + 2) & 7 : 0;
     if (flag == DS_ROCK_RIVAL_FLAG) return rival(g);
     if (flag == DS_RES_EVENTS_FLAG) return res_events(g);
+    if (flag == DS_KEIRA_EVENTS_FLAG) return g ? STORE(g, P_EVENTS) & 15 : 0;
+    if (flag == DS_KEIRA_GEM_FLAG) return g ? STORE(g, P_EVENTS) >> 4 : 0;
     if (flag == DS_RES_RIVAL_FLAG) return res_rival(g);
     if (flag == DS_RES_DATE_FLAG) return g && !girl(g) && res_events(g) == 3;   // bar.py's Muffy's date: the boy out of the farmhouse
     if (!chosen(g)) return -1;
@@ -332,6 +369,10 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
     if (flag == DS_SCENE_FLAG) { king_love(g); STORE(g, L_SCENE) = value; return 1; }
     if (flag == DS_ROCK_EVENTS_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~7) | (value & 7); if (value == 2) { ds_sync(g); stay(g, STAY_INN); } return 1; }   // his purple: Ruby is back
     if (flag == DS_ROCK_RIVAL_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~(7 << 3)) | (value & 7) << 3; return 1; }
+    if (flag == DS_KEIRA_EVENTS_FLAG || flag == DS_KEIRA_GEM_FLAG) {
+        ds_sync(g); int up = flag == DS_KEIRA_GEM_FLAG ? 4 : 0; u8 *b = &STORE(g, P_EVENTS);
+        *b = (*b & ~(15 << up)) | (value & 15) << up; return 1;
+    }
     if (flag == DS_RES_EVENTS_FLAG) {
         ds_sync(g); u8 *b = &STORE(g, R_SCENES); *b = (*b & ~7) | (value & 7);
         if (value == 1 || (girl(g) && value >= 3)) stay(g, STAY_BAR);    // Griffin's blue and yellow: "back to the bar"
@@ -421,7 +462,7 @@ WRAP(ds_spouse_hook, OLD_SPOUSE, 1)
 WRAP(ds_engaged_hook, OLD_ENGAGED, 0)
 static u32 today(const u8 *g) { Date d; read_date(&d, g + 0x10); return (d.year * 120 + d.season * 30 + d.day - 1) & 0xFFFF; }
 static u32 last_day(const u8 *g) { return STORE(g, LAST) | STORE(g, LAST + 1) << 8; }
-static void ds_sync(u8 *g) {
+__attribute__((optimize("O2", "no-tree-loop-distribute-patterns"))) static void ds_sync(u8 *g) {
     static const char magic[4] = "DSPL";
     int ours = 1;
     for (int j = 0; j < 4; j++) ours &= STORE(g, DS_STORE + j) == magic[j];
@@ -442,13 +483,13 @@ static void ds_sync(u8 *g) {
         for (int j = 0; j < FIELDS; j++) STORE(g, at_(KING_K, j)) = 0;
         STORE(g, DS_STORE3) = 'K';
     }
-    for (int k = 0; k < DS_PEOPLE; k++) {
-        if (at_(k, 0) < 0) continue;
-        u8 *was = SHADOW + FIELDS * k, *rec = RECS[k].b + AT, loaded = 0;
-        for (int j = 0; j < FIELDS; j++) loaded |= STORE(g, at_(k, j)) != was[j];
-        for (int j = 0; j < FIELDS; j++)
-            if (loaded) rec[j] = was[j] = STORE(g, at_(k, j));                // a save just loaded
-            else if (rec[j] != was[j]) STORE(g, at_(k, j)) = was[j] = rec[j];
+    for (int k = 0; k < DS_PEOPLE; k++) {                                // (each frame: at_ asked once each, 2026-12-29: with the
+        int at = at_(k, 0); if (at < 0) continue;                        // farm's hens about a frame was now and then too long)
+        u8 *was = SHADOW + FIELDS * k, *rec = RECS[k].b + AT, *kept = &STORE(g, at); int by = &STORE(g, at + 1) - kept;
+        if (kept[0] != was[0] || kept[by] != was[1] || kept[2 * by] != was[2])   // a save just loaded
+            for (int j = 0; j < FIELDS; j++) rec[j] = was[j] = kept[by * j];
+        else if (rec[0] != was[0] || rec[1] != was[1] || rec[2] != was[2])
+            for (int j = 0; j < FIELDS; j++) kept[by * j] = was[j] = rec[j];
     }
     king_love(g);
     u32 t = today(g), days = (t - last_day(g)) & 0xFFFF;
@@ -519,8 +560,8 @@ void ds_carter_update(void *e, int minutes) {
     F(void (*)(void *, int), OLD_CARTER)(e, minutes);
 }
 enum { FARMHOUSE = 29 };
-enum { IDLE = 240 };                                                     // frames: some game minutes unseen to
-static void ds_guests(u8 *m, u8 *g) {
+enum { TURNS = 4, IDLE = 240 };                                                     // frames: some game minutes unseen to
+__attribute__((optimize("O2", "no-tree-loop-distribute-patterns"))) static void ds_guests(u8 *m, u8 *g) {
     State *s = ST; u8 *scene = s->scene;
     if (!scene || *(u8 **)(scene + 4) != m || *(u8 **)(scene + 0x1038) != g) return;   // not the scene they were made in
     u32 where = *(u32 *)m; int settle = 0;
@@ -562,7 +603,7 @@ static void ds_guests(u8 *m, u8 *g) {
     for (int k = 0; k < DS_PEOPLE; k++) {
         void *p = s->person[k];
         if (!p || ((void **)(scene + 8))[ds_place[k]] != p) { s->idle[k] = 0; continue; }
-        if (s->idle[k] < IDLE) { s->idle[k]++; continue; }
+        if (s->idle[k] < IDLE) { s->idle[k] += s->frames < SWAP_OUT ? 1 : TURNS; continue; }
         if (minute != s->minute && !s->hold) { s->manual = 1; ds_update(p, 1); s->manual = 0; }
     }
     s->minute = minute;
@@ -570,7 +611,16 @@ static void ds_guests(u8 *m, u8 *g) {
 // Each frame of a map (basement.c's frame_hook, through the maps' vtable): what talking to them changed goes into STORE
 void ds_map_frame(u8 *m) {
     u8 *g = *(u8 **)(m + 0x94);
-    if (g) { ds_sync(g); ds_guests(m, g); }
+    if (g) {
+        // each every fourth frame, in turn (2026-12-29: every frame they took 7% of it, and with the farm's hens about one was now
+        // and then too long: Seth); the guests every frame as the farmer comes to a place. Who asks for a record has ds_sync anyway
+        State *s = ST; u32 turn = s->tick++ % TURNS;
+        if (turn == 0) ds_sync(g);
+        int came = *(u32 *)m != s->where || s->frames < SWAP_OUT;
+        if (turn == 2 || came) ds_guests(m, g);
+        // basement.c's frame_hook: the game's own, then special.c's like of ds_sync and the cellar's stands: a turn too
+        if (turn != 1 && !came) { F(void (*)(void *), 0x080A64B8)(m); return; }
+    }
     F(void (*)(void *), OLD_MAP_FRAME)(m);
 }
 // The birthday of a person (0809FE74, Func07E's: season | day - 1 << 2, as the date's byte 0x11): ours for places DS_FIRST on;
@@ -628,6 +678,7 @@ void *ds_love_res(const u8 *people, u32 who) {
     u8 *g = (u8 *)people - 0x1CD4; int k;
     if (who - DS_MUFFY_FACE < DS_MUFFY_FACES) k = MUFFY_K;
     else if (who - DS_GRIFFIN_FACE < DS_GRIFFIN_FACES) k = GRIFFIN_K;
+    else if (who - DS_KEIRA_FACE < DS_KEIRA_FACES) k = KEIRA_K;
     else return 0;
     if ((k == GRIFFIN_K) != girl(g)) return 0;
     ds_sync(g);
@@ -659,12 +710,20 @@ __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_friend_hook\nds_friend
         "3: ldr r3, =ds_friend\n bx r3\n"
         "1: ldr r3, =" STR(OLD_FRIEND) "\n bx r3\n.ltorg\n");
 
+// One of the two in the dig site when the scene ended (the rucksack was opened) and no time has gone by since: FoMT keeps in the
+// record where one is and how far on the path (08034DB0), and goes on from there
+static int rounds(const u8 *g, int k) {
+    return (k == CARTER_K || k == FLORA_K) && ST->kept == *(const u32 *)(g + 0x10) && (*(const u16 *)RECS[k].b & 0x3FF) == DS_DIG_SITE;
+}
 static void *make_one(u8 *scene, u8 *game, int k) {
-    Record *r = &RECS[k];
+    Record *r = &RECS[k]; int on = rounds(game, k);
+    if (!on)
     for (int i = 0; i < 24; i++) if ((i < AT || i >= AT + FIELDS) && (i < LOVE || i >= LOVE + 4)) r->b[i] = 0;   // where they are
                                                                                   // comes from the clock; friendship and love are kept
     u32 *e = new_(0x48);
-    plan_day(r, &ds_routines[k], game);
+    // +0x12: the picture one stopped by a script has, 0xFFFF: not stopped (08034CEC). 0 had them all stopped till the game let everyone
+    // go, which it does not after the rucksack from the Start menu: they stood still on the road (2026-12-29)
+    if (!on) { r->b[0x12] = r->b[0x13] = 0xFF; plan_day(r, &ds_routines[k], game); }
     person_init(e, scene, r, game, &ds_routines[k], DS_ANIM + 8 * k, DS_ANIM + 8 * k + 4, ds_talk[k]);
     e[5] = (u32)ds_vtable;
     return e;
@@ -688,14 +747,34 @@ void *ds_make(u8 *scene, u32 place) {
             void **slot = (void **)(scene + 8) + ds_place[i];
             if ((LOCATION_NOW & 0x3FF) >= DS_FIRST_PLACE && !(i == ROCK_K && ds_rock_home(game)) && *slot && *slot != s->person[i]) {
                 s->lent[i] = *slot; *slot = s->person[i];
+                // and put by the clock once the scene is up: where the clock stands still nothing else did it (Carter and Flora gone
+                // from the dig site after the rucksack from the Start menu, which makes the scene anew: Seth, 2026-12-29)
+                if (!rounds(game, i)) s->pending |= 1u << i;
             }
             continue;
         }
         if (ds_place[i] != place) continue;
         s->person[i] = make_one(scene, game, i);
+        if (due_here(s->person[i], i, LOCATION_NOW & 0x3FF)) s->pending |= 1u << i;   // as those above (Lumina gone from her room)
         if (i != host) F(void (*)(void *), 0x0801FDC0)(s->person[i]);       // as the game does the host (0801B47A)
     }
     return s->person[host];
+}
+// The scene's end (its vtable's +8; the map's scene ends for each screen of the bag or the farm, and is made anew after it):
+// the game deletes who is in its places; the guests who are not, and its own people lent out, are ours to delete. (Till
+// 2026-12-29 nobody did: 13 people of 88 bytes were lost each time, and the 14th screen in a sitting hung the game.)
+void ds_end(u8 *scene, int how) {
+    State *s = ST; void **slot = (void **)(scene + 8); u8 *g = *(u8 **)(scene + 0x1038);
+    if (s->scene == scene) {
+        if (g && g == NOW_GAME) ds_sync(g);                                // what changed in its last frames
+        for (int i = 0; i < 2 * DS_PEOPLE; i++) {
+            void **at = i < DS_PEOPLE ? &s->person[i] : &s->lent[i - DS_PEOPLE], *e = *at; *at = 0;
+            for (int j = 0; e && j < 100; j++) if (slot[j] == e) e = 0;
+            if (e) (*(void (***)(void *, int))((u8 *)e + 0x14))[2](e, 3);
+        }
+        s->scene = 0; s->kept = g && g == NOW_GAME ? *(u32 *)(g + 0x10) : 0;
+    }
+    F(void (*)(u8 *, int), OLD_SCENE_END)(scene, how);
 }
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_people_hook\nds_people_hook:\n"
         " adds r0, r6, #0\n mov r1, sl\n bl ds_make\n cmp r0, #0\n beq 1f\n ldr r3, =0x0801B463\n bx r3\n"

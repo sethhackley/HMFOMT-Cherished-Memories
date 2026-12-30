@@ -10,7 +10,7 @@ import re, struct
 from . import nds
 
 TABLE, PEOPLE = 0x0219B7F0, 138                      # the table: a row of PEOPLE bytes per item
-COLUMN = {"Lumina": 5, "Romana": 3, "Sebastian": 4, "Daryl": 20, "Leia": 47, "Carter": 11, "Flora": 12}  # (HMDS's own person numbers 7, 5, 6, 22, 49: 020B621C)
+COLUMN = {"Lumina": 5, "Romana": 3, "Sebastian": 4, "Daryl": 20, "Leia": 47, "Carter": 11, "Flora": 12, "Keira": 51}  # (HMDS's own person numbers 7, 5, 6, 22, 49: 020B621C)
 JEWELLERY, BEAUTY, PERFUME = 10, 11, 12             # 020B6960's own rule, before the table
 RULE = {"Bracelet": JEWELLERY, "Choker": JEWELLERY, "Earrings": JEWELLERY, "Brooch": JEWELLERY,
         "Dress": BEAUTY, "Facial Pack": BEAUTY, "Skin Lotion": BEAUTY, "Sun Block": BEAUTY, "Perfume": PERFUME}

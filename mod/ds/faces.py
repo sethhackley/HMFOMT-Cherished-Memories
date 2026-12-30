@@ -1,6 +1,6 @@
 """Harvest Moon DS's portraits (console/face.bin), worked out 2026-12-19. The file: u32 offsets of 90 sections, one a
 character. A section: 32 colours (two 16-colour palettes), then 18 u32 file offsets: 6 expressions, each (tiles, cells,
-end). Tiles: LZ77 (type 0x10), 4bpp, 1D. Cells: u32 size, u16 cell count, u16 a cell's bytes, then each cell a u16 count
+end). Tiles: LZ77 (type 0x10), 4bpp, 1D. Cells: u32 size, a u16 offset (from there) for each, then each cell a u16 count
 and that many sprites (OAM attr0, attr1, attr2: attr2's low 10 bits the first tile, its top 4 bits the palette; tiles counted in 128 bytes, the DS's 1D mapping of 128K)."""
 import struct
 from . import nds, lz
@@ -20,10 +20,10 @@ def section(k):
 
 
 def cells(b, at):
-    n, size = struct.unpack_from("<2H", b, at + 4); out = []; p = at + 8
-    for _ in range(n):
-        c = struct.unpack_from("<H", b, p)[0]
-        out.append([struct.unpack_from("<3H", b, p + 2 + 6 * j) for j in range(c)]); p += size
+    first = struct.unpack_from("<H", b, at + 4)[0]; out = []
+    for off in struct.unpack_from(f"<{first // 2}H", b, at + 4):
+        p = at + 4 + off; c = struct.unpack_from("<H", b, p)[0]
+        out.append([struct.unpack_from("<3H", b, p + 2 + 6 * j) for j in range(c)])
     return out
 
 

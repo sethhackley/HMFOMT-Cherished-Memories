@@ -41,9 +41,21 @@ def blocks():
     return b, out
 
 
+HENS_ROW = 0x677810                              # FoMT's hens' 16 colours, the same for chicks and eggs
+
+
+def in_hens(colours):
+    """each of 16 colours (15 bits) as a number of the nearest in FoMT's hens' row, and that row: the game keeps one row for all
+    of the coop's, on the floor and about, whoever came last bringing it, so a duck's own took the red out of the hens' combs
+    (Seth, 2026-12-29); HMDS's are close to them, the bill a little yellower"""
+    row = (places.ROOT / "roms/fomt.gba").read_bytes()[HENS_ROW:][:32]; assert row[:8].hex() == "e0031f00af2d320a", row.hex()
+    rgb = lambda b: [(c & 31, c >> 5 & 31, c >> 10 & 31) for c in struct.unpack("<16H", b)]; have = rgb(row)
+    return [0] + [min(range(1, 16), key=lambda n: sum(w * (a - b) ** 2 for w, a, b in zip((2, 4, 1), have[n], c))) for c in rgb(colours)[1:]], row
+
+
 def pictures(first, facing):
     """(animations: steps of (frame, frames shown), frames: (objects, tiles), colours): as people.pictures, from frame first"""
-    b, bl = blocks(); anims, tiles, at = [], [], {}
+    b, bl = blocks(); anims, tiles, at = [], [], {}; as_, row = in_hens(b[len(b) + 32 * COLOURS:][:32])
     for k, base in ANIMS:
         for f in range(4):
             steps = []
@@ -58,12 +70,12 @@ def pictures(first, facing):
                     top = y1 + 1 - h; assert left <= x0 and x1 < left + w and top <= y0
                     pic = bytearray(w * h // 2)
                     for (x, y), v in px.items():
-                        x -= left; y -= top; pic[32 * ((y // 8) * (w // 8) + x // 8) + (y % 8) * 4 + (x % 8) // 2] |= (v & 15) << 4 * (x & 1)
+                        x -= left; y -= top; pic[32 * ((y // 8) * (w // 8) + x // 8) + (y % 8) * 4 + (x % 8) // 2] |= as_[v & 15] << 4 * (x & 1)
                     shape, size = {(16, 16): (0, 1), (16, 32): (2, 2), (32, 16): (1, 2), (32, 32): (0, 2)}[w, h]
                     tiles.append(([(shape << 14 | top & 255, size << 14 | left & 511, 0)], [bytes(pic[i:i + 32]) for i in range(0, len(pic), 32)]))
                 steps.append((at[k, cell], shown))
             anims.append(steps)
-    return anims, tiles, bytes(b[len(b) + 32 * COLOURS:][:32])
+    return anims, tiles, row
 
 
 # --- the counter (FoMT's 466: Lillia's) and the morning an egg hatches (984). HMDS's lines (937, 939) where it has them
@@ -171,16 +183,14 @@ def icons(rom):
         pack[3].extend(tiles[i:i + 32] for i in range(0, 128, 32)); pack[4].append(palette); return len(pack[1]) - 1
     out = {}
     ds = lambda i: (item[160 * i:][:128], item[160 * i + 128:][:32])
-    # the eggs on the coop's floor share one row of colours, the last one's: the hen's (its picture's 0, 4, 8, 10, 12, 14) with the
-    # duck's 1-6 in places it leaves free, for both (Seth, 2026-12-28: a duck's lay there grey and red beside a hen's)
-    at_ = (0, 1, 3, 5, 6, 7, 9); hens = b"".join(pack[3][frame(125)[3]:][:4]); assert not {n for b in hens for n in (b & 15, b >> 4)} & set(at_[1:])
-    both = list(struct.unpack("<16H", pack[4][frame(125)[5]]))
-    for a, c in zip(at_[1:], struct.unpack("<7H", ds(422)[1][:14])[1:]): both[a] = c
-    both = struct.pack("<16H", *both); k = step(125)[0]; pack[1][k] = struct.pack("<8H", *frame(125)[:5], len(pack[4]), *frame(125)[6:]); pack[4].append(both)
+    # the eggs lying about and the hens share one row of colours, the last one's to come (FoMT's are the same): so a duck's egg is
+    # drawn in the hens' own, each of its colours by the nearest there (in_hens; till 2026-12-29 both eggs had a row with the duck's
+    # colours in it, which took the red out of the hens' combs: Seth)
+    at_, hens = in_hens(ds(422)[1]); assert hens == pack[4][frame(125)[5]] and len(set(at_[:7])) == 7, at_
     for i, k in enumerate(EGG_ICONS):
         tiles, own_ = ds(422 + i); assert own_[2:14] == ds(422)[1][2:14] and max(max(b & 15, b >> 4) for b in tiles) <= 6
         tiles = bytes(at_[b & 15] | at_[b >> 4] << 4 for b in tiles)
-        n, at = struct.unpack("<HH", pack[0][k]); pack[6][at] = struct.pack("<HH", picture(125, tiles, both), step(k)[1]); out[EGG + i] = k
+        n, at = struct.unpack("<HH", pack[0][k]); pack[6][at] = struct.pack("<HH", picture(125, tiles, hens), step(k)[1]); out[EGG + i] = k
     egg = colours(ds(423)[1])[:7]; cap = colours(ds(431)[1])
     own = lambda k: (b"".join(pack[3][frame(k)[3]:][:4]), colours(pack[4][frame(k)[5]]))
     def add(food, like, tiles, palette):

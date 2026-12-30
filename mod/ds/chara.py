@@ -69,7 +69,7 @@ def blocks(name="chara/character.bin"):
 def cell_pixels(b, block, c, size=64):
     """{(x, y): palette index} of cell c of a block, drawn around (size/2, size - 8)"""
     _, cells, _, (t, _) = block; px = {}
-    for a0, a1, a2 in cells[c]:
+    for a0, a1, a2 in reversed(cells[c]):                                         # the first of its parts is drawn over the others
         w, h = SHAPES[a0 >> 14][a1 >> 14]
         y = (a0 & 255) - (256 if a0 & 128 else 0); x = (a1 & 511) - (512 if a1 & 256 else 0)
         hf, vf = a1 >> 12 & 1, a1 >> 13 & 1; tile = a2 & 1023
