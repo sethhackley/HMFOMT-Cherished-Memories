@@ -41,7 +41,11 @@ typedef struct { u8 b[24]; } Record;
 void ds_anim(u32 *out, u32 k) { out[0] = (u32)&ds_steps[2 * ds_step_at[k]]; *(u16 *)(out + 1) = ds_step_count[k]; }
 void ds_frame(u32 *out, u32 sprite, u32 k) {
     int swing = k >= DS_FRAMES - SWING_FRAMES;                             // the farmer with the Legendary Sword (sword_swing.py): the
-    if (swing) ((void (*)(u32 *, u32, u32))(OLD_FRAME))(out, sprite, 567); // colours of FoMT's charged swing, in the clothes worn
+    if (swing) {                                                           // colours of FoMT's charged swing, in the clothes worn
+        ((void (*)(u32 *, u32, u32))(OLD_FRAME))(out, sprite, 567);
+        u8 *farmer = *(u8 *const *)0x02002EC8;                             // the blade's: FoMT paints the tool's picture's over the second row right
+        if ((u32)farmer >> 24 == 2) *(u16 *)(farmer + 0x7C) = *(const u16 *)(*(const u32 *)0x0800DB5C + 12 * SWORD + 4);  // after this (0802B872) if told here, as a real swing tells it at each
+    }                                                                      // picture; in a scene nobody does, and the blade was black (Seth, 2026-12-29)
     out[0] = (u32)&ds_parts[4 * ds_part_at[k]]; *(u16 *)(out + 1) = ds_part_at[k + 1] - ds_part_at[k];
     out[2] = (u32)&ds_tiles[ds_tile_at[k]]; *(u16 *)(out + 3) = 4 * (ds_tile_at[k + 1] - ds_tile_at[k]);
     if (!swing) { out[4] = (u32)ds_pals[ds_owner[k]]; *(u16 *)(out + 5) = 32; }

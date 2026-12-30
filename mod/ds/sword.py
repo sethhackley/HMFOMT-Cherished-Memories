@@ -14,9 +14,13 @@ ADD = {0xB5B0: "502e01dd", 0xFED2: "502e01dd"}   # cmp r6, #80 / ble: put in the
 USES, USES_REF, UNKNOWN = 0x2C9DC, 0x2C9D8, 0x0802CC8A      # what each tool does (81 of code), as the sickle's; an unknown one
 PLACE = 14                                       # HMDS's feet of what lies at (128, 122): FoMT's animations stand on them
 AT = (128, 122)
-FLAG = 11                                        # mine.c's (mine.FLAG +): 0 not good enough, 1 it is the farmer's, 2 no room, 3 has it; set: given
+FLAG = 11                                        # mine.c's (mine.FLAG +): 0 not good enough, 1 it is the farmer's, 2 and it goes to the Tool
+                                                 # Box (no room), 3 has it, 4 no room there either; set: given
 WORDS = b"With it you will be able\nto face the dark creatures\nof the mines.\x05"      # (HMDS's own second page, "to cultivate new land", is for
                                                  # its farm's cursed ground, which FoMT has not: ours)
+
+# with a full Rucksack (Seth, 2026-12-29: HMDS sends one away without it): ours
+BOXED = b"Your Rucksack is full, so\nthe sword was sent to your\nTool Box at home.\x05"
 
 
 def picture():
@@ -67,7 +71,7 @@ def scene(here, out, floor, thing, flag):
     thing: (entity, standing animation) that shows it; flag: mine.FLAG + FLAG"""
     from . import people
     s = [t for t in bar.HMDS.strings(SCRIPT)]; s[5] = s[5].split(b"\x0c")[0]
-    c = {f"SWORD_{n}": people.fomt_text(s, [n]) for n in (0, 1, 4, 5, 6, 7)}; c["SWORD_WORDS"] = people.fomt_text(s, [WORDS])
+    c = {f"SWORD_{n}": people.fomt_text(s, [n]) for n in (0, 1, 4, 5, 6, 7)}; c["SWORD_WORDS"], c["SWORD_BOXED"] = people.fomt_text(s, [WORDS]), people.fomt_text(s, [BOXED])
     c["TAKE"], c["LEAVE"] = "Take the Legendary Sword.", "Don't take it."; assert max(len(c["TAKE"]), len(c["LEAVE"])) <= bar.CHOICE_MAX
     consts = "".join(f'const {k} = "{v}"\n' for k, v in c.items()) + "var var_7, var_8, var_9\n"
     say = lambda *ns: "TalkOpen()\n" + "".join(f"TalkMessage(SWORD_{n})\n" for n in ns) + "TalkClose()\n"
@@ -80,8 +84,8 @@ def scene(here, out, floor, thing, flag):
     fly = "".join(put(*p) + "Proc037(1)\n" for p in path) + "Proc037(30)\n"
     before = (f"var_7 = Func03E({flag})\n" + lumina.EVENT("") + f"SetEntityPosition(0, {here[1]}, {here[2]}, {UP})\nSetEntityFacing(0, {UP})\nProc037({rock.SWAPPED})\n"
               + lumina.AGAIN("") + f"if var_7 != 3\n{{\n{put(x, y)}SetEntityFacing({e}, {DOWN})\nSetEntityAnim({e}, {anim})\n}}\nProc037(2)\n")
-    given = (f"PlaySong(0, 189)\nProc037(60)\n{fly}Proc00F({e})\n" + say(5, "WORDS") + f"SetEntityFacing(0, {DOWN})\nPlaySong(0, 216)\nSetEntityAnim(0, 66)\n"
-             + put("GetEntityX(0)", "GetEntityY(0) - 26") + f"SetEntityAnim({e}, {anim})\n" + "Proc037(90)\n" + f"Proc03F({flag}, 1)\nProc00F({e})\nSetEntityAnim(0, {rock.FARMER[1]})\nProc037(30)\n")
+    given = (f"PlaySong(0, 189)\nProc037(60)\n{fly}Proc00F({e})\n" + say(5, "WORDS") + f"SetEntityFacing(0, {DOWN})\nPlaySong(0, 191)\nSetEntityAnim(0, 66)\n"
+             + put("GetEntityX(0)", "GetEntityY(0) - 26") + f"SetEntityAnim({e}, {anim})\n" + "Proc037(90)\n" + f"Proc03F({flag}, 1)\nProc00F({e})\nSetEntityAnim(0, {rock.FARMER[1]})\nProc037(30)\nif var_7 == 2\n{{\n{say('BOXED')}}}\n")
     refused = f"{walk(150)}PlaySong(0, 205)\n" + flash(1, 5) + f"Proc00A(0, 168, 5)\nProc00C(0)\n{say(4)}"
     away = lambda to: f"Proc016({to[0]}, {to[1]}, {to[2]})\nSetEntityPosition(0, {to[1]}, {to[2]}, {DOWN})\n"
     after = f"""Proc037(30)
@@ -106,7 +110,7 @@ else if var_7 == 0
 {{
 {refused}var_9 = 1
 }}
-else if var_7 == 2
+else if var_7 == 4
 {{
 {say(6)}}}
 else

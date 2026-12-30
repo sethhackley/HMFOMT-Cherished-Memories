@@ -239,21 +239,24 @@ THERE = {0xF084: 0x7848, 0xF1CA: 0x7890, 0xF21C: 0x78A0, 0xF2A4: 0x78A8}
 THERE_AT = 0xC9D0                                # after the ways: each one's ldrb, then: 171: cmp r0, #170; else cmp r0, #LAST
 KITCHEN = (0x96A02, 0x96FE6, 0x9703A, 0x970BA, 0x97142, 0x97194, 0x97200, 0x97258)   # its numbers after 171 are goods: a duck's egg cooks as a hen's
 # --- the quack: HMDS's DUCK_CACKLE (its sound_data.sadl's 179; a duckling's is FoMT's chick's: HMDS has none of its own)
-SONGS, SONG_COUNT, QUACK = 0x0813ABF0, 211, 211
-QUACK_WAVE, WAVES = 20, 47                       # bank 47's program 43 plays this one of wave archive 47
+# and two for the rock piles (rocks.py): the DS's SHAKI_N (204: a blade's ring) and FANFARE (197). FoMT's own numbers from 132 on are
+# not the DS's (its 204 and 197 are hens: Seth heard them, 2026-12-29): compare the recordings before a number is taken over
+SONGS, SONG_COUNT, QUACK, RING, FANFARE = 0x0813ABF0, 211, 211, 212, 213
+WAVES = 47                                       # the DS's archive of recordings; ours: {song: (recording, ticks it lasts, 32 a second)}
+OURS = {QUACK: (20, 24), RING: (53, 42), FANFARE: (24, 144)}
 MIX = 13379                                      # FoMT mixes at this rate, and plays its hen's recording as it is
 IMA = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253,
        279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026,
        4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767]
 
 
-def recording():
-    """(rate, samples of 16 bits) of the DS's quack (IMA ADPCM, not looped)"""
+def recording(wave):
+    """(rate, samples of 16 bits) of one of the DS's sounds (IMA ADPCM, not looped)"""
     s = nds.files()["sound/sound_data.sdat"]; u = lambda b, o: struct.unpack_from("<I", b, o)[0]
     info, fat = u(s, 0x18), u(s, 0x20); waves = info + u(s, info + 8 + 12)
     entry = fat + 12 + 16 * (u(s, info + u(s, waves + 4 + 4 * WAVES)) & 0xFFFFFF); arc = s[u(s, entry):][:u(s, entry + 4)]
-    at = u(arc, 0x3C + 4 * QUACK_WAVE); kind, loop, rate, _, first, rest = struct.unpack_from("<BBHHHI", arc, at)
-    data = arc[at + 12:][:4 * (first + rest)]; assert arc[:4] == b"SWAR" and (kind, loop, rate) == (2, 0, 16000) and len(data) == 5940, (kind, loop, rate, len(data))
+    at = u(arc, 0x3C + 4 * wave); kind, loop, rate, _, first, rest = struct.unpack_from("<BBHHHI", arc, at)
+    data = arc[at + 12:][:4 * (first + rest)]; assert arc[:4] == b"SWAR" and (kind, loop, rate) == (2, 0, 16000), (kind, loop, rate)
     v, i = struct.unpack_from("<hH", data); out = []
     for b in data[4:]:
         for n in (b & 15, b >> 4):
@@ -262,10 +265,10 @@ def recording():
     return rate, out
 
 
-def quack():
-    """the recording at FoMT's rate, 8 bits a sample"""
+def resampled(wave):
+    """a recording at FoMT's rate, 8 bits a sample"""
     from math import ceil, cos, floor, pi, sin
-    rate, pcm = recording(); ratio, cut, reach = rate / MIX, MIX / rate * 0.95, 16; out = []
+    rate, pcm = recording(wave); ratio, cut, reach = rate / MIX, MIX / rate * 0.95, 16; out = []
     for k in range(int(len(pcm) / ratio)):
         x = k * ratio; total = 0.0
         for j in range(max(0, ceil(x - reach)), min(len(pcm), floor(x + reach) + 1)):
@@ -275,14 +278,17 @@ def quack():
 
 
 def sounds(rom, space):
-    """FoMT's table of songs moved, with the quack after them: one recording, one voice, one track, as its hen's (166)"""
-    wave = quack(); at = space.put(struct.pack("<4I", 0, MIX * 1024, 0, len(wave)) + wave + bytes(1))
-    voice = space.put(struct.pack("<4BI4B", 8, 60, 0, 0, at, 255, 0, 255, 0))
-    track = space.put(bytes.fromhex("bc00 bb28 bd00 be7f c040 e73c7f 98 b1"))      # as loud as the hens; 24 ticks of 32 in a second
-    song = space.put(struct.pack("<4B2I", 1, 0, 64, 128, voice, track))
+    """FoMT's table of songs moved, with ours after them: each one recording, one voice, one track, as its hen's (166)"""
     o = SONGS - 0x08000000; hens = struct.unpack_from("<I", rom, o + 8 * 166)[0] - 0x08000000
-    assert bytes(rom[hens:hens + 4]) == bytes((1, 0, 64, 128)) and SONG_COUNT == QUACK
-    table = space.put(bytes(rom[o:o + 8 * SONG_COUNT]) + struct.pack("<I", song) + bytes(rom[o + 8 * 166 + 4:][:4]))
+    assert bytes(rom[hens:hens + 4]) == bytes((1, 0, 64, 128)) and list(OURS) == [SONG_COUNT + i for i in range(len(OURS))]
+    rows = bytes(rom[o:o + 8 * SONG_COUNT])
+    for wave, ticks in OURS.values():
+        wave = resampled(wave); at = space.put(struct.pack("<4I", 0, MIX * 1024, 0, len(wave)) + wave + bytes(1))
+        voice = space.put(struct.pack("<4BI4B", 8, 60, 0, 0, at, 255, 0, 255, 0))
+        note = {24: "e73c7f 98", 42: "ed3c7f 9e", 144: "cf3c7f b0 a0"}[ticks]      # as loud as the hens; the longest: held, 96 + 48
+        track = space.put(bytes.fromhex(f"bc00 bb28 bd00 be7f c040 {note} b1"))
+        rows += struct.pack("<I", space.put(struct.pack("<4B2I", 1, 0, 64, 128, voice, track))) + bytes(rom[o + 8 * 166 + 4:][:4])
+    table = space.put(rows)
     refs = [a for a in range(0, 0xE4000, 4) if places.u32(rom, a) == SONGS]; assert len(refs) == 11, [hex(a) for a in refs]
     for a in refs: struct.pack_into("<I", rom, a, table)
 

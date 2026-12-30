@@ -7,7 +7,7 @@ mine's locations (52-307), so FoMT's own engine digs, breaks, saves and redraws 
 FoMT's sizes, with the DS game's own rocks, holes and stairs (its stamps) in the place of FoMT's.
 """
 import struct, subprocess
-from . import dark, maps, places, savetail, sword, trail, valley
+from . import dark, maps, places, rocks, savetail, sword, trail, valley
 
 FLOORS = (10, 255, 999, 9999)
 CHAMBERS = (0, 25, 30, 0)                        # each mine's floor with a chamber behind its wall (Seth, 2026-12-29; HMDS: the last ones,
@@ -15,7 +15,8 @@ KEIRA_LEVEL = 249                                # 255 and 999); FoMT's level fo
 AT = savetail.SIZE + 0x600                       # asm/mine.c's bytes in the save's tail (the ducks' are at +0x400)
 FLAG = 2200                                      # mine.c's script flags: +0 which mine one is in (0: none), +1 its depth, +2 how many are
                                                  # open, +3 how many floors the next way down goes, +4-7 the deepest been to in each,
-                                                 # +11 the sword (sword.FLAG), +12 the way to this mine's chamber is open
+                                                 # +11 the sword (sword.FLAG), +12 the way to this mine's chamber is open,
+                                                 # +13 the rock piles (rocks.FLAG)
 CAVE = 7                                         # HMDS's map outdoors with the cave door (its cells DOOR)
 DOOR = [(79, 14), (80, 14)]
 # FoMT's floors: 0 the first (30x26, 13x6 cells), 1 every fifth (60x70, 28x28), 2 every third (30x42, 13x14), 3 the rest (as 0)
@@ -273,6 +274,7 @@ def set_door():
 
 
 set_door()
+rocks.set_ways()
 
 
 def last_mine(k): return 2 + (k - LASTS) // 2 if LASTS <= k < ROOMS else None
@@ -331,6 +333,7 @@ def add_mine(rom, b):
     b.place([records[LASTS + n] for n in range(4)], LIKE)
     for n, here in enumerate((SWORD_ROOM, KEIRA_ROOM)): assert b.place([records[ROOMS + n]] * 2, LIKE) == here
     at = places.FIRST_MAP + 4 * (first - places.FIRST_PLACE); MADE["maps"] = at
+    rocks.add(b)
     b.extra.append(install)
 
 
@@ -353,15 +356,15 @@ BY = {"mine_cell": 3, "mine_item": 3, "mine_map_hook": 1, "mine_at": 3, "mine_gi
 
 
 def install(rom, space):
-    from . import people
-    d = places.ROOT / "build/obj"; old = {"OLD_LOCATION": places.u32(rom, 0x3A90C), "OLD_SCENE_END": places.u32(rom, people.SCENE_END)}; assert old["OLD_LOCATION"] & 1
+    from . import patches, people
+    d = places.ROOT / "build/obj"; art = rocks.defines(space); old = {"OLD_LOCATION": places.u32(rom, 0x3A90C), "OLD_SCENE_END": places.u32(rom, people.SCENE_END), "OLD_OVERLAY": places.u32(rom, patches.OVERLAY_SLOT)}; assert old["OLD_OVERLAY"] & 1; assert old["OLD_LOCATION"] & 1
     for name, at in (("OLD_GET", people.GET_FLAG), ("OLD_SET", people.SET_FLAG)):
         assert struct.unpack_from("<HH", rom, at) == (0x4B00, 0x4718), hex(at); old[name] = places.u32(rom, at + 4)
     words = space.put(b"".join(struct.pack("<6H", *w) for floor in MADE["words"] for w in floor), 4); at = MADE["maps"]
     site = space.put(b"".join(struct.pack("<6H", *w) for m in MADE["site"] for w in m[:2]), 4); odds = space.put(finds(), 4); darks = space.put(dark.rows(), 4)
     run = lambda *a: subprocess.run(["distrobox", "enter", "fomt-dev", "--", *map(str, a)], check=True, capture_output=True, text=True).stdout
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
-    run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-fno-tree-loop-distribute-patterns", "-nostdlib", *(f"-D{k}={v:#x}" for k, v in old.items()),
+    run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-fno-tree-loop-distribute-patterns", "-nostdlib", *(f"-D{k}={v:#x}" for k, v in old.items()), *art,
         f"-DMINE_AT={AT:#x}", f"-DDARK_AT={AT + 0x20:#x}", f"-DDARK_ANIM={people.DARK_ANIM}", f"-DMINE_FLAG={FLAG}", f"-DHUB_LOCATION={HUB_LOCATION}", f"-DHOLE_SCRIPT={MADE['hole']}", "-DMINE_FLOORS=" + ",".join(map(str, FLOORS)), "-DCHAMBERS=" + ",".join(map(str, CHAMBERS)), f"-DKEIRA_LEVEL={KEIRA_LEVEL}",
         "-DMINE_MAPS=" + ",".join(str(at + 4 + i) for i in range(4)), "-DLAST_MAPS=" + ",".join(str(at + 12 + i) for i in range(4)), "-DPASS_SCRIPTS=" + ",".join(map(str, MADE["pass"])), f"-DSWORD_ROOM={SWORD_ROOM}", f"-DKEIRA_ROOM={KEIRA_ROOM}",
         "-DHUB_MAPS=" + ",".join(map(str, [*range(at, at + 4), at + 8])), f"-Wl,--defsym=mine_words={words:#x},--defsym=site_words={site:#x},--defsym=dark_rows={darks:#x},--defsym=site_odds={odds:#x}",
@@ -372,7 +375,7 @@ def install(rom, space):
     for a, (name, was) in JUMPS.items():
         assert rom[a:a + 8].hex() == was, (hex(a), rom[a:a + 8].hex()); struct.pack_into("<HHI", rom, a, 0x4800 | BY.get(name, 0) << 8, 0x4700 | BY.get(name, 0) << 3, sym[name] | 1)
     assert rom[0x1846E:0x1847A].hex() == "4869c269081c291cbbf04dfa"; struct.pack_into("<3HI", rom, 0x1846E, 0x4B01, 0x4718, 0x46C0, sym["dark_draw_hook"] | 1)
-    struct.pack_into("<I", rom, people.SCENE_END, sym["dark_end"] | 1)
+    struct.pack_into("<I", rom, people.SCENE_END, sym["dark_end"] | 1); struct.pack_into("<I", rom, patches.OVERLAY_SLOT, sym["rocks_overlay"] | 1)
     for a, (name, was) in LONG.items():          # push {r4} / ldr r4, [pc, #8] / mov r12, r4 / pop {r4} / bx r12 / nop / .word (as savetail.py's)
         assert rom[a:a + 16].hex() == was, (hex(a), rom[a:a + 16].hex()); struct.pack_into("<6HI", rom, a, 0xB410, 0x4C02, 0x46A4, 0xBC10, 0x4760, 0x46C0, sym[name] | 1)
     struct.pack_into("<I", rom, 0x3A90C, sym["mine_hub_hook"] | 1)

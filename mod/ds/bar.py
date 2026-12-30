@@ -490,7 +490,7 @@ def add(b, face, title, place):
     road = [scene("griffin3", face, title, place, f"{g(3)} && {SUNNY} && {not_on(WEDNESDAY)} && {hours(12, 0, 15)}", ("Muffy", "Rock", "Lumina")),
             scene("rival1", face, title, place, f"{together(1)} && {not_on(WEDNESDAY)} && Func03E(0) >= 2 && {hours(10, 0, 11)}", ("Rock", "Lumina"))]
     for (i, kind, to), n in valley.SCRIPTS.items():                        # the road's east end (Vesta's west of it)
-        if kind in ("water", "step", "trail") or to[0] != 3: continue
+        if kind in ("water", "rocks", "step", "trail") or to[0] != 3: continue
         text = valley.body(i, kind, to); assert text.endswith("}\n")
         b.scripts[n] = way_in(text[:-2], road if kind == "west" else road[1:]) + "}\n"     # (his yellow: over the bridge only)
     return {"beach": [scene("muffy1", face, title, place, f"{m(1)} && {RAIN} && {not_on(WEDNESDAY)} && {hours(9, 0, 11)}", ("Rock", "Lumina"))],

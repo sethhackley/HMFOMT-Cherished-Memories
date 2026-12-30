@@ -682,6 +682,7 @@ def crossing(i, j, crops=False):
         rb = next((z for z in (y, y - 1, y + 1) if 2 <= z < H - 2 and safe(k2, b, z)), None)
         ra = next((z for z in (y, y - 1, y + 1) if 2 <= z < H - 2 and safe(k, a, z)), None)
         if rb is not None and ra is not None: out[y] = (rb, ra)
+    if (i, j) == (17, 15): out.update({y: out[16] for y in (17, 18, 19)})     # (the rock pile by the big tree keeps these rows shut: it can go, rocks.py)
     return out
 
 
@@ -737,10 +738,14 @@ def terrain(i, script, crops=False):
             if y == y1 - 1 and x in south: out.append(script("south", south[x]) << 2); continue
             edge = x in (x0, x1 - 1) or y in (y0, y1 - 1)
             press = [name for (a, b, c, d), name in PRESS_WATER.get(i, []) if a <= x < b and c <= y < d]
+            if v == 0x42 and i in ROCKS: out.append(script("rocks", None) << 17 | SOLID); continue        # rocks.py's piles
             if v in RIVER and press: out.append(script("water", press[0]) << 17 | WATER_CODE); continue
             if (x, y) in shore: out.append(script("water", shore[x, y]) << 17 | SOLID); continue
             out.append(WATER_CODE if v in RIVER else SOLID if not walkable(k, x, y, crops) or edge else 0)
     return out
+
+
+ROCKS = (15, 17)                                 # the pieces with a pile of rocks (HMDS's cells 0x42) the Legendary Sword breaks: rocks.py
 
 
 # water that runs a script when the farmer presses A at it or throws something in (as fishpond.py's): {piece: [((DS columns
@@ -766,7 +771,7 @@ def press_shore(i, k, a, w, crops):
 
 def body(i, kind, to):
     """the step-on script of piece i's way out: kind (terrain's), to: (the piece one goes on to, the row or column)"""
-    if kind == "water": return ""
+    if kind in ("water", "rocks"): return ""
     if kind == "step": return STEPS[i][to]
     if kind == "trail": return places.step(3, places.warp(trail.TRAIL, *trail.ON_TRAIL_WEST, 3))
     t, at = to

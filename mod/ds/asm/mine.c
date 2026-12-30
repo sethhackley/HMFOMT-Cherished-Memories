@@ -20,7 +20,7 @@ enum { STAIRS = 1, MONEY = 2, CURSED = 4, GRASS = 0xB, JUNK = 0xC, COPPER, SILVE
                                                                          // (site_articles), a hole
 enum { GRID = 0x2E58, SITE_KIND = 5, SITE_W = 14, SITE_H = 7, SITE_X = 2, SITE_Y = 8 };    // the dig site's ground: cells, and tiles to it
 
-typedef struct { u8 mine, open; u16 depth, fall, note, best[4]; u8 cleared; } Mine;   // mine: 1-4, 0 none; open: how many are; fall: floors the next
+typedef struct { u8 mine, open; u16 depth, fall, note, best[4]; u8 cleared, rocks; } Mine;   // mine: 1-4, 0 none; open: how many are; fall: floors the next
 #define M(g) ((Mine *)((g) + MINE_AT))                                  // way down goes (0: one); note: what the Goddess comes for (below);
                                                                          // cleared: the last floors' animals all beaten once, a bit a mine;
                                                                          // 16 the sword given; 32, 64 the chambers' floors beaten (opened)
@@ -72,6 +72,7 @@ static void unblock(u8 *map, const Mine *m) {                            // the 
     for (u32 i = 0; i < 4; i++) ground[6 * w + x + i] = scripts[m->mine - 2] << 2;
 }
 #include "dark.c"
+#include "rocks.c"
 int mine_placed(int location) {                                          // 08017128, 080D8120: the farmer is put somewhere: the level FoMT keeps as
     u8 *g = NOW_GAME;                                                    // the deepest of its own mines (0: none of them)
     if (location >= FIRST && location <= LAST) return g && M(g)->mine ? 0 : location - FIRST;
@@ -227,17 +228,22 @@ __attribute__((used)) u32 mine_dig(u8 *grid, u32 x, u32 y, u8 *g) {      // 0809
 }
 
 // --- the Legendary Sword (sword.py): FoMT's tool 82
-enum { SWORD = 82, HAND = 0x1C34, RUCKSACK = 0x1C38, TOOLS = RUCKSACK + 0x24, KNOWS = 0x1BD8 + 0x2C };    // KNOWS: how well the farmer
+enum { SWORD = 82, HAND = 0x1C34, RUCKSACK = 0x1C38, TOOLS = RUCKSACK + 0x24, TOOL_BOX = 0x380, BOXED = 64, KNOWS = 0x1BD8 + 0x2C };    // KNOWS: how well the farmer
 static int sword(const u8 *g) {                                          // knows each kind of tool. 0: none well enough (HMDS's: one of them to
-    if (M((u8 *)g)->cleared & 16) return 3;                              // the full), 1: it may be the farmer's, 2: but there is no room, 3: it is
-    int knows = 0, room = !g[HAND + 1];                                  // (an empty place: how many are 0, whatever the tool)
+    if (M((u8 *)g)->cleared & 16) return 3;                              // the full), 1: it may be the farmer's, 2: but the Rucksack is full (it goes to the
+    int knows = 0, room = !g[HAND + 1], box = 0;                         // Tool Box: Seth, 2026-12-29), 3: it is, 4: that is full too
+                                                                         // (an empty place: how many are 0, whatever the tool)
     for (int i = 0; i < 6; i++) knows |= *(const u16 *)(g + KNOWS + 4 * i) >= 65500;
     for (u32 i = 0; i < g[TOOLS] && i < 8; i++) room |= !g[TOOLS + 4 + 2 * i + 1];
-    return !knows ? 0 : room ? 1 : 2;
+    for (int i = 0; i < BOXED; i++) box |= !g[TOOL_BOX + 2 * i + 1];
+    return !knows ? 0 : room ? 1 : box ? 2 : 4;
 }
 static void sword_give(u8 *g) {
     if (M(g)->cleared & 16) return;
-    if (F(u32 (*)(u8 *, int, u32), 0x0800FEC8)(g + RUCKSACK, SWORD, 1)) { if (g[HAND + 1]) return; g[HAND] = SWORD; g[HAND + 1] = 1; }
+    if (F(u32 (*)(u8 *, int, u32), 0x0800FEC8)(g + RUCKSACK, SWORD, 1)) {
+        if (!g[HAND + 1]) g[HAND] = SWORD, g[HAND + 1] = 1;
+        else if (F(u32 (*)(u8 *, int, u32), 0x0800B5A8)(g + TOOL_BOX, SWORD, 1)) return;
+    }
     M(g)->cleared |= 16;
 }
 // 0802FD9A: a tool comes down on what is ahead (farmer +0x3F: how it is swung). Nothing for the sword (as for one FoMT has no use for)
@@ -253,7 +259,7 @@ __attribute__((used)) void farmer_change(u8 *f, int stamina, int worn) {
 // --- the scripts' (MINE_FLAG on: mine.py's FLAG)
 __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
     u8 *g = *(u8 *const *)(engine + 0x350); flag -= MINE_FLAG;
-    if (flag > 12 || !g) return -1;
+    if (flag > 13 || !g) return -1;
     Mine *m = M(g); u32 n = m->mine - 1u;
     switch (flag) {
     case 0: return m->mine;
@@ -262,6 +268,7 @@ __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
     case 3: if (!m->fall && n < 4) m->fall = fallen(m, 1 + roll(falls[n])); return m->fall;
     case 11: return sword(g);
     case 12: return n < 4 && opened(m);
+    case 13: return sword_held(g);
     case 8: return n < 4;
     case 9: { int r = m->note; m->note = 0; return r; }
     case 10:                                                             // Carter finds the next (2: and the farmer has a hammer)
@@ -275,12 +282,13 @@ __attribute__((used)) int mine_get(const u8 *engine, u32 flag) {
 }
 __attribute__((used)) int mine_set(const u8 *engine, u32 flag, u32 value) {
     u8 *g = *(u8 *const *)(engine + 0x350); flag -= MINE_FLAG;
-    if (flag > 12) return 0;
+    if (flag > 13) return 0;
     if (!g) return 1;
     Mine *m = M(g);
     if (flag == 0) { m->mine = value; m->depth = m->fall = m->note = 0; }
     if (flag == 2 && value < 5) m->open = value;
     if (flag == 11 && value) sword_give(g);
+    if (flag == 13) rocks_do(engine, g, value);
     return 1;
 }
 

@@ -1441,7 +1441,7 @@ def add_people(rom, b):
     duck_festival.wife(b, PEOPLE[k][1], NAME + k, lambda e: face("Lumina", e))
     chokers = {}
     for (i, kind, to), n in valley.SCRIPTS.items():                       # her third: the ways into the big tree's place
-        if kind in ("water", "step", "trail") or to[0] != 17: continue
+        if kind in ("water", "rocks", "step", "trail") or to[0] != 17: continue
         text = valley.body(i, kind, to); assert text.endswith("}\n")
         head, body = lumina.choker(*who, text[:-2]); b.scripts[n] = head + body + "}\n"; chokers[n] = (head, body)
     extra = bar.add(b, *who)                                              # Muffy's and Griffin's (Seth, 2026-12-25): bar.py

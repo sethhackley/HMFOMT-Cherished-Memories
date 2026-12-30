@@ -486,7 +486,7 @@ def add(b, face, title, place, choker_scripts, extra=None):
         b.scripts[n] = head.replace("    var var_0, var_9\n", "") + consts(s1, *s2) + "    var var_0, var_9, var_7, var_8\n" + body + "}\n"
     # the beach's ways in: his black event, their scenes there
     for (i, kind, to), n in valley.SCRIPTS.items():
-        if kind in ("water", "step", "trail") or to[0] != 12: continue
+        if kind in ("water", "rocks", "step", "trail") or to[0] != 12: continue
         text = valley.body(i, kind, to); assert text.endswith("}\n")
         s1, b1, a1 = black(face, title, place); s2, b2, a2 = beach_rivals(face, title, place)
         b.scripts[n] = consts(s1, *s2) + xb[0] + "    var var_7, var_8\n" + lumina.arrival(text[:-2], "var_8 = 0\n" + b1 + b2 + xb[1], a1 + a2 + xb[2]) + "}\n"

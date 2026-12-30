@@ -384,7 +384,7 @@ def add(rom, b):
     hosts, ricks = b.script(), b.script(rick()); b.scripts[hosts] = host(b.script(contest(hosts, ricks))); setup = b.script(arrive(hosts, ricks))
     ways = 0
     for (i, kind, to), n in valley.SCRIPTS.items():
-        if kind in ("water", "step", "trail"): continue
+        if kind in ("water", "rocks", "step", "trail"): continue
         text = b.scripts[n]
         if to[0] == 12:                          # the way in: before any scene there (another day has those)
             t = Text(); mark = "var_8 = 0\n"; assert text.count(mark) == 1 and text.count("Proc034(2, 1)\nProc016(") == 1 and kind == "south" and i == 11
