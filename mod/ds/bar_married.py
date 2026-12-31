@@ -181,7 +181,8 @@ def clinic_lines():
 # Lumina's the same (Seth, 2026-12-26): Romana and Sebastian her family, Romana's blessing. (Leia's, when she can be married: with Daryl; Seth)
 FAMILY = {"Muffy": {11: ("Griffin", 256, 155, 2), 10: ("Ruby", 296, 155, 2), 13: ("Vesta", 104, 155, 3)},
           "Lumina": {11: ("Romana", 256, 155, 2), 10: ("Sebastian", 296, 155, 2), 13: ("Vesta", 104, 155, 3)},
-          "Flora": {11: ("Carter", 256, 155, 2), 10: ("Ruby", 296, 155, 2), 13: ("Vesta", 104, 155, 3)}}   # (FoMT's own entities for these pews: 13 Thomas, 10 and 11 the parents of 0064's bride)
+          "Flora": {11: ("Carter", 256, 155, 2), 10: ("Ruby", 296, 155, 2), 13: ("Vesta", 104, 155, 3)},
+          "Keira": {11: ("Carter", 256, 155, 2), 10: ("Flora", 296, 155, 2), 13: ("Romana", 104, 155, 3)}}   # (FoMT's own entities for these pews: 13 Thomas, 10 and 11 the parents of 0064's bride)
 NO_SPRITES = (36, 37, 38, 39, 42)               # (not lent to guests: they twinkle now and then, whatever their picture; 2026-12-26)
 BEHIND = {16: ("Kate", 104, 3, 168), 5: ("Hugh", 264, 2, 200)}     # in the places of FoMT's Stu and May, who walk behind theirs: name, x, facing, x in the aisle
 CHURCH_LINES = {"KISS": r"You may now kiss the bride.\x05"}

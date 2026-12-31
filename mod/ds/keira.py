@@ -3,7 +3,7 @@ not of the last, so that she is easily reached (Seth; mine.py's CHAMBERS), in Fo
 script 544). Her heart events are HMDS's 270, 272, 274 and 276: she wakes, and asks for something on the message board by her
 bed; brought it (271, 273, 275, 278) she is content. Each plays the first time the boy comes in with the heart for it, at any hour, whether
 or not he brought what she asked for before (Seth, 2026-12-29: she then asks for the next thing), one a visit. Only the boy has them; the girl may
-be her friend. Marrying her comes later (as Muffy's and Griffin's did)."""
+be her friend. Her proposal and her life as the boy's wife: keira_married.py."""
 from . import bar, dstext, gifts, lumina, places, rock
 
 NAME, PLACE, BLOCK, TALK = "Keira", 6, 46, 544
@@ -60,6 +60,12 @@ class Say:
 BOY = lumina.FREE                                # the boy, unmarried and promised to no one
 
 
+def gone():
+    """the script's test that she has left her bed for good: the boy's wife"""
+    from . import keira_married
+    return f"Func03E({keira_married.CHOSEN_FLAG}) == 1 && Func03E(371) == 2"
+
+
 def lie(which):
     from . import people
     return f"SetEntityAnim({PLACE}, {people.KEIRA_ANIM + 4 * ('asleep', 'wakes', 'sleeps').index(which)})\n"
@@ -80,7 +86,7 @@ def asks(say, n):
 def board():
     """the message board: what she waits for"""
     say = Say(None, None); body = f"var_0 = Func03E({EVENTS_FLAG})\n"
-    for n in range(4): body += f"{'else ' if n else ''}if var_0 == {2 * n + 1}\n{{\n{asks(say, n)}}}\n"
+    for n in range(4): body += f"{'else ' if n else ''}if !({gone()}) && var_0 == {2 * n + 1}\n{{\n{asks(say, n)}}}\n"
     body += f"else\n{{\n{say.seen(say.own('NOTHING', b'It is a message board.' + bytes([10]) + b'Nothing is written on it.' + bytes([5])))}}}\n"
     return say.heads() + "var var_0\n" + body
 
@@ -149,14 +155,28 @@ def talk(face, title, rec):
     answers = "switch var_1\n{\n" + "".join(f"case {c}\n{{\n{her(say.const(TALK, g[0]), g[1])}{say.seen(say.const(TALK, g[2]))}}}\n" for c, g in GIFTS.items()) + "}\n"
     # what she writes, fonder as they know each other
     quote = lambda *ns: ("switch Func03D(0, %d)\n{\n" % (len(ns) - 1) + "".join(f"{'default' if i == len(ns) - 1 else f'case {i}'}\n{{\n{her(say.const(TALK, n), 0 if n < 36 else 1)}}}\n" for i, n in enumerate(ns)) + "}\n")
-    chat = (say.seen(writes) + f"if var_3 && Func03E({E}) == 8\n{{\n{quote(31, 37, 38)}}}\nelse if Func07F({rec}) >= 100\n{{\n{quote(35, 36, 37)}}}\n"
+    soon = her(say.own("SOON", b'"Wake me when it is time\nfor the wedding."' + bytes([5])), 4)
+    chat = (say.seen(writes) + f"if var_3 && Func03E(370) == 2\n{{\n{soon}}}\nelse if var_3 && Func03E({E}) == 8\n{{\n{quote(31, 37, 38)}}}\nelse if Func07F({rec}) >= 100\n{{\n{quote(35, 36, 37)}}}\n"
             + f"else if Func07F({rec}) >= 30\n{{\n{quote(33, 35, 36)}}}\nelse\n{{\n{quote(26, 32, 33, 34)}}}\n" + say.seen(wrote))
     intro = say.seen(writes) + her(say.own("HER_NAME", b'"Keira"\x05'), 0) + say.seen(wrote)
     trouble = her(say.const(TALK, 0), CROSS) + say.seen(say.const(TALK, 1))
-    body = f"""var_1 = {people.NOT_TAKEN}
+    import romance
+    from . import keira_married
+    body = f"""if {gone()}
+{{
+if GetEntityLocation(0) < {places.FIRST_PLACE}
+{{
+Proc038({romance.GODDESS})
+}}
+else
+{{
+{say.seen(say.own("EMPTY", b"The bed is empty." + bytes([5])))}}}
+exit
+}}
+var_1 = {people.NOT_TAKEN}
 var_3 = 0
 var_4 = 0
-if {BOY}
+if {BOY} || Func03E({keira_married.CHOSEN_FLAG}) == 1
 {{
 var_3 = 1
 }}
@@ -242,7 +262,7 @@ Proc087({rec})
 }}
 else
 {{
-if var_3 && Func03E({E}) % 2 == 1
+if var_3 && Func03E({E}) % 2 == 1 && Func03E(370) != 2
 {{
 {trouble}}}
 else
@@ -264,6 +284,8 @@ Proc083({rec})
 # --- her pictures in bed: HMDS's own cells (19 asleep, 20 stirring, 21 awake), which draw the bed clothes over her
 CELLS, BOX = (19, 20, 21), (-16, -24)
 NEAR, FOOT = 14, 2                               # how far apart (squared, of 31 each) the bed's colours are its and hers still the same; its footboard's first row
+CHIN = {20: -11, 21: -7}                         # the first row under her chin, sitting up: HMDS has her in purple there and in yellow
+GOWN = {0x75: 0x79, 0x76: 0x7A}                  # everywhere else (sprite, portraits): the yellow of her gown for it (Seth, 2026-12-30), not in her headband
 STEPS = ([(0, 0)], [(1, 12), (2, 0)], [(1, 12), (0, 0)])    # asleep, she wakes, she goes back to sleep: (cell, frames shown)
 
 
@@ -284,17 +306,18 @@ def pictures(b, block, palette_row):
     in one for all three (FoMT changes no colours within an animation), the nearest and least seen put together"""
     import collections, struct
     from . import chara
-    under = bed(); left = []; count = collections.Counter()
+    under = bed(); left = []; count = collections.Counter(); own = set()    # own: the colours of hers, not put together with the bed's
     apart = lambda a, c: sum(((a >> s & 31) - (c >> s & 31)) ** 2 for s in (0, 5, 10))
     for cell in CELLS:
         px = {}; left.append(px)
         for (x, y), v in chara.cell_pixels(b, block, cell).items():
-            x, y, hers = x - 32, y - 56, v >> 4 == 7; w = struct.unpack_from("<H", palette_row(b, 2, v >> 4), 2 * (v & 15))[0]
+            x, y, hers = x - 32, y - 56, v >> 4 == 7; v = GOWN.get(v, v) if y >= CHIN.get(cell, 99) else v; w = struct.unpack_from("<H", palette_row(b, 2, v >> 4), 2 * (v & 15))[0]
             if hers or cell != CELLS[2] and y < FOOT and ((x, y) not in under or apart(under[x, y], w) > NEAR):
-                px[x, y] = w; count[w] += 6 if hers else 1        # (hers, row 7, before the bed's)
+                px[x, y] = w; count[w] += 60 if v == 0x7F else 6 if hers else 1        # (hers, row 7, before the bed's; the white of her mouth above all: few, and her face)
+                if hers: own.add(w)
     to = {w: w for w in count}
     while len(count) > 15:
-        _, a, c = min((apart(a, c) * min(count[a], count[c]), a, c) for a in count for c in count if a < c)
+        _, a, c = min((apart(a, c) * min(count[a], count[c]) * (20 if (a in own) != (c in own) and apart(a, c) > NEAR else 1), a, c) for a in count for c in count if a < c)
         less, more = (a, c) if count[a] < count[c] else (c, a)
         count[more] += count.pop(less); to = {k: more if v == less else v for k, v in to.items()}
     row = sorted(count); out = []
