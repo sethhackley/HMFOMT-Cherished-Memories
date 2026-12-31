@@ -106,7 +106,7 @@ def clinic(sid, lines):
 # The birth (Seth, 2026-12-26: "like the harvest goddess's rather than the mineral town girls"): as Popuri's (FoMT's 659), not the
 # Goddess's, who is up by the bed when he wakes: he paces outside with one of hers (Lillia there; Griffin, Romana), she calls
 # from the bed, then the Doctor, Elli and her kin by the bed. {her: {its line: hers}}
-BIRTH, BIRTH_KIN = 659, {"Lumina": "Romana", "Muffy": "Griffin"}
+BIRTH, BIRTH_KIN = 659, {"Lumina": "Romana", "Muffy": "Griffin", "Flora": "Carter"}
 BIRTH_LINES = {
     "Lumina": {0: r"It won't be long now.\x05", 1: r"I can't... It hurts...!\x05", 3: r"Calm yourself, dear.\r\nShe is stronger than she\r\nlooks.\x05",
                4: r"It hurts...!!\x05", 5: r"\xFF)...!\x05", 7: r"A great-grandchild...\r\nI've lived to see the day.\x05",
@@ -116,6 +116,10 @@ BIRTH_LINES = {
               4: r"It hurts!!...\x05", 5: r"\xFF), help!\x05", 7: r"Our Muffy, a mother...\r\nHahaha... I've got something\r\nin my eye.\x05",
               8: r"It's a healthy boy.\r\nYou should go be with\r\nMuffy now.\x05", 9: r"Look, \xFF)!\r\nHe's got your nose!\x05\x0CWhat should we name him?\x05",
               10: r"\xFF*! I love it!\x05\x0CHi there, \xFF*.\r\nI'm your mommy!\x05"},
+    "Flora": {0: r"The baby is almost here.\x05", 1: r"It hurts...!\r\nHelp me...\x05", 3: r"Hang in there, Flora! She\r\ncan do it. She's carried\r\nheavier rocks than I have!\x05",
+              4: r"It hurts...!!\x05", 5: r"\xFF)...!\x05", 7: r"It's great, \xFF!!\r\nAnd you did well, Flora!\x05\x0CA new life... No ruin can\r\nmatch that.\x05",
+              8: r"It's a healthy boy.\r\nYou should go be with\r\nFlora now.\x05", 9: r"He's so cute...\r\nI'm your mother...\x05\x0C\xFF), why don't\r\nyou decide the baby's name?\x05",
+              10: r"\xFF*...\r\nThis is your daddy.\x05\x0CFrom now on, we'll all work\r\nhard together!\x05"},
 }
 
 
@@ -151,6 +155,9 @@ FALL_LINES = {
     "Muffy": {0: r"\xFF), wake up!\r\nHurry, get up!\x05", 1: r"\xFF* fell out\r\nof bed! He's hurt!\x05\x0COh, what do we do?\x05",
               5: r"Fine?! Listen to him!\r\nHow can you be so calm?\x05", 6: r"I'm taking him to the\r\nDoctor right now!\x05\x0COh, sweetie...\r\nMommy's got you.\x05",
               8: r"Really? Oh, thank\r\ngoodness!\x05", 10: r"I will. I'm so sorry,\r\n\xFF*.\x05"},
+    "Flora": {0: r"\xFF), wake up!\r\nIt's terrible!\x05", 1: r"\xFF* fell out\r\nof bed! He's hurt!\x05\x0CWhat do we do?\x05",
+              5: r"But he's crying so hard!\r\nThis isn't some scrape at\r\nthe dig site!\x05", 6: r"I'm taking him to the\r\nDoctor myself!\x05\x0CDon't cry, \xFF*.\r\nMommy's here.\x05",
+              8: r"Really? I'm so relieved...\x05", 10: r"I will. I'll be more\r\ncareful.\x05"},
 }
 
 
@@ -177,6 +184,9 @@ STEPS_LINES = {
     "Muffy": {0: r"\xFF), look!\r\nYou won't believe this!\x05", 1: r"Come on, \xFF*!\r\nShow Daddy what you can do!\x05",
               3: r"He did it!\r\nIsn't he amazing?\x05", 4: r"He just stood up and\r\nwalked this morning! I\r\nnearly dropped a plate!\x05",
               5: r"They grow up so fast...\r\nI could just cry!\x05"},
+    "Flora": {0: r"\xFF)!\r\nCome here, quick!\x05", 1: r"Over here, \xFF*!\r\nCome to Mommy and Daddy!\x05",
+              3: r"Wow! He walked!\x05", 4: r"He stood up all by himself\r\nthis morning. I couldn't\r\nwait to show you!\x05",
+              5: r"Next we'll have to teach\r\nhim not to fall in any\r\nholes!\x05"},
 }
 
 
@@ -218,7 +228,7 @@ def sources(of=None, change=None):
     try: out[romance.GODDESS, "talk"] = goddess.talk(romance.GODDESS, romance.GODDESS_NAMED)
     finally: goddess.TEXT.clear(); goddess.TEXT.update(keep)
     news = next(k for k in out if k[1] == "news"); out[news] = clinic(news[0], of.clinic_lines())
-    who = "Lumina" if of is sys.modules[__name__] else "Muffy"; out[866, "fall"] = fall(who); out[864, "steps"] = steps(who)
+    who = "Lumina" if of is sys.modules[__name__] else getattr(of, "WHO", "Muffy"); out[866, "fall"] = fall(who); out[864, "steps"] = steps(who)
     for (sid, name), src in out.items():
         lines = {**{k: v for k, v in hers.items() if goddess.TEXT.get(k) != v}, **of.scene_lines().get(name, {})}
         src = re.sub(r'(?m)^    const (\w+) = "(.*)"$', lambda m: f'    const {m[1]} = "{lines.get(m[1], m[2])}"', src)
@@ -324,20 +334,24 @@ def facing(src, place, stand):
 MOVES = re.compile(r"(?m)^( *)(Proc016\(.*\)\n(?: *Proc06B\(\)\n)?)")
 
 
-def add(b, rom, hers, muffy):
-    """b: places.Builder; the Goddess's scripts wrapped (bar_married.WIFE_FLAG: the boy's is Lumina or Muffy): hers and muffy:
-    each skin()'s arguments (faces .. bed), Muffy's with "of", "change" and "person" besides"""
-    from . import bar_married
-    of, change, person = (muffy.pop(k) for k in ("of", "change", "person")); change_ = hers.pop("change")
+def add(b, rom, hers, muffy, flora):
+    """b: places.Builder; the Goddess's scripts wrapped (bar_married.WIFE_FLAG: the boy's is Lumina, Muffy or Flora): hers, muffy and
+    flora: each skin()'s arguments (faces .. bed), Muffy's and Flora's with "of", "change" and "person" besides"""
+    from . import bar_married, dig_married
+    others = []
+    for how in (muffy, flora):
+        of, change, person = (how.pop(k) for k in ("of", "change", "person")); others.append((of, sources(of, change), dict(how, person=person)))
+    change_ = hers.pop("change")
     body = lambda src: src[src.index("{\n", src.index("script ")) + 2:src.rindex("}")]
-    lumina_, muffy_ = sources(change=change_), sources(of, change); assert lumina_.keys() == muffy_.keys()
-    pick = lambda l, m: b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({m})\n    }}\n    else\n    {{\n        Proc038({l})\n    }}\n")
+    lumina_ = sources(change=change_); assert all(lumina_.keys() == s.keys() for _, s, _ in others)
+    pick = lambda l, m, f: b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({m})\n    }}\n    else if Func03E({dig_married.CHOSEN_FLAG}) == 1\n"
+                                    f"    {{\n        Proc038({f})\n    }}\n    else\n    {{\n        Proc038({l})\n    }}\n")
     for key in lumina_:
-        # Muffy is in Lumina's place outside the valley only from a frame or so after a place is made (people.c's ds_guests):
-        # a moment after each move, as the King's (king_scenes.source)
-        m = MOVES.sub(lambda m: f"{m[1]}{m[2]}{m[1]}Proc037(12)\n", skin(body(muffy_[key]), person=person, **muffy))
-        b.wraps[key[0]] = (bar_married.WIFE_FLAG, pick(b.script(skin(body(lumina_[key]), **hers)), b.script(m)))
-    evenings(b, rom, ((EVENING_LINES, hers, False), (of.EVENING_LINES, dict(muffy, person=person), True)), pick)
+        # Muffy (or Flora) is in Lumina's place outside the valley only from a frame or so after a place is made (people.c's
+        # ds_guests): a moment after each move, as the King's (king_scenes.source)
+        made = [b.script(MOVES.sub(lambda m: f"{m[1]}{m[2]}{m[1]}Proc037(12)\n", skin(body(s[key]), **how))) for _, s, how in others]
+        b.wraps[key[0]] = (bar_married.WIFE_FLAG, pick(b.script(skin(body(lumina_[key]), **hers)), *made))
+    evenings(b, rom, ((EVENING_LINES, hers, False), *((of.EVENING_LINES, how, True) for of, _, how in others)), pick)
     # the Goddess at her spring (romance.SPRING: her married answers when flag 371 says the boy is married, as it does with
     # Lumina): as she answers any farmer married to someone else (Seth, 2026-12-23: she spoke as his wife)
     for sid in (romance.SPRING, *romance.STAND_INS):         # and 571, the number the game calls (build.py: SPRING's copied there)

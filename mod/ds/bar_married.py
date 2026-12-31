@@ -40,13 +40,13 @@ def feather_yes(name, face, title, place, i):
     """(consts, the script): the yes, the talk box open as it starts; var_5: the one asked"""
     from . import people
     import romance
-    g, k = PROPOSAL[name]; sc = Scene(g, k, face, title); other = "Griffin" if name == "Muffy" else "Muffy"
+    g, k = PROPOSAL[name]; sc = Scene(g, k, face, title, name); other = "Griffin" if name == "Muffy" else "Muffy"
     (lo, hi, opts), (lo2, hi2) = ASKED[name]
     first, _ = bar.stage(sc, lo, hi, bar.cast(place, name, **{name: "var_5"}), i, opened=True, **opts)
     then, _ = bar.stage(sc, lo2, hi2, bar.cast(place, name, other), i)
     flags = f"{i}Proc052()\n" + (f"{i}Proc03F({people.CHOSEN_FLAG}, 1)\n" if name == "Griffin" else "") + f"{i}Proc03F({CHOSEN_FLAG}, 1)\n"
     flags += f"{i}Proc03F({romance.FLAG[378]}, 2)\n" if name == "Griffin" else f"{i}Proc03F(370, 2)\n"
-    return sc, first + flags + f"{i}Proc037(30)\n" + then + back_in_bar(name, place, i) + lumina.AGAIN(i)
+    return sc, lumina.hearts(first) + flags + f"{i}Proc037(30)\n" + lumina.hearts(then) + back_in_bar(name, place, i) + lumina.AGAIN(i)
 
 
 # --- their own wedding, in the morning dispatcher's wrap (people.py) after Rock's and Lumina's. Cute's guests that are ours:
@@ -180,7 +180,8 @@ def clinic_lines():
 # down the aisle behind them (Stu and May in theirs, Kate and Hugh here: Seth); her wedding dress: bride.py. The family sit where theirs do, Vesta in Thomas's place
 # Lumina's the same (Seth, 2026-12-26): Romana and Sebastian her family, Romana's blessing. (Leia's, when she can be married: with Daryl; Seth)
 FAMILY = {"Muffy": {11: ("Griffin", 256, 155, 2), 10: ("Ruby", 296, 155, 2), 13: ("Vesta", 104, 155, 3)},
-          "Lumina": {11: ("Romana", 256, 155, 2), 10: ("Sebastian", 296, 155, 2), 13: ("Vesta", 104, 155, 3)}}   # (FoMT's own entities for these pews: 13 Thomas, 10 and 11 the parents of 0064's bride)
+          "Lumina": {11: ("Romana", 256, 155, 2), 10: ("Sebastian", 296, 155, 2), 13: ("Vesta", 104, 155, 3)},
+          "Flora": {11: ("Carter", 256, 155, 2), 10: ("Ruby", 296, 155, 2), 13: ("Vesta", 104, 155, 3)}}   # (FoMT's own entities for these pews: 13 Thomas, 10 and 11 the parents of 0064's bride)
 NO_SPRITES = (36, 37, 38, 39, 42)               # (not lent to guests: they twinkle now and then, whatever their picture; 2026-12-26)
 BEHIND = {16: ("Kate", 104, 3, 168), 5: ("Hugh", 264, 2, 200)}     # in the places of FoMT's Stu and May, who walk behind theirs: name, x, facing, x in the aisle
 CHURCH_LINES = {"KISS": r"You may now kiss the bride.\x05"}

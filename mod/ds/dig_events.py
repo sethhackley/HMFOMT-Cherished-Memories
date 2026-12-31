@@ -170,8 +170,9 @@ def girl(n, face):
 
 
 def together(n, face):
+    from . import dig_married
     love = lambda who: f"Func089({face(who, 0)}) < {RIVAL_LOVE[n]}"
-    return (f"Func03E({RIVAL_FLAG}) == {n} && {met('Carter')} && {met('Flora')} && {not_on(TUESDAY)}" + (f" && Func03E(0) >= {n + 1}" if n else "")
+    return (f"Func03E({dig_married.CHOSEN_FLAG}) == 0 && Func03E({RIVAL_FLAG}) == {n} && {met('Carter')} && {met('Flora')} && {not_on(TUESDAY)}" + (f" && Func03E(0) >= {n + 1}" if n else "")
             + f" && (Func03E(568) != 1 && {love('Flora')} || Func03E(568) == 1 && {love('Carter')})")
 
 

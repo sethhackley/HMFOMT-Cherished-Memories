@@ -35,6 +35,29 @@ ICONS, THEIR_ICONS, ICON_BASE, ICON_REFS = 0x6678A0, 0x607DDC, 0x08BB0000, 105
 CLOCK = lambda h, m=0: (h - 6) * 60 + m
 EARLIER = {"Kai": ((11,), [(CLOCK(19), CLOCK(21), 90)]), "Cliff": ((11, 12), [(CLOCK(19), CLOCK(21), 90)]), "Doctor": ((10,), [(CLOCK(19), CLOCK(21), 60)]),
            "Rick": ((8, 12, 13, 14), [(CLOCK(19), CLOCK(22), 130), (CLOCK(22), CLOCK(23, 10), 222)])}   # his tavern visit: 18:11-18:30
+# Out of the farmhouse on foot (Seth, 2026-12-30). More Friends' husbands are in the house, then on the road past the farm: here they
+# cross it, as this game's own visitors do (from the front door to the north gate, 11 minutes), or to the hill by the south gate
+# (between the pond and the big tree, the barns and the field). Points of a path: (the minute, x or y, which: 0 x, 1 y)
+HOME, FARM, HILL, AWAY = 29, 2, 0, 564
+NORTH_OUT, NORTH_IN = (228, 145, [(5, 340, 0), (11, 0, 1)]), (340, 0, [(6, 145, 1), (11, 228, 0)])
+SOUTH_OUT = (228, 145, [(2, 188, 0), (13, 400, 1), (15, 248, 0), (24, 600, 1), (25, 264, 0), (29, 680, 1)])
+
+def cross_farm(entries, put, read):
+    """entries [(minute, path)] with the farm's part of each way from home and back; read(path): (place, minutes it takes)"""
+    walk = lambda way: put(struct.pack("<IHhhH", put(b"".join(struct.pack("<4h", *p, 0) for p in way[2])), len(way[2]), *way[:2], FARM))
+    out, late = [], 0
+    for k, (t, p) in enumerate(entries):
+        place = read(p)[0]; before = read(entries[k - 1][1])[0] if k else place
+        if before == HOME and place not in (HOME, FARM, AWAY):
+            way = SOUTH_OUT if place == HILL else NORTH_OUT; start = t - way[2][-1][0]
+            assert start > entries[k - 1][0], (t, start); out.append((start, walk(way)))
+        elif place == HOME and before not in (HOME, FARM, AWAY):      # at the gate once the road's walk is over, and in at the door
+            start = max(t - 11, entries[k - 1][0] + read(entries[k - 1][1])[1]); out.append((start, walk(NORTH_IN))); t = start + 11
+            assert t < CLOCK(20), t
+        out.append((t, p))
+    assert all(a[0] < b[0] for a, b in zip(out, out[1:])), out
+    return out
+
 GODDESS_CASE, GODDESS_JUMP = 0x1B2A4, 0x1A924 + 4 * 31             # where the game makes her, and the table that leads there
 PUPPY_JUMP, PUPPY_OLD = 0x37BB8, bytes.fromhex("10b581b0041c064b")      # a constructor for a second cat, which nothing calls
 u32 = lambda d, o: struct.unpack_from("<I", d, o)[0]
@@ -66,7 +89,11 @@ def routines(other, info, data, name):
         # in bed from 20:00, as the wives are (More Friends: 21:00-23:34); Seth's rule
         entries = [(CLOCK(20) if CLOCK(20) < t < CLOCK(24) and struct.unpack_from("<hhH", other, u32(other, e + 8 * k + 4) - 0x08000000 + 6) == (440, -48, 29) else t, w) for k, (t, w) in enumerate(entries)]
         assert all(x[0] < y[0] for x, y in zip(entries, entries[1:])), (name, i)
-        out.append(put(struct.pack("<II", n, put(b"".join(struct.pack("<II", *x) for x in entries)))))
+        def read(p):
+            points, n, _, _, where = struct.unpack_from("<IHhhH", data, p - BASE)
+            return where & 0x3FF, struct.unpack_from("<h", data, points - BASE + 8 * n - 8)[0] if points and n else 0
+        entries = cross_farm(entries, put, read)
+        out.append(put(struct.pack("<II", len(entries), put(b"".join(struct.pack("<II", *x) for x in entries)))))
     return out, put
 
 def add_icons(rom, other, place, read_pack, write_pack):
@@ -144,7 +171,7 @@ def add(rom, other, place, end, packs):
         struct.pack_into("<I", rom, MEN[i][5] + 0x30, sym[f"create_{i}"] | 1)
         struct.pack_into("<I", rom, MEN[i][5] + 0x3C, sym[f"update_{i}"] | 1)
     for i, (_, _, here, _) in enumerate(WIVES): struct.pack_into("<III", rom, here, sym[f"wife_{i}"] | 1, *wife_tables[i])
-    for at, old, name in ((0xC024, "00b5031c1a789007", "upgrade_house"), (0x9BBA8, "10b5041c2d342178", "dog_day"), (0x168D4, "f0b5474680b482b0", "return_hook")):
+    for at, old, name in ((0xC024, "00b5031c1a789007", "upgrade_house"), (0x9BBA8, "10b5041c2d342178", "dog_day"), (0x168D4, "f0b5474680b482b0", "return_hook"), (0x12134, "00b54068a8300068", "where_is")):
         assert rom[at:at + 8] == bytes.fromhex(old), rom[at:at + 8].hex()
         struct.pack_into("<HHI", rom, at, 0x4B00, 0x4718, sym[name] | 1)
     struct.pack_into("<I", rom, GODDESS_JUMP, sym["goddess_case"] & ~1)         # reached by mov pc, which keeps the Thumb state

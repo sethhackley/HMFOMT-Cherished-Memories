@@ -2,13 +2,14 @@
 in one; made of the games' own pixels: FoMT's blonde bride Karen's gown, veil and shoes (animations 1717-1728) with Muffy's
 own head (HMDS's standing cells) on it, moved as Karen's is from frame to frame; her black hair band white. 15 colours:
 Muffy's hair and skin, Karen's whites. Lumina (Seth, 2026-12-26: "do the same"): her own head, golden band and all, on FoMT's
-Mary's gown (2103-2114, no veil): their faces are the same to the pixel, so Mary's closed eyes serve for the kiss."""
+Mary's gown (2103-2114, no veil): their faces are the same to the pixel, so Mary's closed eyes serve for the kiss. Flora (2026-12-30): her
+own head and glasses on FoMT's Popuri's gown and long veil (591-602), without its garland."""
 import collections, struct
 from . import chara
 
 PEOPLE_PACK = 0x58BA28                           # FoMT's people (mod/build.py's PEOPLE)
 STAND, WALK, KISS = 0, 4, 8                      # from people.BRIDE: 4 facings each, as FoMT's brides' 12
-FIRST, COUNT = {"Muffy": 1990, "Lumina": 2474}, 9   # Karen's frames, Mary's
+FIRST, COUNT = {"Muffy": 1990, "Lumina": 2474, "Flora": 961}, 9   # Karen's frames, Mary's, Popuri's
 # her frame: (Muffy's cell, how far her head is moved in it, the way she faces)
 FRAMES = [(0, 0, 0, "front"), (1, 0, 0, "back"), (2, 0, 0, "left"), (3, 0, 0, "right"), (0, 0, 1, "front"), (0, 0, 1, "front"),
           (0, 0, 0, "front"), (2, 0, 0, "left"), (2, -1, 1, "left")]
@@ -77,6 +78,25 @@ def lumina(frames, heads):
     return [{q: near[p] for q, p in px.items()} for px in out], keep
 
 
+def fewer(drawn, n=15):
+    """drawn with its n most used colours, the others the nearest of them; and those"""
+    count = collections.Counter(p for px in drawn for p in px.values()); keep = [p for p, _ in count.most_common(n)]
+    near = {p: min(keep, key=lambda q: sum((a - b) ** 2 for a, b in zip(rgb(p), rgb(q)))) for p in count}
+    return [{q: near[p] for q, p in px.items()} for px in drawn], keep
+
+
+def flora(frames, heads):
+    """the gown below the neck, her head on it, and the veil (the near-white above the neck, but in front) over the back of her hair"""
+    white = lambda p: min(rgb(p)) >= 22 and max(rgb(p)) - min(rgb(p)) <= 4; out = []
+    for gown, (c, dx, dy, side) in zip(frames, FRAMES):
+        px = {q: p for q, p in gown.items() if q[1] > -12 + dy}
+        px.update({(x + dx, y + dy): p for (x, y), p in heads[c].items() if y <= -12})
+        if side != "front": px.update({q: p for q, p in gown.items() if white(p) and (side == "back" or q[0] >= 2 + dx and side == "left" or q[0] <= -3 + dx and side == "right")})
+        else: px.update({q: p for q, p in gown.items() if white(p) and q not in px and q[1] >= -15 + dy and not -5 < q[0] < 4})   # (over her shoulders)
+        out.append(px)
+    return fewer(out)
+
+
 def standing(b, block, ext_row):
     """her (or his: groom.py) four standing cells, as gowns' frames"""
     heads = {}
@@ -90,7 +110,7 @@ def pictures(name, b, block, ext_row, box):
     """(tiles of each frame: 16 of 32 bytes, the palette): name, b, block: whose, character.bin and hers; ext_row: people.palette_row; box: people.BOX"""
     from . import places
     rom = (places.ROOT / "roms/fomt.gba").read_bytes(); frames = gowns(rom, FIRST[name]); heads = standing(b, block, ext_row)
-    if name == "Lumina": drawn, colours = lumina(frames, heads)
+    if name in ("Lumina", "Flora"): drawn, colours = {"Lumina": lumina, "Flora": flora}[name](frames, heads)
     else: drawn, colours = [dressed(gown, heads[c], dx, dy, side) for gown, (c, dx, dy, side) in zip(frames, FRAMES)], COLOURS
     return packed(drawn, colours, box)
 

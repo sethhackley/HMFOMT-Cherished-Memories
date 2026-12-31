@@ -288,12 +288,12 @@ def talk(name, where, const, say_):
 def wife(b, entity, title, face):
     """Lumina as the farmer's wife (lumina_wife.py's: her talk is the Goddess's, not people.talk): with nothing in the farmer's
     hands, her lines of the festival. face(expression)"""
-    from . import bar_married
+    from . import lumina
     flag, other = b.wraps[romance.GODDESS]; t = Text()
     body = choose([(c, f"Proc030({face(FACES['Lumina'][i])})\nTalkMessage({t(line)})\n") for i, (c, _, line) in enumerate(lines("Lumina"))])
     hers = b.script(script(t, f"var_0 = GetEntityFacing({entity})\nSetEntityFacing({entity}, GetOppositeFacing(GetEntityFacing(0)))\nTalkOpen()\nProc02D({title})\nProc032(31)\n"
                               f"{body}TalkClose()\nProc083(31)\nSetEntityFacing({entity}, var_0)\n", ["var_0"]))
-    b.wraps[romance.GODDESS] = (flag, b.script(choose([(f"{THERE} && Func040() == 1 && Func03E({bar_married.CHOSEN_FLAG}) != 1", f"Proc038({hers})\n"), (None, f"Proc038({other})\n")])))
+    b.wraps[romance.GODDESS] = (flag, b.script(choose([(f"{THERE} && Func040() == 1 && Func03E({lumina.FLAG}) == 1", f"Proc038({hers})\n"), (None, f"Proc038({other})\n")])))
 
 
 # --- the judging

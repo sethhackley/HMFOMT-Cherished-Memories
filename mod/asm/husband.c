@@ -107,6 +107,16 @@ static void *create(int i, void *e) {
     return attach(new_(0x8C), e, 5, 27, 1, men[i].who == 7 ? 2 : 0, 0, 0);
 }
 
+// Where a person is, for the scripts (08012134, theirs alone). A husband on his way over the farm (husband.py's cross_farm, Seth,
+// 2026-12-30) counts as on the road past it: his talk has nothing for the farm, where More Friends never has him, but for the
+// bachelors' visit on Spring 14
+u32 where_is(u8 **scene, u32 who) {
+    void *all = *(void **)(scene[1] + 0xA8); void *e = (*(void *(***)(void *, u32))all)[0x40 / 4](all, who);
+    u32 at = e ? *(u16 *)((u8 *)e + 4) : 564;
+    if (at == 2) for (u32 i = 0; i < sizeof men / sizeof *men; i++) if (men[i].who == who && married(i, e)) return 7;
+    return at;
+}
+
 #define MAN(i) \
     u32 select_##i(const u8 *g) { return select(i, g); } \
     void update_##i(void *e, int minutes) { update(i, e, minutes); } \

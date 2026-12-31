@@ -61,8 +61,10 @@ def feather(face, title, place, rom=None):
     consts, said = lines(face, title, place)
     say = lambda key, who, e, i="    ": f"{i}Proc02D({title(who)})\n{i}Proc030({face(who, e)})\n{i}TalkMessage({key})\n"
     me = "Lumina"; f0 = face(me, 0)
-    first = "".join(say(f"A{n}", WHO[w], e, "        ") for n, w, e in said if n <= 7)
-    rest = "".join(say(f"A{n}", WHO[w], e, "        ") for n, w, e in said if n > 7)
+    heart = lambda who, e: f"        Proc032({face(who, e)})\n" if who == me else ""      # her heart, as in her events (Seth, 2026-12-30)
+    told = lambda n, w, e: say(f"A{n}", WHO[w], e, "        ").replace("        TalkMessage(", heart(WHO[w], e) + "        TalkMessage(")
+    first = hearts("".join(told(*l) for l in said if l[0] <= 7))
+    rest = hearts("".join(told(*l) for l in said if l[0] > 7))
     hall = mansion.LOCATION[mansion.HALL]
     put = lambda who, ent: (lambda x, y, f: f"        SetEntityPosition({ent}, {8 * x}, {8 * y}, {f})\n        SetEntityFacing({ent}, {f})\n")(*HALL_AT[who])
     free = f"Func03E({RES_CHOSEN_FLAG}) == 0 && " + " && ".join(f"Func03E({f}) == 0" for f in ENGAGED + MARRIED) + f" && Func03E({ROCK_RIVAL_FLAG}) != 5"   # (Rock's wife: "OTHER")

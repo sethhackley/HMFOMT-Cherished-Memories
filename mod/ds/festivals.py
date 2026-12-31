@@ -27,6 +27,14 @@ LINES = {
         "EAT": r"Moon Dumplings? For me?\r\nAwesome!\x05\x0CMunch, munch...\r\nSo good! You're the best!\x05",
         "HELLO": r"There you are! Come on,\r\nhurry! They're gonna\r\nstart!\x05",
         "FIRE_A": r"Whoa! Did you see that one?\r\nThat was awesome!\x05", "FIRE_B": r"Aw, it's over already?\r\nWe're so coming back next\r\nyear!\x05"},
+    "Carter": {
+        "ASK": r"Ah, \xFF)! Look at\r\nthat moon. Won't you sit\r\nwith an old digger?\x05", "YES": r"Splendid! I've found the\r\nideal spot.\x05",
+        "NO": r"I see... Well, the moon\r\nwill keep. It always has.\x05", "MOON_A": r"Magnificent...\x05",
+        "MOON_B": r"The ancients held feasts\r\nunder this very moon. I've\r\nfound the cups to prove it!\x05",
+        "MOON_C": r"I look down all day long. I\r\nshould look up more often.\r\nEspecially with you here.\x05",
+        "EAT": r"Moon Dumplings?\r\nYou made these for me?\x05\x0CMunch, munch...\r\nThese are a real treasure!\x05",
+        "HELLO": r"There you are! I've staked\r\nout a spot for us. Hurry,\r\nthey're about to start!\x05",
+        "FIRE_A": r"Hahahaha! What a blast!\r\nLook at the colors!\x05", "FIRE_B": r"Whew... My neck hurts.\r\nI'm not used to looking\r\nup.\x05\x0CLet's come again next year,\r\n\xFF).\x05"},
     "King": {
         "ASK": r"So you came. My harvest\r\nmoon is out. Will you sit\r\nwith your King?\x05", "YES": r"Good. This seat is fit for\r\na queen.\x05",
         "NO": r"Hmph. You refuse a King?\r\n...Rest well, then.\x05", "MOON_A": r"Hmph. It shines almost as\r\nbrightly as my crown.\x05",

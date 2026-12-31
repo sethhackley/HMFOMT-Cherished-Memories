@@ -353,14 +353,14 @@ def free():
     return " && ".join(f"Func03E({romance.FLAG.get(m, m)}) == 0" for m in (79, 80, 89, 90, 99, 100, 108, 109, 118, 119, 378, 379, 389, 390, 400, 401))
 def proposal(face, indent):
     import romance
-    from . import bar_married, people, rock
+    from . import bar_married, dig_married, people, rock
     k, married = romance.FLAG[378], romance.FLAG[379]
     i = indent
     return f"""{i}if Func03E(568) != 1
 {i}{{
 {i}    TalkMessage(P_BOY)
 {i}}}
-{i}else if Func03E({people.CHOSEN_FLAG}) == 1 && (Func03E({rock.CHOSEN_FLAG}) == 1 || Func03E({bar_married.CHOSEN_FLAG}) == 1)
+{i}else if Func03E({people.CHOSEN_FLAG}) == 1 && (Func03E({rock.CHOSEN_FLAG}) == 1 || Func03E({bar_married.CHOSEN_FLAG}) == 1 || Func03E({dig_married.CHOSEN_FLAG}) == 1)
 {i}{{
 {i}    TalkMessage(P_TAKEN)
 {i}}}
@@ -595,7 +595,7 @@ def spring(place, rec, title, face, facing, feather=False):
     }
 """
     return f"""{consts()}    var var_1, var_2, var_3, var_4, var_5
-{start}    if Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({romance.FLAG[379]}) == 2 && Func03E(2008) == 0 && Func03E(2013) == 0
+{start}    if Func03E({people.CHOSEN_FLAG}) == 1 && Func03E({romance.FLAG[379]}) == 2 && Func03E(2008) == 0 && Func03E(2013) == 0 && Func03E(2021) == 0
     {{
         TalkOpen()
         TalkMessage(P_HOME)

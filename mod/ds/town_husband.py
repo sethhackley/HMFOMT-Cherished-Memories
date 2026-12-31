@@ -53,10 +53,29 @@ LINES = {                                                                # {who:
         FALL: {0: r"\xFF)!\r\nWake up, wake up!\x05", 1: r"\xFF* fell\r\nout of bed! She was on the\r\nfloor when I woke up!\x05\x0CIs she okay?\r\nWhat do we do?!\x05",
                5: r"What?! But she's crying!\r\nLook at her!\x05", 6: r"I'm taking her to the\r\nDoctor! Hang in there,\r\n\xFF*!\x05",
                8: r"For real?\x05", 10: r"Phew! Don't scare me like\r\nthat, \xFF*!\x05"}},
+    "Carter": {
+        865: {0: r"Good morning.\r\nAh, you've awoken.\x05\x0CDo you know what today is,\r\n\xFF)?\x05", 1: "Your birthday",
+              4: r"My...my birthday, you say?\x05\x0CI am simply appalled.\x05", 5: r"Correct!\r\nI'm glad to know you\r\nremembered.\x05",
+              6: r"A gift to express my\r\nfeelings for you.\r\nHere, take it.\x05", 9: r"Ah, I have a gift for you.\r\nCan you empty your hands?\x05",
+              10: r"What!? Inconceivable!\r\nPlease tell me you're\r\njoking!\x05"},
+        867: {0: r"A gift to express my\r\nfeelings for you.\r\nHere, take it.\x05", 1: r"Ah, I have a gift for you.\r\nCan you empty your hands?\x05"},
+        902: {0: r"You seem a bit frail today,\r\n\xFF).\x05\x0CPerhaps a trip to the\r\nDoctor is in order. I'll go\r\nalong with you.\x05",
+              1: r"Let's be off, then.\x05", 5: r"I... I see...\r\nThat means a...a baby.\x05", 6: r"Don't get me wrong.\r\nI'm happy, just shocked!\r\nWe must inform Flora!\x05"},
+        905: {0: r"What's taking so long? I've\r\nopened tombs that took less\r\ntime than this...\x05",
+              3: r"She's in pain! Isn't there\r\nanything I can do?\x05", 8: r"Oh, thank you, Doctor.\x05",
+              9: r"You were incredible,\r\n\xFF).\x05\x0CWhat should we name our\r\nchild?\x05",
+              10: r"\xFF*...\r\nI love that name.\x05\x0CNow it's official. The\r\nthree of us are a family.\x05"},
+        910: {0: r"\xFF)!\r\nCome and look at this!\x05", 1: r"Go on, \xFF*.\r\nWalk to your mother.\x05", 3: r"She walked! What a historic\r\nmoment!\x05",
+              4: r"Those are the tracks of a\r\nborn explorer!\x05", 5: r"I must write this down in\r\nmy diary. My ancestor would\r\nhave done the same.\x05"},
+        AFTER: {0: r"One day I'll teach her the\r\nfiner points of\r\narchaeology!\x05"},
+        FALL: {0: r"\xFF)!\r\nWake up!\x05", 1: r"\xFF* fell\r\nout of bed! I found her on\r\nthe floor just now!\x05\x0CIs she hurt? What should we\r\ndo?\x05",
+               5: r"Are you certain? But she's\r\ncrying!\x05", 6: r"I'll take her to the\r\nDoctor myself. There,\r\nthere, \xFF*...\x05",
+               8: r"Really?\x05", 10: r"Whew... Your father isn't\r\nas young as he used to be,\r\n\xFF*.\x05"}},
 }
 GOOD_NIGHT = {                                                           # the evening's first, again, and to one he loves little
     "Griffin": (r"Good night, \xFF).\r\nYou worked hard today.\x05", r"Still up? Get some rest.\r\nI'm not going anywhere.\x05", r"I'm tired. Let me sleep.\x05"),
     "Rock": (r"Night, \xFF)!\r\nSee you in my dreams!\x05", r"Zzz... Huh? Oh, it's you.\r\nHehehe. Come to bed.\x05", r"I'm sleepy. Leave me\r\nalone, okay?\x05"),
+    "Carter": (r"Good night, \xFF).\r\nDream of ancient cities.\x05", r"Hm? Is it morning?\r\nCome to bed, my dear.\x05", r"*sigh*... I'm worn out.\r\nLet me sleep.\x05"),
     "King": (r"Good night, my queen.\r\nSleep well.\x05", r"Even a king must rest.\r\nCome to bed.\x05", r"Hmph. Do not wake me.\x05"),
 }
 

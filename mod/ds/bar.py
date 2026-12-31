@@ -572,6 +572,14 @@ def date(face, title, place, then):
     her = place("Lumina")
     cond = (f"GetEntityFacing(0) == 0 && {boy(3, face)} && {SUNNY} && Func03E(1) == {SUMMER} && {hours(9, 20, 12)}")
     body, _ = plan(sc, steps(DATE_STEPS), farm_who, "        "); body = lumina.hearts(body)
+    # home at the end: HMDS's farm has the way off to the right, and she went into the silo's side of ours; the valley is by the south bridge
+    # (Seth, 2026-12-30): left, clear of the shipping bin, and down off the screen, as Flora goes (people.FARM_WAY)
+    walk = farm_who[3][2]; i = "        "; end = body.rindex(f"{i}SetEntityFacing({her}, {RIGHT})\n"); bend = people.FARM_WAY[1][0]
+    old = body[end:]; assert old.startswith(f"{i}SetEntityFacing({her}, {RIGHT})\n{i}SetEntityAnim({her}, {walk})\n{i}Proc008({her}, ") and old.endswith(f"{i}SetEntityAnim({her}, {farm_who[3][1]})\n"), old
+    body = body[:end] + "".join(f"{i}{l}\n" for l in (
+        f"SetEntityFacing({her}, {LEFT})", f"SetEntityAnim({her}, {walk})", f"Proc008({her}, {bend}, 1)", "Proc037(20)", f"SetEntityFacing(0, {LEFT})", f"Proc00C({her})",
+        f"SetEntityFacing({her}, {DOWN})", f"SetEntityAnim({her}, {walk})", f"Proc00A({her}, 272, 1)", "Proc037(20)", f"SetEntityFacing(0, {DOWN})", "Proc037(10)", "Proc011(0, 6, 0)",
+        f"Proc00C({her})", f"SetEntityAnim({her}, {farm_who[3][1]})"))
     fx, fy = FARM_AT
     script = f"""    if {cond}
     {{
@@ -627,18 +635,19 @@ FEATHER_TALK = {
 def feather(name, face, title, place):
     """OTHER: the farmer who can't court them; KEPT: theirs already; NO: not yet, or either is married or engaged; SOON: a red
     heart, but not all their events seen or no Large Bed yet; else the proposal (bar_married.feather_yes)"""
-    from . import bar_married, people
-    g, k, lines = FEATHER_TALK[name]; f0 = face(name, 0); consts_, says = "", {}
+    from . import bar_married, dig_events, dig_married, people
+    own = dig_married if name in dig_married.PROPOSAL else bar_married; events = dig_events.EVENTS_FLAG if own is dig_married else EVENTS_FLAG
+    g, k, lines = (FEATHER_TALK | dig_married.FEATHER_TALK)[name]; f0 = face(name, 0); consts_, says = "", {}
     for key, said in lines.items():
         says[key] = ""
         for j, (n, e) in enumerate(said):
             consts_ += f'    const {key}_{j} = "{people.fomt_text(g.strings(k), [n])}"\n'
             heart = f"        Proc032({face(name, e)})\n" if key not in ("OTHER", "KEPT") else ""
             says[key] += f"        Proc030({face(name, e)})\n{heart}        TalkMessage({key}_{j})\n"
-    hers = name == "Muffy"
+    hers = name in ("Muffy", "Flora")
     free = lumina.FREE if hers else f"Func03E(568) == 1 && {king.unwed()} && Func03E({people.CHOSEN_FLAG}) == 0"
-    red = f"{free} && Func03E({RIVAL_FLAG}) != 5 && Func089({f0}) >= 60000"
-    sc, yes = bar_married.feather_yes(name, face, title, place, "        ")
+    red = f"{free} && Func03E({own.RIVAL_FLAG}) != 5 && Func089({f0}) >= 60000"
+    sc, yes = own.feather_yes(name, face, title, place, "        ")
     return consts(sc) + consts_ + f"""    var var_0, var_5
 {rock.entity(place(name))}    var_0 = GetEntityFacing(var_5)
     SetEntityFacing(var_5, GetOppositeFacing(GetEntityFacing(0)))
@@ -647,10 +656,10 @@ def feather(name, face, title, place):
     if Func03E(568) {'==' if hers else '!='} 1
     {{
 {says["OTHER"]}    }}
-    else if Func03E({bar_married.CHOSEN_FLAG}) == 1
+    else if Func03E({own.CHOSEN_FLAG}) == 1
     {{
 {says["KEPT"]}    }}
-    else if {red} && Func03E(25) == 1 && Func03E({EVENTS_FLAG}) >= 4
+    else if {red} && Func03E(25) == 1 && Func03E({events}) >= 4
     {{
 {yes}        exit
     }}

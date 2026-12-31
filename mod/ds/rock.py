@@ -75,7 +75,7 @@ class Scene:
             if alone: out += f"{i}TalkClose()\n{i}TalkOpen()\n"; alone = False
             name = WHO[who]
             t, f = (FOMT[name][0], FOMT[name][1].get(e, FOMT[name][1][0])) if name in FOMT else (self.title(name), self.face(name, e))
-            heart = f"{i}Proc032({f})\n" if name == "Rock" and self.k in (BLACK, PURPLE, BLUE, YELLOW) else ""   # his heart, in
+            heart = f"{i}Proc032({f})\n" if name == "Rock" and self.k in (BLACK, PURPLE, BLUE, YELLOW, PROPOSAL) else ""   # his heart, in
             out += f"{i}Proc02D({t})\n{i}Proc030({f})\n{heart}{i}TalkMessage(R{self.k}_{n})\n"   # his events (Seth, 2026-12-26)
         return out
 
@@ -575,12 +575,12 @@ def feather(face, title, place):
 {say("NO")}    }}
     else if Func089({f0}) >= 60000 && Func03E(25) == 1 && Func03E({EVENTS_FLAG}) >= 4
     {{
-{stage(sc, 0, PROPOSE_INN, cast(place, "Rock", Rock="var_5"), '        ', opened=True, where=48)}        Proc052()
+{lumina.hearts(stage(sc, 0, PROPOSE_INN, cast(place, "Rock", Rock="var_5"), '        ', opened=True, where=48))}        Proc052()
         Proc03F({people.CHOSEN_FLAG}, 1)
         Proc03F({CHOSEN_FLAG}, 1)
         Proc03F({romance.FLAG[378]}, 2)
         Proc037(30)
-{stage(sc, PROPOSE_INN, PROPOSE_END, cast(place, "Rock", "Ruby"), '        ')}{lumina.AGAIN('        ')}    }}
+{lumina.hearts(stage(sc, PROPOSE_INN, PROPOSE_END, cast(place, "Rock", "Ruby"), '        '))}{lumina.AGAIN('        ')}    }}
     else
     {{
 {say("NO")}    }}
@@ -650,7 +650,7 @@ def church(sid, text, face, name, groom="Rock", pews=PEWS, guest="Ruby"):
               f"    Proc00C(32)\n    SetEntityAnim(32, {suit + KISS})\n    Proc011(0, 1, 0)\n    SetEntityAnim(0, 126)\n    Proc037(90)\n"
               f"    SetEntityAnim(0, 130)\n    SetEntityAnim(32, {suit + WALK})\n    Proc008(32, 168, 1)\n    Proc00C(32)\n    SetEntityAnim(32, {suit})\n"
               f"    SetEntityFacing(32, 3)\n    Proc037(60)\n"),
-             ("Proc030(48)\n    Proc02D(39)\n", f"Proc030({face(guest, 1 if guest == 'Muffy' else 0)})\n    Proc02D({name + k[guest]})\n")]
+             ("Proc030(48)\n    Proc02D(39)\n", f"Proc030({face(guest, 1 if guest in ('Muffy', 'Flora') else 0)})\n    Proc02D({name + k[guest]})\n")]
     for old, new in edits:
         assert text.count(old) == 1, old; text = text.replace(old, new)
     for e in [e for e in SPRITES if e not in pews]:                               # the Harvest Sprites not there: put away, no more of them (they took the
