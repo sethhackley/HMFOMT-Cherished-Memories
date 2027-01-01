@@ -87,8 +87,11 @@ static int which(void *e) {                                               // +0x
 // whether a scene's end holds them where it left them till the farmer goes to another place (lumina.AGAIN)
 // lent: the game's own people whose places Rock, Nami and Ruby have while the farmer is in the valley (people.py's BORROWED)
 // idle: frames since the game last updated each (ds_update), minute: the clock's minute when ds_guests last looked
+// held_at: the place whose scene held them when the map's scene ended (the rucksack, the start menu); stood, faced: where each of
+// them was there (held_back)
 typedef struct { u8 *scene; void *person[DS_PEOPLE]; u32 where, frames, pending, hold; void *lent[DS_PEOPLE];
-                 u16 idle[DS_PEOPLE]; u32 minute; u16 manual, tick; u32 kept; } State;   // tick: ds_map_frame's; kept: rounds()
+                 u16 idle[DS_PEOPLE]; u32 minute; u16 manual, tick; u32 kept;
+                 u32 held_at; u32 stood[DS_PEOPLE][3]; u8 faced[DS_PEOPLE]; u32 song; } State;   // tick: ds_map_frame's; kept: rounds()
 // in bed at home (special.c's special_pose, husband.c's goddess_pose): the King, and Lumina as the boy's wife (Seth,
 // 2026-12-23: she was not seen in bed: her bed picture, people.lumina_bed, was only in lumina_wife.py's scenes)
 #define spouse_ F(u32 (*)(const u8 *), 0x080A0490)
@@ -100,13 +103,15 @@ static int ds_carter_home(const u8 *g);
 static int ds_flora_home(const u8 *g);
 static int ds_keira_home(const u8 *g);
 static int keira_up(const u8 *g);
+static void leia_pose(void *e);
+static int ds_leia_home(const u8 *g);
 static void bed_pose(void *e, int k) {
     const u8 *g = *(const u8 **)((u8 *)e + 0x34);
     if (k == KEIRA_K && !keira_up(g)) { set_stand(e, DS_KEIRA_BED); set_walk(e, DS_KEIRA_BED); return; }   // asleep day and night, till she marries
     u32 bed = k == KING_K ? DS_KING_BED : k == LUMINA_K && ds_lumina_home(g) ? DS_LUMINA_BED : k == ROCK_K && ds_rock_home(g) ? DS_ROCK_BED
         : k == MUFFY_K && ds_muffy_home(g) ? DS_MUFFY_BED : k == GRIFFIN_K && ds_griffin_home(g) ? DS_GRIFFIN_BED
         : k == CARTER_K && ds_carter_home(g) ? DS_CARTER_BED : k == FLORA_K && ds_flora_home(g) ? DS_FLORA_BED
-        : k == KEIRA_K && ds_keira_home(g) ? DS_KEIRA_ASLEEP : 0;
+        : k == KEIRA_K && ds_keira_home(g) ? DS_KEIRA_ASLEEP : 0;                      // (not Leia: she sleeps in the pond)
     if (!bed) return;
     int asleep = F(u8 (*)(void *), 0x08035AE0)(e);
     set_stand(e, asleep ? bed : DS_ANIM + 8 * k); set_walk(e, asleep ? bed : DS_ANIM + 8 * k + 4);
@@ -118,6 +123,7 @@ static void *ds_create(void *e) {
     // them only their shadow showed (Seth, 2026-12-23: Lumina at the start of a day in the house), so standing at once
     if (!*(u16 *)((u8 *)e + 0x22)) F(void (*)(void *, u32), 0x080321B0)(e, DS_ANIM + 8 * k);
     bed_pose(e, k);
+    if (k == DS_LEIA_K) leia_pose(e);                                   // (in the water from the first: her whole self till she was drawn)
     return attach(new_(0x8C), e, 4, 27, k == KEIRA_K && !keira_up(*(const u8 **)((u8 *)e + 0x34)) ? 3 : 1, 0, 0, 0);     // as the townspeople (special.c); 3: no shadow, in her bed
 }
 // The townsperson's update (08034F00) places one by the clock only when told of more than 2 minutes at once; the game's
@@ -159,6 +165,7 @@ static void ds_update(void *e, int minutes) {
     }
     F(void (*)(void *, int), 0x08034F00)(e, minutes);
     if (minutes > 0) bed_pose(e, k);
+    if (fresh && k == DS_LEIA_K) leia_pose(e);                          // (before her picture is made)
     // set_stand leaves the picture itself while a map is being made: one put in bed then lay there standing, unseen
     if (fresh && *(u16 *)((u8 *)e + 0x22) == DS_ANIM + 8 * k && *(u16 *)((u8 *)e + 0x44) != DS_ANIM + 8 * k)
         F(void (*)(void *, u32), 0x080321B0)(e, *(u16 *)((u8 *)e + 0x44));
@@ -171,13 +178,34 @@ static void ds_update(void *e, int minutes) {
 // How long a wait is, is left to chance (+0x40 counts it up): the two are never long in step
 // (only while the farmer is there, LOCATION_NOW: else it would change the game's other chances all day)
 #define ROUNDS 0x1000
+// Leia in her bath leans on its edge (Seth, 2026-12-30), out of it she is on her tail: by where she is, each frame, as her
+// scenes move her while the clock stands still. No shadow (+0x88 of the picture) while in the water, in the sea too
+// (and in the farm's pond, the boy's wife: leia_married.py)
+static void leia_pose(void *e) {
+    u32 at = *(u16 *)((u8 *)e + 4) & 0x3FF; int x = *(int *)((u8 *)e + 8) >> 16, y = *(int *)((u8 *)e + 12) >> 16;
+    int in = (at == DS_LEIA_ROOM && x == DS_LEIA_X) || (at == DS_FARM && x == DS_POND_X && y == DS_POND_Y);
+    // and in the sea off the beach she swims, on her tail again from the surf up (Seth, 2026-12-31: seen coming at 20:00 and going at 2:00)
+    int sea = at == DS_BEACH && y >= DS_LEIA_SURF; const u32 own = DS_ANIM + 8 * DS_LEIA_K;
+    u32 stand = in ? DS_LEIA_TUB : sea ? DS_LEIA_SWIM : own; u8 *picture = *(u8 **)((u8 *)e + 0x10); const u16 *now = (const u16 *)((u8 *)e + 0x22);
+    int ashore = at == DS_BEACH && !sea && y > DS_LEIA_SPOT && *(u16 *)((u8 *)e + 0x44) == DS_LEIA_SWIM;   // just out of the water, walking on
+    if (*(u16 *)((u8 *)e + 0x44) != stand) { set_stand(e, stand); set_walk(e, stand == own ? stand + 4 : stand); }
+    // (never her whole self over the water, whatever left that picture: Seth saw it once, coming back down, 2026-12-31)
+    if ((in || sea) && (u32)(*now - own) < 8) F(void (*)(void *, u32), 0x080321B0)(e, stand);
+    if (ashore) F(void (*)(void *, u32), 0x080321B0)(e, own + 4);       // (set_stand has her standing: she slid up the sand)
+    if (picture) picture[0x88] = *now == DS_LEIA_TUB || *now == DS_LEIA_SWIM ? 3 : 1;
+}
+// (when drawn: the game steps nobody of itself in a scene)
+static void ds_draw(void *e, void *to) {
+    if (which(e) == DS_LEIA_K) leia_pose(e);
+    F(void (*)(void *, void *), 0x0801FE49)(e, to);
+}
 static void ds_step(void *e) {
     int k = which(e); u16 *wait = (u16 *)((u8 *)e + 0x40);
     if ((k == CARTER_K || k == FLORA_K) && *wait == 1 && (*(const volatile u16 *)0x020027FC & 0x3FF) == DS_DIG_SITE && (*(u16 *)((u8 *)e + 4) & 0x3FF) == DS_DIG_SITE) *wait = 2 + rand_() % DS_DIG_CHANCE;
     F(void (*)(void *), 0x08034EB5)(e);
 }
 static const void *const ds_vtable[18] = {                               // 080E69D8 with the create and update here
-    0, 0, (void *)0x080DC9CD, (void *)0x0803240D, (void *)0x0801FDC1, (void *)0x08034E8D, ds_step, (void *)0x0801FE49, (void *)0x0801FF79,
+    0, 0, (void *)0x080DC9CD, (void *)0x0803240D, (void *)0x0801FDC1, (void *)0x08034E8D, ds_step, ds_draw, (void *)0x0801FF79,
     (void *)0x08034EA1, (void *)0x0801FF6D, (void *)0x0803242D, ds_create, (void *)0x08034EE1, (void *)0x08034EF9, ds_update, 0, 0 };
 // --- their friendship: FoMT's own records (+8 friendship, +9 the day's talk and present and days not talked to, +10 met),
 // kept in STORE from DS_STORE ("DSPL", 3 bytes each of the hosts, the day last seen to; then "D2" and the first two
@@ -234,8 +262,10 @@ static int dig_chosen(const u8 *g) { return g && king_ready(g) && (STORE(g, K_FL
 static int keira_chosen(const u8 *g) { return g && !girl(g) && king_ready(g) && (STORE(g, K_FLAGS) & 17) == 17; }
 // out of her bed: promised to him, outside the valley (her wedding day), or married
 static int keira_up(const u8 *g) { return keira_chosen(g) && ((LOCATION_NOW & 0x3FF) < DS_FIRST_PLACE || ds_keira_home(g)); }
+// and Leia as the boy's wife (Seth, 2026-12-30: leia_married.py): bit 5, with bit 0
+static int leia_chosen(const u8 *g) { return g && !girl(g) && king_ready(g) && (STORE(g, K_FLAGS) & 33) == 33; }
 static int husband(const u8 *g) { return res_chosen(g) ? GRIFFIN_K : dig_chosen(g) ? CARTER_K : rchosen(g) ? ROCK_K : KING_K; }
-static int wife(const u8 *g) { return res_chosen(g) ? MUFFY_K : dig_chosen(g) ? FLORA_K : keira_chosen(g) ? KEIRA_K : LUMINA_K; }
+static int wife(const u8 *g) { return res_chosen(g) ? MUFFY_K : dig_chosen(g) ? FLORA_K : keira_chosen(g) ? KEIRA_K : leia_chosen(g) ? DS_LEIA_K : LUMINA_K; }
 static int ds_carter_home(const u8 *g) { return girl(g) && dig_chosen(g) && kbits(g, 1) == 2; }
 static int ds_king_home(const u8 *g) { return chosen(g) && husband(g) == KING_K && kbits(g, 1) == 2; }
 static int ds_griffin_home(const u8 *g) { return girl(g) && res_chosen(g) && kbits(g, 1) == 2; }
@@ -301,7 +331,7 @@ static int ds_dig_tent(const u8 *g, int carter) { return (carter || !girl(g)) &&
 // the hot spring where Flora and the farmer dug (bath.py): from the day after her blue event, the boy's third (its day in the same two)
 __attribute__((used)) int ds_bath_built(const u8 *g) { return !girl(g) && (DIG_SCENE(g) > 3 || (DIG_SCENE(g) == 3 && !dig_today(g))); }
 #define VSHADOW (RSHADOW + 2)
-_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 19 <= 0x03004FE0, "IWRAM: the records, State and shadows");
+_Static_assert(DS_RECORDS + 27 * DS_PEOPLE + 4 + sizeof(State) + 25 <= 0x03004FE0, "IWRAM: the records, State and shadows");
 _Static_assert(DS_PEOPLE <= 32, "pending: a bit each");
 static int courted(const u8 *g) { return girl(g) ? GRIFFIN_K : MUFFY_K; }
 static int res_at(int j) { return j < 2 ? R_LOVE + j : R_BITS + j - 2; }
@@ -330,6 +360,26 @@ static void keira_love(u8 *g) {
         if (loaded) rec[j] = PSHADOW[j] = STORE(g, keira_at(j));
         else if (rec[j] != PSHADOW[j]) STORE(g, keira_at(j)) = PSHADOW[j] = rec[j];
 }
+// Leia's love for the boy (Seth, 2026-12-30: leia.py), the same way; +2 her heart events seen; +3, +4 kept for the engine's bits
+enum { A_LOVE = P_BITS + 2, A_EVENTS = A_LOVE + 2, A_BITS = A_EVENTS + 1 };
+_Static_assert(A_BITS + 2 <= DS_RESIDENTS_END, "Leia's bytes");
+#define ASHADOW (PSHADOW + 9)                                            // after GSHADOW's 4 and WHOSE
+static int leia_at(int j) { return j < 2 ? A_LOVE + j : A_BITS + j - 2; }
+static void leia_love(u8 *g) {
+    u8 *rec = RECS[DS_LEIA_K].b + LOVE, loaded = 0;
+    for (int j = 0; j < 4; j++) loaded |= STORE(g, leia_at(j)) != ASHADOW[j];
+    for (int j = 0; j < 4; j++)
+        if (loaded) rec[j] = ASHADOW[j] = STORE(g, leia_at(j));
+        else if (rec[j] != ASHADOW[j]) STORE(g, leia_at(j)) = ASHADOW[j] = rec[j];
+}
+static int ds_leia_sea(const u8 *g) { return !girl(g) && (STORE(g, A_EVENTS) & 7) >= 4; }   // gone home: not in her bath any more
+// FoMT's sea gives its Message in a Bottle once in a game (080A4288: how many were caught, 0: it may be): again while Leia's
+// yellow heart event waits for one, as HMDS's
+__attribute__((used)) u32 ds_bottle(void) {
+    u8 *g = NOW_GAME;
+    if (!girl(g) && (STORE(g, A_EVENTS) & 7) == 3 && (STORE(g, A_LOVE) | STORE(g, A_LOVE + 1) << 8) >= 40000) return 0;
+    return *(const u32 *)(g + 0x2C80 + 8 * 3);
+}
 #define GSHADOW (PSHADOW + 4)
 static int dig_at(int j) { return j < 2 ? G_LOVE + j : G_SCENES + 1 + j - 2; }
 static void dig_love(u8 *g) {
@@ -349,7 +399,7 @@ static void whose_loves(u8 *g) {
     if (*WHOSE == who) return;
     *WHOSE = who;
     KSHADOW[0] = ~STORE(g, DS_KING_STORE + kept_at[0]); RSHADOW[0] = ~STORE(g, DS_ROCK_STORE); VSHADOW[0] = ~STORE(g, R_LOVE);
-    PSHADOW[0] = ~STORE(g, P_LOVE); GSHADOW[0] = ~STORE(g, G_LOVE);
+    PSHADOW[0] = ~STORE(g, P_LOVE); GSHADOW[0] = ~STORE(g, G_LOVE); ASHADOW[0] = ~STORE(g, A_LOVE);
 }
 static u32 res_events(const u8 *g) { return g ? STORE(g, R_SCENES) & 7 : 0; }
 static u32 res_rival(const u8 *g) { return g ? STORE(g, R_SCENES) >> 3 & 7 : 0; }
@@ -383,7 +433,7 @@ static void king_love(u8 *g) {
     for (int j = 0; j < 4; j++)
         if (loaded) rec[j] = KSHADOW[j] = STORE(g, DS_KING_STORE + kept_at[j]);
         else if (rec[j] != KSHADOW[j]) STORE(g, DS_KING_STORE + kept_at[j]) = KSHADOW[j] = rec[j];
-    rock_love(g); res_love(g); keira_love(g); dig_love(g);
+    rock_love(g); res_love(g); keira_love(g); dig_love(g); leia_love(g);
     if (chosen(g) && kbits(g, 0) == 2 && kbits(g, 1) == 0 && !STORE(g, K_DATE)) {
         Date d; read_date(&d, g + 0x10);
         u32 season = d.season, day = d.day + 7;
@@ -407,6 +457,7 @@ int ds_get_flag(const u8 *engine, u32 flag) {
     if (flag == DS_DIG_CHOSEN_FLAG) return dig_chosen(g);
     if (flag == DS_DIG_WEDDING_FLAG) return dig_wedding_due(g);
     if (flag == DS_KEIRA_CHOSEN_FLAG) return keira_chosen(g);
+    if (flag == DS_LEIA_CHOSEN_FLAG) return leia_chosen(g);
     if (flag == DS_DIG_VISIT_FLAG) return g && !girl(g) && dig_chosen(g) && !ds_off(g);   // Flora's Tuesdays (dig_married.visit)
     if (flag == DS_EVENTS_FLAG) return g && !girl(g) && king_ready(g) ? STORE(g, L_EVENTS) : 0;
     if (flag == DS_VISIT_FLAG) return (g && !girl(g) && king_ready(g) && STORE(g, L_EVENTS) == 1) || wedding_due(g) || res_wedding_due(g) || dig_wedding_due(g);   // lumina.py's morning visit
@@ -420,6 +471,8 @@ int ds_get_flag(const u8 *engine, u32 flag) {
     if (flag == DS_KEIRA_EVENTS_FLAG) return g ? STORE(g, P_EVENTS) & 15 : 0;
     if (flag == DS_KEIRA_GEM_FLAG) return g ? STORE(g, P_EVENTS) >> 4 : 0;
     if (flag == DS_RES_RIVAL_FLAG) return res_rival(g);
+    if (flag == DS_LEIA_EVENTS_FLAG) return g ? STORE(g, A_EVENTS) & 7 : 0;
+    if (flag == DS_LEIA_HUMAN_FLAG) return g ? STORE(g, A_EVENTS) >> 3 & 1 : 0;
     if (flag == DS_DIG_EVENTS_FLAG) return g ? STORE(g, G_SCENES) & 7 : 0;
     if (flag == DS_DIG_RIVAL_FLAG) return g ? STORE(g, G_SCENES) >> 3 & 7 : 0;
     if (flag == DS_BED_FLAG) {                                           // where the bed is in the farmhouse's three sizes
@@ -441,9 +494,10 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
         if (girl(g) != (flag == DS_CHOSEN_FLAG)) return 1;               // the King is the girl's, Lumina the boy's
         king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~1) | (value & 1); return 1;
     }
-    if (flag == DS_RES_CHOSEN_FLAG) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~31) | (value & 1 ? 5 : 0); return 1; }
-    if (flag == DS_DIG_CHOSEN_FLAG) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~31) | (value & 1 ? 9 : 0); return 1; }
-    if (flag == DS_KEIRA_CHOSEN_FLAG) { if (!girl(g)) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~31) | (value & 1 ? 17 : 0); } return 1; }
+    if (flag == DS_RES_CHOSEN_FLAG) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~63) | (value & 1 ? 5 : 0); return 1; }
+    if (flag == DS_DIG_CHOSEN_FLAG) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~63) | (value & 1 ? 9 : 0); return 1; }
+    if (flag == DS_LEIA_CHOSEN_FLAG) { if (!girl(g)) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~63) | (value & 1 ? 33 : 0); } return 1; }
+    if (flag == DS_KEIRA_CHOSEN_FLAG) { if (!girl(g)) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~63) | (value & 1 ? 17 : 0); } return 1; }
     if (flag == DS_EVENTS_FLAG) { if (!girl(g)) { king_love(g); STORE(g, L_EVENTS) = value; } return 1; }
     if (flag == DS_ROCK_CHOSEN_FLAG) {                                   // (after DS_CHOSEN_FLAG: the girl's only)
         if (girl(g)) { king_love(g); STORE(g, K_FLAGS) = (STORE(g, K_FLAGS) & ~2) | (value & 1) << 1; if (value & 1) { ds_sync(g); stay(g, STAY_INN); } }   // told Ruby
@@ -452,6 +506,8 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
     if (flag == DS_SCENE_FLAG) { king_love(g); STORE(g, L_SCENE) = value; return 1; }
     if (flag == DS_ROCK_EVENTS_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~7) | (value & 7); if (value == 2) { ds_sync(g); stay(g, STAY_INN); } return 1; }   // his purple: Ruby is back
     if (flag == DS_ROCK_RIVAL_FLAG) { u8 *b = &STORE(g, DS_ROCK_STORE + 2); *b = (*b & ~(7 << 3)) | (value & 7) << 3; return 1; }
+    if (flag == DS_LEIA_EVENTS_FLAG) { ds_sync(g); STORE(g, A_EVENTS) = (STORE(g, A_EVENTS) & ~7) | (value & 7); return 1; }
+    if (flag == DS_LEIA_HUMAN_FLAG) { ds_sync(g); STORE(g, A_EVENTS) = (STORE(g, A_EVENTS) & ~8) | (value & 1) << 3; return 1; }
     if (flag == DS_KEIRA_EVENTS_FLAG || flag == DS_KEIRA_GEM_FLAG) {
         ds_sync(g); int up = flag == DS_KEIRA_GEM_FLAG ? 4 : 0; u8 *b = &STORE(g, P_EVENTS);
         *b = (*b & ~(15 << up)) | (value & 15) << up; return 1;
@@ -473,7 +529,7 @@ int ds_set_flag(const u8 *engine, u32 flag, u32 value) {
     if (flag == DS_AGAIN_FLAG) {                                         // a scene's end (lumina.AGAIN): 1, held till the farmer leaves;
         if (value == 2) { ST->hold = 0; ST->pending = (1u << DS_PEOPLE) - 1; }   // 2 (lumina.BY_CLOCK), each put where the clock
         else {                                                           // says now (after FoMT's jump to 17:00, its own people are,
-            State *s = ST; s->hold = value;                                // ours walked on from where the scene had them: lumina_wife.clinic)
+            State *s = ST; s->hold = value; s->held_at = ~0u;                                // ours walked on from where the scene had them: lumina_wife.clinic)
             // a scene that began with a way in (rock.py's at the pond, come from the beach): that was no leaving of the
             // farmer's, and those it set to be put by the clock stay where the scene has them (Rock was put back on his
             // walk to the pond when the scene ended, 2026-12-23), their pictures made anew as the update would
@@ -529,14 +585,14 @@ u32 ds_spouse(const u8 *people, u32 caller, int married) {
         " add sp, #12\n pop {r1}\n bx r1\n" \
         "1: pop {r0, r1, r2}\n pop {r3}\n mov lr, r3\n ldr r3, =" STR(old) "\n bx r3\n.ltorg\n");
 // The status screen's family page (08061644, in front of husband.c's page_hook): married to him, his head, his love and name
-extern const u8 ds_king_head[], ds_lumina_head[], ds_rock_head[], ds_muffy_head[], ds_griffin_head[], ds_carter_head[], ds_flora_head[], ds_keira_head[];
+extern const u8 ds_king_head[], ds_lumina_head[], ds_rock_head[], ds_muffy_head[], ds_griffin_head[], ds_carter_head[], ds_flora_head[], ds_keira_head[], ds_leia_head[];
 static int partner(const u8 *g) { return girl(g) ? husband(g) : wife(g); }
 u32 ds_page_title(void) { return DS_NAME + partner(NOW_GAME); }
 void *ds_page(u32 who, const u8 **picture, const u8 *people) {
     u8 *g = (u8 *)people - 0x1CD4;
     if (who == 31) {                                                     // the boy's wife: Lumina (lumina_wife.py)
         if (!lchosen(g)) return 0;
-        const u8 *hers = res_chosen(g) ? ds_muffy_head : dig_chosen(g) ? ds_flora_head : keira_chosen(g) ? ds_keira_head : ds_lumina_head;
+        const u8 *hers = res_chosen(g) ? ds_muffy_head : dig_chosen(g) ? ds_flora_head : keira_chosen(g) ? ds_keira_head : leia_chosen(g) ? ds_leia_head : ds_lumina_head;
         picture[2] = hers; picture[3] = hers + 0x80;
         ds_sync(g); return &RECS[wife(g)];
     }
@@ -623,7 +679,7 @@ static int wedding(const u8 *g) { return king_ready(g) && STORE(g, L_SCENE) >= 3
 // valley's own the groom at the farmhouse (L_SCENE 3: Rock, 4: Griffin, 5: Carter); -1: no one else
 static int out_who(const u8 *g) {
     if (wedding(g)) return STORE(g, L_SCENE) == 5 ? CARTER_K : STORE(g, L_SCENE) == 4 ? GRIFFIN_K : ROCK_K;
-    return chosen(g) ? husband(g) : res_chosen(g) ? MUFFY_K : dig_chosen(g) ? FLORA_K : keira_chosen(g) ? KEIRA_K : -1;
+    return chosen(g) ? husband(g) : res_chosen(g) ? MUFFY_K : dig_chosen(g) ? FLORA_K : keira_chosen(g) ? KEIRA_K : leia_chosen(g) ? DS_LEIA_K : -1;
 }
 static void borrow(u8 *scene, u32 where, int k, const u8 *g) {
     State *s = ST; void **slot = (void **)(scene + 8) + ds_place[k]; void *mine = s->person[k];
@@ -649,7 +705,8 @@ static void borrow(u8 *scene, u32 where, int k, const u8 *g) {
 // Pastor Carter after the beach weddings (wedding_guests.py): he is the game's own, so its clock had him walk off from there;
 // while the guests are held (3, 4) he is left alone too, till the farmer goes (a new map puts him where his day has him)
 void ds_carter_update(void *e, int minutes) {
-    if (ST->hold >= 3 && minutes < 3 && *(u16 *)((u8 *)e + 4) == DS_BEACH) return;   // (3: a new map's, before hold is 0)
+    // (nor by one made anew after the rucksack or the start menu: held_at, ds_make)
+    if (ST->hold >= 3 && (minutes < 3 || (ST->held_at == DS_BEACH && (*(const volatile u16 *)0x020027FC & 0x3FF) == DS_BEACH)) && *(u16 *)((u8 *)e + 4) == DS_BEACH) return;   // (3: a new map's, before hold is 0)
     F(void (*)(void *, int), OLD_CARTER)(e, minutes);
 }
 enum { FARMHOUSE = 29 };
@@ -659,7 +716,8 @@ __attribute__((optimize("O2", "no-tree-loop-distribute-patterns"))) static void 
     if (!scene || *(u8 **)(scene + 4) != m || *(u8 **)(scene + 0x1038) != g) return;   // not the scene they were made in
     u32 where = *(u32 *)m; int settle = 0;
     if (where != s->where) {
-        s->where = where; s->frames = 0;
+        s->where = where; s->frames = 0; s->held_at = ~0u;
+        if (where != DS_LAB && king_ready(g) && STORE(g, L_SCENE) == 7) STORE(g, L_SCENE) = 0;   // Leia up in the lab till the farmer leaves it (leia_married.tell)
         if (s->hold) { s->hold = 0; for (int k = 0; k < DS_PEOPLE; k++) s->pending |= 1u << k; }   // the farmer has left the
     } else if (s->frames < SWAP_OUT && ++s->frames == SWAP_OUT) settle = 1;   // scene's place: each put by the clock
     for (int k = 0; k < DS_PEOPLE; k++) {
@@ -673,12 +731,19 @@ __attribute__((optimize("O2", "no-tree-loop-distribute-patterns"))) static void 
         // in his own scene there (lumina.SCENE_FLAG 2: king.spring); 1: a scene of hers where he is a guest
         int scene_ = king_ready(g) ? STORE(g, L_SCENE) : 0;
         if (k == KING_K && scene_ == 1) in = 0;
+        // Leia on the beach: in her yellow (leia.py: L_SCENE 6), and at night after it, but while Romana is there herself (New Year's)
+        if (k == DS_LEIA_K && where == DS_LAB) in = scene_ == 7;           // up in the lab for her scene with Daryl (leia.py: UPSTAIRS)
+        if (k == DS_LEIA_K && where == DS_BEACH)
+            in = scene_ == 6 || scene_ == 8 || (ds_leia_sea(g) && s->person[k] && due_here(s->person[k], k, where) && !(s->person[h] && due_here(s->person[h], h, where)));
+        if (k == DS_DARYL_K && where == DS_BEACH) in = scene_ == 8;         // and Daryl, at her wedding there (leia_married.py: ON_BEACH)
         if (k == KING_K && in && scene_ != 2 && where >= DS_FIRST_PLACE && s->person[h] && due_here(s->person[h], h, where)) in = 0;
         int who = in ? (them >= 0 ? them : k) : h;
         void **slot = (void **)(scene + 8) + ds_place[k];
         if (!s->person[who] || *slot == s->person[who] || (!in && s->frames < SWAP_OUT)) continue;
         if (ds_host[who] == BORROWED && ((void **)(scene + 8))[ds_place[who]] == s->person[who]) continue;   // not till his own is given back
-        *slot = s->person[who]; s->pending |= 1u << who;
+        *slot = s->person[who];
+        if (s->hold && s->held_at == where && (s->stood[who][0] & 0x3FF) == where) { F(void (*)(void *), 0x0801FDC0)(s->person[who]); continue; }   // held_back
+        s->pending |= 1u << who;
         // (in the farmhouse too when their day has them elsewhere: Griffin stood in the kitchen, a save loaded there in the
         // evening, when he is at the bar)
         if (where < DS_FIRST_PLACE && (where == FARMHOUSE || due_here(s->person[who], who, where))) ds_update(s->person[who], 0);   // indoors the clock stands still, and with it the
@@ -773,6 +838,7 @@ void *ds_love_res(const u8 *people, u32 who) {
     else if (who - DS_GRIFFIN_FACE < DS_GRIFFIN_FACES) k = GRIFFIN_K;
     else if (who - DS_KEIRA_FACE < DS_KEIRA_FACES) k = KEIRA_K;
     else if (who - DS_CARTER_FACE < DS_CARTER_FACES) k = CARTER_K;
+    else if (who - DS_LEIA_FACE < DS_LEIA_FACES) k = DS_LEIA_K;
     else if (who - DS_FLORA_FACE < DS_FLORA_FACES) k = FLORA_K;
     else return 0;
     if ((k == GRIFFIN_K || k == CARTER_K) != girl(g)) return 0;
@@ -810,6 +876,23 @@ __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_friend_hook\nds_friend
 static int rounds(const u8 *g, int k) {
     return (k == CARTER_K || k == FLORA_K) && ST->kept == *(const u32 *)(g + 0x10) && (*(const u16 *)RECS[k].b & 0x3FF) == DS_DIG_SITE;
 }
+// The rucksack or the start menu opened after a scene, while those it left there are held till the farmer goes (lumina.AGAIN): the map's
+// scene is made anew in the same place at the same minute, which is no leaving (Seth: "before the player leaves the area"; till
+// 2026-12-31 it was taken for one, and everyone went where the clock says: Leia was gone from the lab)
+static int held_back(const u8 *g) { return ST->hold && ST->kept == *(const u32 *)(g + 0x10) && ST->held_at == (*(const volatile u16 *)0x020027FC & 0x3FF); }
+enum { PRIEST = 22 };                                                     // Pastor Carter's place (rock.PRIEST)
+static int held_here(int k) { return (ST->stood[k][0] & 0x3FF) == ST->held_at; }
+// and the scene's music plays on, as it does till the farmer goes (the game starts the place's own as the map's scene is made: Seth,
+// 2026-12-31: "I paused and opened the save menu and the event music stopped"): only if it is still the song of before the menu.
+// SONG: the music player's header, its state (the tracks playing; the top bit: stopped)
+#define SONG ((const volatile u32 *)0x02001DC0)
+__attribute__((used)) int ds_song_kept(void) {
+    const u8 *g = NOW_GAME;
+    return g && held_back(g) && SONG[0] == ST->song && !(SONG[1] >> 31) && (SONG[1] & 0xFFFF);
+}
+__asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_song_hook\nds_song_hook:\n"        // 0801DB58, its first 4 instructions done here
+        " push {r0, lr}\n bl ds_song_kept\n cmp r0, #0\n pop {r0}\n pop {r3}\n beq 1f\n bx r3\n"
+        "1: mov lr, r3\n push {r4, r5, lr}\n sub sp, #0xc\n adds r5, r0, #0\n mov r0, sp\n ldr r3, =0x0801DB61\n bx r3\n.ltorg\n");
 static void *make_one(u8 *scene, u8 *game, int k) {
     Record *r = &RECS[k]; int on = rounds(game, k);
     if (!on)
@@ -821,6 +904,7 @@ static void *make_one(u8 *scene, u8 *game, int k) {
     if (!on) { r->b[0x12] = r->b[0x13] = 0xFF; plan_day(r, &ds_routines[k], game); }
     person_init(e, scene, r, game, &ds_routines[k], DS_ANIM + 8 * k, DS_ANIM + 8 * k + 4, ds_talk[k]);
     e[5] = (u32)ds_vtable;
+    if (held_back(game) && held_here(k)) { *(u16 *)(e + 1) = ST->stood[k][0]; e[2] = ST->stood[k][1]; e[3] = ST->stood[k][2]; ((u8 *)e)[0x20] = ST->faced[k]; }
     return e;
 }
 // The place's host, given to the game; its guests made too and kept, made ready as the game does the host (its create)
@@ -832,7 +916,11 @@ void *ds_make(u8 *scene, u32 place) {
     ds_sync(game);
     State *s = ST;
     if (s->scene != scene) { s->scene = scene; for (int i = 0; i < DS_PEOPLE; i++) s->person[i] = s->lent[i] = 0; }
-    s->where = ~0u; s->frames = 0;
+    int held = held_back(game); s->where = held ? s->held_at : ~0u; s->frames = 0;
+    if (held && s->hold >= 3 && s->held_at == DS_BEACH && place == DS_FIRST) {   // Pastor Carter after a beach wedding: his morning's walk not begun
+        u8 *e = ((u8 **)(scene + 8))[PRIEST];                              // (+0x3E: his path's next point)
+        if (e && (*(u16 *)(e + 4) & 0x3FF) == DS_BEACH) { e[0x3E] = 0xFF; e[0x20] = 1; F(void (*)(void *), 0x0801FDC0)(e); }   // (to the couple)
+    }
     for (int i = 0; i < DS_PEOPLE; i++) {
         if (ds_host[i] == BORROWED && place == DS_FIRST) {               // Rock, Nami, Ruby, with the first of ours: their places are lent
             s->person[i] = make_one(scene, game, i); F(void (*)(void *), 0x0801FDC0)(s->person[i]);
@@ -844,14 +932,32 @@ void *ds_make(u8 *scene, u32 place) {
                 s->lent[i] = *slot; *slot = s->person[i];
                 // and put by the clock once the scene is up: where the clock stands still nothing else did it (Carter and Flora gone
                 // from the dig site after the rucksack from the Start menu, which makes the scene anew: Seth, 2026-12-29)
-                if (!rounds(game, i)) s->pending |= 1u << i;
+                if (!rounds(game, i) && !(held && held_here(i))) s->pending |= 1u << i;
             }
             continue;
         }
         if (ds_place[i] != place) continue;
         s->person[i] = make_one(scene, game, i);
-        if (due_here(s->person[i], i, LOCATION_NOW & 0x3FF)) s->pending |= 1u << i;   // as those above (Lumina gone from her room)
+        if (!held && due_here(s->person[i], i, LOCATION_NOW & 0x3FF)) s->pending |= 1u << i;   // as those above (Lumina gone from her room)
         if (i != host) F(void (*)(void *), 0x0801FDC0)(s->person[i]);       // as the game does the host (0801B47A)
+    }
+    // a guest of the place whose day is where the farmer is: in it from the start. After the rucksack the game makes the scene
+    // anew and steps the map only once it has faded in: ds_guests was late, and Leia's bath empty a moment (Seth, 2026-12-31), as Daryl's desk
+    u32 where = LOCATION_NOW & 0x3FF, last = 0;
+    for (int i = 0; i < DS_PEOPLE; i++) if (ds_host[i] == i && ds_place[i] > last) last = ds_place[i];
+    // and the farmer's own, in Lumina's place outside the valley, once all are made (Leia's pond was empty as long)
+    int who = place == last && where < DS_FIRST_PLACE ? out_who(game) : -1; void **out = (void **)(scene + 8) + ds_place[KING_K];
+    if (held && who >= 0 && place != ds_place[KING_K] && s->person[who] && *out && *out != s->person[who] && held_here(who)) *out = s->person[who];
+    else if (who >= 0 && place != ds_place[KING_K] && s->person[who] && *out && *out != s->person[who] && due_here(s->person[who], who, where)) {
+        *out = s->person[who]; s->pending |= 1u << who; s->manual = 1; ds_update(s->person[who], 0); s->manual = 0;
+    }
+    for (int i = 0; i < DS_PEOPLE; i++) {
+        if (ds_place[i] != place || ds_host[i] == i || ds_host[i] == BORROWED || i == KING_K) continue;
+        if (held && held_here(i)) return s->person[i];                    // (its host is made ready when it comes back: ds_guests)
+        if ((ds_where[i][0] != where && ds_where[i][1] != where) || !(s->pending >> i & 1)) continue;
+        F(void (*)(void *), 0x0801FDC0)(s->person[host]);                // (the game makes ready the one it is given)
+        s->manual = 1; ds_update(s->person[i], 0); s->manual = 0;
+        return s->person[i];
     }
     return s->person[host];
 }
@@ -862,6 +968,12 @@ void ds_end(u8 *scene, int how) {
     State *s = ST; void **slot = (void **)(scene + 8); u8 *g = *(u8 **)(scene + 0x1038);
     if (s->scene == scene) {
         if (g && g == NOW_GAME) ds_sync(g);                                // what changed in its last frames
+        s->held_at = s->hold ? s->where : ~0u; s->song = SONG[0];
+        for (int i = 0; i < DS_PEOPLE; i++) {
+            u32 *e = s->person[i]; int in = e && slot[ds_place[i]] == e;
+            s->stood[i][0] = in ? *(u16 *)(e + 1) : 0; if (!in) continue;
+            s->stood[i][1] = e[2]; s->stood[i][2] = e[3]; s->faced[i] = ((u8 *)e)[0x20];
+        }
         for (int i = 0; i < 2 * DS_PEOPLE; i++) {
             void **at = i < DS_PEOPLE ? &s->person[i] : &s->lent[i - DS_PEOPLE], *e = *at; *at = 0;
             for (int j = 0; e && j < 100; j++) if (slot[j] == e) e = 0;
@@ -909,11 +1021,11 @@ int ds_feather_person(u32 id, const u8 *pos, u32 facing) {
         int x = ((int)(*(const u32 *)pos << 6) >> 16) / 8, y = ((short)((pos[3] >> 2) | (*(const u16 *)(pos + 4) & 0x3FF) << 6) - 16) / 8;
         return x >= 1 && x <= 20 && (u32)(y - DS_COUNTER_ROW) < DS_COUNTER_ROWS ? DS_COUNTER_FEATHER : 0;
     }
-    if (id != DS_FIRST + LUMINA_K && id != ds_place[ROCK_K] && id != ds_place[MUFFY_K] && id != ds_place[GRIFFIN_K] && id != ds_place[CARTER_K] && id != ds_place[FLORA_K]) return 0;
+    if (id != DS_FIRST + LUMINA_K && id != ds_place[ROCK_K] && id != ds_place[MUFFY_K] && id != ds_place[GRIFFIN_K] && id != ds_place[CARTER_K] && id != ds_place[FLORA_K] && id != ds_place[DS_LEIA_K]) return 0;
     void *p = ((void **)(scene + 8))[id];
     int k = p ? which(p) : -1;
     return k == LUMINA_K ? DS_LUMINA_FEATHER : k == ROCK_K ? DS_ROCK_FEATHER : k == MUFFY_K ? DS_MUFFY_FEATHER : k == GRIFFIN_K ? DS_GRIFFIN_FEATHER
-        : k == CARTER_K ? DS_CARTER_FEATHER : k == FLORA_K ? DS_FLORA_FEATHER : 0;     // Rock's (rock.py's feather), wherever he is
+        : k == CARTER_K ? DS_CARTER_FEATHER : k == FLORA_K ? DS_FLORA_FEATHER : k == DS_LEIA_K ? DS_LEIA_FEATHER : 0;     // Rock's (rock.py's feather), wherever he is
 }
 __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_person_hook\nds_person_hook:\n"     // in front of special.c's
         " push {r0}\n add r1, sp, #4\n ldrb r2, [r4]\n bl ds_feather_person\n cmp r0, #0\n bne 2f\n pop {r0}\n ldr r3, =" STR(OLD_PERSON) "\n bx r3\n"
@@ -925,5 +1037,6 @@ __asm__(".syntax unified\n.thumb\n.thumb_func\n.global ds_person_hook\nds_person
 static int ds_lumina_home(const u8 *g) { return lchosen(g) && wife(g) == LUMINA_K && spouse_(g + 0x1CD4) == 31; }
 static int ds_muffy_home(const u8 *g) { return !girl(g) && res_chosen(g) && spouse_(g + 0x1CD4) == 31; }
 static int ds_keira_home(const u8 *g) { return keira_chosen(g) && spouse_(g + 0x1CD4) == 31; }
+static int ds_leia_home(const u8 *g) { return leia_chosen(g) && spouse_(g + 0x1CD4) == 31; }
 static int ds_flora_home(const u8 *g) { return !girl(g) && dig_chosen(g) && spouse_(g + 0x1CD4) == 31; }
 u32 ds_wife_select(const u8 *g) { return lchosen(g) ? 0 : F(u32 (*)(const u8 *), OLD_WIFE_SELECT)(g); }

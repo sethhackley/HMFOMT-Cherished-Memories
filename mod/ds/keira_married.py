@@ -110,11 +110,11 @@ STEPS_LINES = {0: D + r"!!\x05|#She's pulling at my sleeve.\x05", 1: Q(r"Come he
                4: W(r"He stood up this morning.\r\nI was awake. I saw it."), 5: Q(r"I have slept enough. I do\r\nnot want to miss anything.")}
 
 
-def tastes(src):
-    """the daily talk (goddess.talk) with her own tastes (keira.talk's: hardly any food, but gems) for the Goddess's"""
+def tastes(src, name=NAME, more={keira.RICE_BALL: 5}):
+    """the daily talk (goddess.talk) with her own tastes (keira.talk's: hardly any food, but gems) for the Goddess's; name, more: another's (leia_married.py)"""
     import goddess
     from . import gifts
-    known = {**gifts.categories(NAME), keira.RICE_BALL: 5}; as_hers = {0: 1, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 5, 7: 3, 9: 4, 10: 9, 11: 12, 12: 12}
+    known = {**gifts.categories(name), **more}; as_hers = {0: 1, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 5, 7: 3, 9: 4, 10: 9, 11: 12, 12: 12}
     def cases(kind, but=()):
         by = {}
         for (k, n), c in sorted(known.items()):

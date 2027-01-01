@@ -4,17 +4,19 @@ own head (HMDS's standing cells) on it, moved as Karen's is from frame to frame;
 Muffy's hair and skin, Karen's whites. Lumina (Seth, 2026-12-26: "do the same"): her own head, golden band and all, on FoMT's
 Mary's gown (2103-2114, no veil): their faces are the same to the pixel, so Mary's closed eyes serve for the kiss. Flora (2026-12-30): her
 own head and glasses on FoMT's Popuri's gown and long veil (591-602), without its garland. Keira (2026-12-30): her own head and headband
-on Mary's gown, her hair down over it to the ground, as she always wears it."""
+on Mary's gown, her hair down over it to the ground, as she always wears it. Leia (2026-12-30): her
+own head, shells and all, on Elli's gown with its sky-blue front, which reaches the ground: no feet to be seen, nor her tail."""
 import collections, struct
 from . import chara
 
 PEOPLE_PACK = 0x58BA28                           # FoMT's people (mod/build.py's PEOPLE)
 STAND, WALK, KISS = 0, 4, 8                      # from people.BRIDE: 4 facings each, as FoMT's brides' 12
-FIRST, COUNT = {"Muffy": 1990, "Lumina": 2474, "Flora": 961, "Keira": 2474}, 9   # Karen's frames, Mary's, Popuri's
+FIRST, COUNT = {"Muffy": 1990, "Lumina": 2474, "Flora": 961, "Keira": 2474, "Leia": 2582}, 9   # Karen's frames, Mary's, Popuri's, Elli's
 # her frame: (Muffy's cell, how far her head is moved in it, the way she faces)
 FRAMES = [(0, 0, 0, "front"), (1, 0, 0, "back"), (2, 0, 0, "left"), (3, 0, 0, "right"), (0, 0, 1, "front"), (0, 0, 1, "front"),
           (0, 0, 0, "front"), (2, 0, 0, "left"), (2, -1, 1, "left")]
 ANIMS = [[(0, 0)], [(1, 0)], [(2, 0)], [(3, 0)]] + [[(4, 12), (6, 12), (5, 12), (6, 12)]] * 4 + [[(2, 30), (7, 30), (8, 30)]] * 4   # as 1717-1728
+BACK_WALK = {"Leia": [(9, 12), (1, 12), (10, 12), (1, 12)]}   # seen from behind, two more frames (from_behind): up the beach; the others only walk down the church's aisle
 PARTS = {(0, 0): (1, 1), (0, 1): (2, 2), (0, 2): (4, 4), (0, 3): (8, 8), (1, 0): (2, 1), (1, 1): (4, 1), (1, 2): (4, 2), (1, 3): (8, 4),
          (2, 0): (1, 2), (2, 1): (1, 4), (2, 2): (2, 4), (2, 3): (4, 8)}
 c15 = lambda r, g, b: r >> 3 | g >> 3 << 5 | b >> 3 << 10
@@ -112,6 +114,23 @@ def keira(frames, heads):
     return fewer(out)
 
 
+def from_behind(back):
+    """two steps of a walk seen from behind, of the standing frame: as the front's, a pixel lower, the skirt swaying to either side (FoMT's gowns have none)"""
+    out = []
+    for sway in (-1, 1):
+        px = {}
+        for (x, y), p in sorted(back.items(), key=lambda v: v[0][1]):
+            if y + 1 <= max(b for _, b in back): px[x + (sway if y >= -7 else 0), y + 1] = p
+        for (x, y), p in back.items():
+            if y == max(b for _, b in back): px[x + sway, y] = p             # (the hem stays on the ground)
+        out.append(px)
+    return out
+
+
+def anims(name):
+    return ANIMS[:5] + [BACK_WALK[name]] + ANIMS[6:] if name in BACK_WALK else ANIMS
+
+
 def standing(b, block, ext_row):
     """her (or his: groom.py) four standing cells, as gowns' frames"""
     heads = {}
@@ -125,8 +144,9 @@ def pictures(name, b, block, ext_row, box):
     """(tiles of each frame: 16 of 32 bytes, the palette): name, b, block: whose, character.bin and hers; ext_row: people.palette_row; box: people.BOX"""
     from . import places
     rom = (places.ROOT / "roms/fomt.gba").read_bytes(); frames = gowns(rom, FIRST[name]); heads = standing(b, block, ext_row)
-    if name in ("Lumina", "Flora", "Keira"): drawn, colours = {"Lumina": lumina, "Flora": flora, "Keira": keira}[name](frames, heads)
+    if name in ("Lumina", "Flora", "Keira", "Leia"): drawn, colours = {"Lumina": lumina, "Leia": lumina, "Flora": flora, "Keira": keira}[name](frames, heads)
     else: drawn, colours = [dressed(gown, heads[c], dx, dy, side) for gown, (c, dx, dy, side) in zip(frames, FRAMES)], COLOURS
+    if name in BACK_WALK: drawn = drawn + from_behind(drawn[1])
     return packed(drawn, colours, box)
 
 

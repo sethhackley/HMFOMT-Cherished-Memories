@@ -21,7 +21,7 @@ rule: none of HMDS's code, none of its bugs):
   Sebastian's and Romana's places (GUESTS), with records 100 and 101 (RECORD); the lab's hatch is hatch()
 """
 import functools, re, struct, subprocess
-from . import bar, bar_married, bride, chara, cute, dark, dig_events, dig_married, dstext, duck_festival, ducks, faces, festivals, gifts, groom, interiors, keira, keira_married, king, king_scenes, lumina, lumina_wife, mansion, mine, nds, places, rock, savetail, sword, sword_swing, town_husband, valley, wedding_guests
+from . import bar, bar_married, bride, chara, cute, dark, dig_events, dig_married, dstext, duck_festival, ducks, faces, festivals, gifts, groom, interiors, keira, keira_married, king, king_scenes, leia, leia_married, lumina, lumina_wife, mansion, mine, nds, places, rock, savetail, sword, sword_swing, town_husband, valley, wedding_guests
 from . import lumina as lumina_mod
 
 # (name, place, HMDS block, HMDS script of their everyday talk). Daryl and Leia (Seth's wish, 2026-12-21) are the
@@ -43,7 +43,8 @@ EXTRAS = ("Kai", "Vesta", "Hardy", "Nami", "Ruby")   # only in a scene (Rock's; 
 KING = "Harvest King"                             # not HMDS's: his pictures, portrait and lines are king.py's
 LAB, LEIAS = interiors.LOCATION[interiors.LAB], interiors.LOCATION[interiors.BASEMENT]       # (BASEMENT: basement.c's flags)
 SPRING = valley.LOCATION[17]                     # the big tree's place, his spring in it (king.py)
-GUESTS = {"Daryl": ("Sebastian", (LAB,)), "Leia": ("Romana", (LEIAS,)), KING: ("Lumina", (SPRING,))}    # whose place, where
+LEIA_TUB = (188, 72)                            # where HMDS's scenes have her: leaning on her bath's edge (leia_tub)
+GUESTS = {"Daryl": ("Sebastian", (LAB, LEIAS)), "Leia": ("Romana", (LEIAS,)), KING: ("Lumina", (SPRING,))}    # whose place, where
 HOSTS = [p for p in PEOPLE if p[0] not in GUESTS and p[0] not in BORROWED]
 assert PEOPLE[:len(HOSTS)] == HOSTS and [p[1] for p in HOSTS] == list(range(HOSTS[0][1], HOSTS[0][1] + len(HOSTS)))
 EXTRA = 100                                      # the guests' records (Func07F...), past the places: people.c's ds_friend_hook
@@ -106,7 +107,7 @@ def king_defines():
     place = [p[1] for p in PEOPLE if p[0] == KING][0]
     return [f"-DDS_KAPPA_FLAG={kappa}", f"-DDS_CHOSEN_FLAG={CHOSEN_FLAG}", f"-DDS_KING_PLACE={place}", f"-DDS_FIRST_PLACE={places.FIRST_PLACE}",
             f"-DDS_KING_BED={king_anim('bed')}", f"-DDS_LUMINA_BED={LUMINA_BED}",
-            f"-DDS_ROCK_BED={ROCK_BED}", f"-DDS_MUFFY_BED={MUFFY_ASLEEP}", f"-DDS_GRIFFIN_BED={GRIFFIN_ASLEEP}", f"-DDS_KEIRA_BED={KEIRA_ANIM}", f"-DDS_KEIRA_EVENTS_FLAG={keira.EVENTS_FLAG}", f"-DDS_KEIRA_GEM_FLAG={keira.GEM_FLAG}",
+            f"-DDS_ROCK_BED={ROCK_BED}", f"-DDS_MUFFY_BED={MUFFY_ASLEEP}", f"-DDS_GRIFFIN_BED={GRIFFIN_ASLEEP}", f"-DDS_KEIRA_BED={KEIRA_ANIM}", f"-DDS_LEIA_TUB={LEIA_TUB_ANIM}", f"-DDS_LEIA_SWIM={LEIA_SWIM_ANIM}", f"-DDS_LEIA_SURF={leia.SURF}", f"-DDS_LEIA_SPOT={leia.SEA_AT[1]}", f"-DDS_LEIA_ASLEEP={LEIA_ASLEEP}", f"-DDS_LEIA_CHOSEN_FLAG={leia_married.CHOSEN_FLAG}", f"-DDS_FARM={FARM}", f"-DDS_POND_X={leia_married.POND[0]}", f"-DDS_POND_Y={leia_married.POND[1]}", f"-DDS_LEIA_ROOM={LEIAS}", f"-DDS_LAB={LAB}", f"-DDS_LEIA_X={LEIA_TUB[0]}", f"-DDS_KEIRA_EVENTS_FLAG={keira.EVENTS_FLAG}", f"-DDS_KEIRA_GEM_FLAG={keira.GEM_FLAG}",
             f"-DDS_DIG_EVENTS_FLAG={dig_events.EVENTS_FLAG}", f"-DDS_DIG_RIVAL_FLAG={dig_events.RIVAL_FLAG}", f"-DDS_BED_FLAG={dig_events.BED_FLAG}",
             f"-DDS_WIFE_FLAG={bar_married.WIFE_FLAG}", f"-DDS_RES_CHOSEN_FLAG={bar_married.CHOSEN_FLAG}", f"-DDS_RES_WEDDING_FLAG={bar_married.WEDDING_FLAG}",
             f"-DDS_CARTER_BED={CARTER_ASLEEP}", f"-DDS_FLORA_BED={FLORA_ASLEEP}", f"-DDS_KEIRA_ASLEEP={KEIRA_ASLEEP}", f"-DDS_KEIRA_CHOSEN_FLAG={keira_married.CHOSEN_FLAG}", f"-DDS_KEIRA_ROOM={mine.KEIRA_ROOM}", f"-DDS_KEIRA_BED_X={mine.BED_CELLS[0][0]}", f"-DDS_KEIRA_BED_Y={mine.BED_CELLS[0][1]}", f"-DDS_DIG_CHOSEN_FLAG={dig_married.CHOSEN_FLAG}", f"-DDS_DIG_VISIT_FLAG={dig_married.VISIT_FLAG}", f"-DDS_DIG_WEDDING_FLAG={dig_married.WEDDING_FLAG}",
@@ -120,6 +121,7 @@ ROCK_FEATHER = None
 BAR_FEATHERS = None                              # Muffy's, Griffin's, and over the counter (bar.py)
 DIG_FEATHERS = None                              # Carter's, Flora's
 KEIRA_FEATHER = None
+LEIA_FEATHER = None
 FEATHER_SCRIPT = None
 
 
@@ -229,10 +231,15 @@ def days():
         return out + back + [(end, after)]
     romana = visit(CLOCK(10), (47, 13), DOWN, CLOCK(12), desk, desk)          # in front of the house: the cherry trees hide one
     sebastian = visit(CLOCK(8), (47, 17), RIGHT, CLOCK(11), kitchen, hall)    # his flowers
-    lab, bath = spot(LAB, 25, 10, UP), spot(LEIAS, 24, 10, DOWN)       # at his desk; in her bath (36's 25, 10; 37's tank)
+    lab, bath = spot(LAB, 25, 10, UP), (LEIAS, *LEIA_TUB, DOWN)            # at his desk; in her bath (36's 25, 10; 37's tank)
+    # after her yellow (leia.py): by the water at night, till SEA_TILL; else in the sea
+    # (out of the sea and back into it, to be seen: Seth, 2026-12-31: "leia sea has her teleport or pop in to her spot at 8pm")
+    (x, y), far = leia.SEA_AT, leia.SEA_FAR; swim = -(-(far - y) // SPEED); come, go = CLOCK(leia.SEA_FROM), CLOCK(24 + leia.SEA_TILL)
+    sea = [(0, AWAY), (come, (leia.BEACH, x, far, UP, [(swim, y, 1)])), (come + swim, (leia.BEACH, x, y, DOWN)),
+           (go, (leia.BEACH, x, y, DOWN, [(swim, far, 1)])), (go + swim, AWAY)]
     return {
         "Daryl": ([(0, lab), night], [(0, lab), night]),
-        "Leia": ([(0, bath)], [(0, bath)]),
+        "Leia": ([(0, bath)], [(0, bath)], sea),
         KING: ([(0, AWAY)], [(0, AWAY)]),                                     # in his spring: out of it only in his scene                                   # a mermaid in a bath: there day and night
         "Lumina": lumina_days(room, piano, night),
         "Rock": rock_days(),
@@ -686,7 +693,7 @@ def faces_used():
         if name in bar.FOMT and name in EXTRAS: continue                 # Kai: FoMT's own portraits (its "Carter" is the Pastor)
         own = [e for sets in LINES[name].values() for _, e in sets] + [g[1] for g in GIFTS[name].values()] + [BIRTHDAY_LINE[name][1], INTRO[name][1]] \
             if name in LINES else [0]
-        for e in own + [e for f in FESTIVALS if f[0] == name for _, _, e in f[8]] + lumina.expressions(name) + rock.expressions(name) + bar.expressions(name) + dig_events.expressions(name):
+        for e in own + [e for f in FESTIVALS if f[0] == name for _, _, e in f[8]] + lumina.expressions(name) + rock.expressions(name) + bar.expressions(name) + dig_events.expressions(name) + leia.expressions(name):
             if (name, e) not in out: out.append((name, e))
     return out + [(keira.NAME, e) for e in keira.FACES]
 
@@ -782,6 +789,10 @@ MISPRINTS = [(b"After Flora marrying you, I", b"After Flora married you, I"), (b
              (b"Welcome. \xff$. Make", b"Welcome, \xff$. Make"), (b"Welcome \xff$.", b"Welcome, \xff$."), (b"why're you embarrassed", b"why are you embarrassed"),
              (b"What !! What will I do.", b"What!! What will I do?"), (b"Good look on the search", b"Good luck on the search"), (b"to\x81c knockdown\x81c Na\xc7ve\x81c", b"to\x81c knock down\x81c Naive\x81c"),
              (b"I'm asking you not the scary face", b"I'm asking you, not that scary face"), (b"apologize..", b"apologize."),
+             # Leia's (leia.py)
+             (b"There's no reason that I would be true.", b"There's no way that would be true."), (b"My science give up", b"My science gives up"), (b"it's so fun !", b"it's so fun!"),
+             (b"Okay ! As", b"Okay! As"), (b"\x81c !! You're", b"\x81c!! You're"), (b"skeptical\x81c\x81c !", b"skeptical\x81c\x81c!"), (b'Corkscrew" !!!', b'Corkscrew"!!!'),
+             (b"worries each time when I", b"worries each time I"), (b"Hey, What's written", b"Hey, what's written"), (b"gottta be", b"gotta be"), (b"So, If you're", b"So, if you're"), (b"Uhhh, Where was", b"Uhhh, where was"),
              (b"I, Thomas, will", b"I, Carter, will")]      # the beach weddings: he marries them, not the mayor (Seth, 2026-12-26)
 
 
@@ -1023,11 +1034,12 @@ def talk(name, place, rec, title, first_face):
 {where}        }}
 """
     say_ = lambda c, e: f"            Proc030({face(e)})\n            TalkMessage({c})\n"
+    if name == "Leia": where = leia.talk(where, const, say_, face(0))
     where = wedding_guests.talk(name, duck_festival.talk(name, where, const, say_), const, say_)
     worth = lambda k: "".join(f"                case {c}\n                {{\n                    var_2 = {g[k]}\n                }}\n" for c, g in GIFTS[name].items())
     lumina = name == "Lumina"
-    romance = name in ("Lumina", "Rock", "Muffy", "Griffin", "Carter", "Flora")   # a heart: Lumina's and Muffy's for the boy, Rock's and
-    boys = name in ("Lumina", "Muffy", "Flora")                         # Griffin's for the girl (Muffy and Griffin: Seth, 2026-12-25)
+    romance = name in ("Lumina", "Rock", "Muffy", "Griffin", "Carter", "Flora", "Leia")   # a heart: Lumina's and Muffy's for the boy, Rock's and
+    boys = name in ("Lumina", "Muffy", "Flora", "Leia")                         # Griffin's for the girl (Muffy and Griffin: Seth, 2026-12-25)
     table = DIG_LOVE.get(name) or (LUMINA_LOVE if boys else ROCK_LOVE)
     love = lambda indent: "" if not romance else f"""{indent}if var_3 && Func088({rec}) == 0
 {indent}{{
@@ -1052,10 +1064,10 @@ def talk(name, place, rec, title, first_face):
         }}
 """
     # and the farmer's own, promised or married (Seth, 2026-12-26: the heart was gone then; and their love still grows)
-    theirs = " && ".join((f"Func03E({dict(Lumina=lumina_mod.FLAG, Muffy=bar_married.WIFE_FLAG, Rock=rock.CHOSEN_FLAG, Griffin=bar_married.CHOSEN_FLAG, Carter=dig_married.CHOSEN_FLAG, Flora=dig_married.CHOSEN_FLAG)[name]}) == 1",
+    theirs = " && ".join((f"Func03E({dict(Lumina=lumina_mod.FLAG, Muffy=bar_married.WIFE_FLAG, Rock=rock.CHOSEN_FLAG, Griffin=bar_married.CHOSEN_FLAG, Carter=dig_married.CHOSEN_FLAG, Flora=dig_married.CHOSEN_FLAG, Leia=leia_married.CHOSEN_FLAG)[name]}) == 1",
                           f"Func03E(568) {'!=' if boys else '=='} 1", *([f"Func03E({bar_married.CHOSEN_FLAG}) == 1"] if name == "Muffy" else []))) if romance else ""
     heart = "" if not romance else f"""    var_3 = 0
-    if {BOY_UNWED if boys else f"Func03E(568) == 1 && {king.unwed()}"} && Func03E({dict(Muffy=bar, Griffin=bar, Carter=dig_events, Flora=dig_events).get(name, rock).RIVAL_FLAG}) != 5
+    if {BOY_UNWED if boys else f"Func03E(568) == 1 && {king.unwed()}"}{"" if name == "Leia" else f" && Func03E({dict(Muffy=bar, Griffin=bar, Carter=dig_events, Flora=dig_events).get(name, rock).RIVAL_FLAG}) != 5"}
     {{
         var_3 = 1
     }}
@@ -1153,10 +1165,10 @@ def talk(name, place, rec, title, first_face):
         i = out.index("    TalkOpen()\n")          # once var_3 (the heart shown or not) is set
         out = out[:i] + nickname.at_talk(name, his, "var_5", title, (face(0), face(1))) + out[i:]
         i = out.index("    var var_0"); out = out[:i] + nickname.consts(name, "ASK") + out[i:]
-    if name in ("Muffy", "Flora"):               # his wife, at home
+    if name in ("Muffy", "Flora", "Leia"):       # his wife, at home
         import romance
         i = out.index("    var_0 = GetEntityFacing(")
-        out = out[:i] + f"    if Func03E({(bar_married if name == 'Muffy' else dig_married).CHOSEN_FLAG}) == 1 && Func03E(371) == 2 && GetEntityLocation(0) < {places.FIRST_PLACE}{'' if name == 'Muffy' else f' && GetEntityLocation(0) != {FARM} && GetEntityLocation(0) != {GOTZ_ROAD}'}\n    {{\n        Proc038({romance.GODDESS})\n        exit\n    }}\n" + out[i:]
+        out = out[:i] + f"    if Func03E({dict(Muffy=bar_married, Flora=dig_married, Leia=leia_married)[name].CHOSEN_FLAG}) == 1 && Func03E(371) == 2 && GetEntityLocation(0) < {places.FIRST_PLACE}{'' if name != 'Flora' else f' && GetEntityLocation(0) != {FARM} && GetEntityLocation(0) != {GOTZ_ROAD}'}\n    {{\n        Proc038({romance.GODDESS})\n        exit\n    }}\n" + out[i:]
     if lumina:                                                            # his wife: the wife's talk (lumina_wife.py's copy of the Goddess's)
         import romance
         i = out.index("    var_0 = GetEntityFacing(")
@@ -1208,13 +1220,16 @@ MUFFY_ASLEEP = ROCK_BED + 4 + 8 * len(CHURCH)     # then Muffy's and Griffin's i
 GRIFFIN_ASLEEP = MUFFY_ASLEEP + 4
 CARTER_ASLEEP, FLORA_ASLEEP = GRIFFIN_ASLEEP + 4, GRIFFIN_ASLEEP + 8    # and Carter's and Flora's (dig_married.py)
 KEIRA_ASLEEP = FLORA_ASLEEP + 4                  # and Keira's, in the farm's bed (keira_married.py)
-BRIDES = ("Muffy", "Lumina", "Flora", "Keira")                     # then in their wedding dresses (bride.py): standing, walking, kissing
-def bride_anim(name): return KEIRA_ASLEEP + 4 + 12 * BRIDES.index(name)
+LEIA_ASLEEP = KEIRA_ASLEEP + 4                   # and Leia's, at the birth only (leia_married.py)
+BRIDES = ("Muffy", "Lumina", "Flora", "Keira", "Leia")                     # then in their wedding dresses (bride.py): standing, walking, kissing
+def bride_anim(name): return LEIA_ASLEEP + 4 + 12 * BRIDES.index(name)
 GROOMS = ("Griffin", "Rock", "Carter")                     # then in their tuxedos (groom.py), as the brides
 def groom_anim(name): return bride_anim(BRIDES[-1]) + 12 + 12 * GROOMS.index(name)
 KEIRA_ANIM = groom_anim(GROOMS[-1]) + 12         # then Keira in bed: asleep, waking, back to sleep (keira.py)
 SWORD_ANIM = KEIRA_ANIM + 12                     # and the Legendary Sword in its chamber (sword.py)
-DUCK_ANIM = SWORD_ANIM + 4          # then the ducks' (ducks.py)
+LEIA_TUB_ANIM = SWORD_ANIM + 4                   # and Leia in her bath, and swimming (leia_tub)
+LEIA_SWIM_ANIM = LEIA_TUB_ANIM + 4               # and swimming to the beach and away (leia_swim)
+DUCK_ANIM = LEIA_SWIM_ANIM + 4      # then the ducks' (ducks.py)
 DARK_ANIM = DUCK_ANIM + 4 * len(ducks.ANIMS)     # and the mines' dark animals' (dark.py)
                                                  # last, the farmer with the Legendary Sword (sword_swing.py)
 BED_HEAD = 14                                    # rows of her front view in bed: her hair and face (as king.BED_HEAD)
@@ -1248,6 +1263,37 @@ def lumina_bed(name="Lumina"):
         for tx in range(4):
             out.append(b"".join(bytes(rows[ty * 8 + y][tx * 8 + x] | rows[ty * 8 + y][tx * 8 + x + 1] << 4 for x in range(0, 8, 2)) for y in range(8)))
     return ([(96, 0x8000 | 0x1FC, 0)], out), colours
+
+
+def leia_tub(b, block):
+    """Leia in the water, her arms on the bath's edge and her fin behind her (HMDS's animation 3, the same whichever way she faces;
+    Seth, 2026-12-30: she stood before the bath, on her tail): its cell, in her own colours"""
+    cell = block[2][12][0][0]; assert all(a[0][0] == cell for a in block[2][12:16]) and cell == 16
+    (_, _, a2), = block[1][cell]; assert a2 >> 12 == block[1][0][0][2] >> 12
+    pic = bytearray(512)
+    for (x, y), v in chara.cell_pixels(b, block, cell).items():
+        x, y = x - 32 - BOX[0], y - 56 - BOX[1]; assert 0 <= x < 32 and 0 <= y < 32 and v >> 4 == 12, (x, y, v)
+        pic[32 * ((y // 8) * 4 + x // 8) + (y % 8) * 4 + (x % 8) // 2] |= (v & 15) << (4 * (x & 1))
+    return bytes(pic)
+
+
+def leia_swim(b, block):
+    """Leia swimming away from the eye (Seth, 2026-12-31: she popped up on the beach at 20:00; HMDS has her swim towards it only,
+    leia_tub's): the steps of her walk seen from behind, HMDS's own pixels, out of the water from the waist up, and behind her
+    the fin of its swimming cell"""
+    WAIST, SINK, FIN = 46, 4, (-9, 16)                                    # the last row out of the water; how far she lies in it; the fin's way
+    fin = {(x, y): v for (x, y), v in chara.cell_pixels(b, block, 16).items() if x >= 37 and y <= 42}
+    fin = {(x, y): v for (x, y), v in fin.items() if sum((x + i, y + j) in fin for i in (-1, 0, 1) for j in (-1, 0, 1)) > 2}; assert 20 < len(fin) < 80, len(fin)   # (no lone pixel of her hair)
+    tail = set(fin.values())                                              # (and of her own fin, at her side in the walk, nothing)
+    out = []
+    for cell, _ in block[2][4 + DS_FACING[1]]:
+        px = {(x, y + SINK): v for (x, y), v in chara.cell_pixels(b, block, cell).items() if y <= WAIST and not (v in tail and y >= 40 and x < 29)}
+        px |= {(x + FIN[0], y + FIN[1]): v for (x, y), v in fin.items()}; pic = bytearray(512)
+        for (x, y), v in px.items():
+            x, y = x - 32 - BOX[0], y - 56 - BOX[1]; assert 0 <= x < 32 and 0 <= y < 32 and v >> 4 == 12, (x, y, v)
+            pic[32 * ((y // 8) * 4 + x // 8) + (y % 8) * 4 + (x % 8) // 2] |= (v & 15) << (4 * (x & 1))
+        out.append(bytes(pic))
+    return out
 
 
 def pictures():
@@ -1284,7 +1330,7 @@ def pictures():
         tiles += [(one, [x[32 * i:32 * i + 32] for i in range(16)]) for x in t]; pals.append(p); owner += [len(pals) - 1] * len(t)
         for base in (0, 4):
             for f in range(4): extra.append([(FRAME + first + cell, shown) for cell, shown in block[2][base + DS_FACING[f]] if cell < 12])
-    for name, at in (("Muffy", MUFFY_ASLEEP), ("Griffin", GRIFFIN_ASLEEP), ("Carter", CARTER_ASLEEP), ("Flora", FLORA_ASLEEP), ("Keira", KEIRA_ASLEEP)):
+    for name, at in (("Muffy", MUFFY_ASLEEP), ("Griffin", GRIFFIN_ASLEEP), ("Carter", CARTER_ASLEEP), ("Flora", FLORA_ASLEEP), ("Keira", KEIRA_ASLEEP), ("Leia", LEIA_ASLEEP)):
         assert ANIM + len(anims) + len(extra) == at
         frame, colours = lumina_bed(name); tiles.append(frame); pals.append(colours); owner.append(len(pals) - 1)
         extra += [[(FRAME + len(tiles) - 1, 0)] for _ in range(4)]
@@ -1292,13 +1338,20 @@ def pictures():
         assert ANIM + len(anims) + len(extra) == at
         dressed, colours = kind.pictures(name, b, blocks[[p for p in PEOPLE if p[0] == name][0][2]], palette_row, BOX); first = len(tiles)
         tiles += [(one, x) for x in dressed]; pals.append(colours); owner += [len(pals) - 1] * len(dressed)
-        extra += [[(FRAME + first + f, shown) for f, shown in a] for a in kind.ANIMS]
+        extra += [[(FRAME + first + f, shown) for f, shown in a] for a in (bride.anims(name) if kind is bride else kind.ANIMS)]
     assert ANIM + len(anims) + len(extra) == KEIRA_ANIM
     drawn, colours = keira.pictures(b, blocks[keira.BLOCK], palette_row); first = FRAME + len(tiles)
     tiles += [([(keira.BOX[1] & 255, 0x8000 | keira.BOX[0] & 511, 0)], x) for x in drawn]; pals.append(colours); owner += [len(pals) - 1] * len(drawn)
     for steps in keira.STEPS: extra += [[(first + c, shown) for c, shown in steps] for _ in range(4)]
     assert ANIM + len(anims) + len(extra) == SWORD_ANIM
     tiles.append(sword.frame()); pals.append(sword.picture()[1]); owner.append(len(pals) - 1); extra += [[(FRAME + len(tiles) - 1, 0)] for _ in range(4)]
+    assert ANIM + len(anims) + len(extra) == LEIA_TUB_ANIM
+    who = [p[0] for p in PEOPLE].index("Leia"); t = leia_tub(b, blocks[PEOPLE[who][2]])
+    tiles.append((one, [t[32 * i:32 * i + 32] for i in range(16)])); owner.append(who); extra += [[(FRAME + len(tiles) - 1, 0)] for _ in range(4)]
+    assert ANIM + len(anims) + len(extra) == LEIA_SWIM_ANIM
+    down = FRAME + len(tiles) - 1; back = leia_swim(b, blocks[PEOPLE[who][2]]); first = FRAME + len(tiles)
+    for t in back: tiles.append((one, [t[32 * i:32 * i + 32] for i in range(16)])); owner.append(who)
+    extra += [[(first + i, shown) for i, (_, shown) in enumerate(blocks[PEOPLE[who][2]][2][4 + DS_FACING[1]])] if f == 1 else [(down, 0)] for f in range(4)]
     assert ANIM + len(anims) + len(extra) == DUCK_ANIM
     more, drawn, colours = ducks.pictures(FRAME + len(tiles), DS_FACING)
     extra += more; tiles += drawn; pals.append(colours); owner += [len(pals) - 1] * len(drawn)
@@ -1348,12 +1401,12 @@ def data_header(anims, tiles, pals, owner, names):
     out.append("__attribute__((used)) const char *const ds_names[] = {" + ", ".join(f'"{n}"' for n in names) + "};\n")
     out.append("const u8 ds_king_head[] __attribute__((aligned(4))) = {" + ", ".join(map(str, king.head())) + "};\n")
     out.append("const u8 ds_lumina_head[] __attribute__((aligned(4))) = {" + ", ".join(map(str, lumina_head())) + "};\n")
-    for name in ("Rock", "Muffy", "Griffin", "Carter", "Flora", "Keira"):
+    for name in ("Rock", "Muffy", "Griffin", "Carter", "Flora", "Keira", "Leia"):
         out.append(f"const u8 ds_{name.lower()}_head[] __attribute__((aligned(4))) = {{" + ", ".join(map(str, lumina_head(name))) + "};\n")
     return "".join(out)
 
 
-HOME_DAY = {KING: "ds_king_home", "Lumina": "ds_lumina_home", "Rock": "ds_rock_home", "Muffy": "ds_muffy_home", "Griffin": "ds_griffin_home", "Carter": "ds_carter_home", "Flora": "ds_flora_home", "Keira": "ds_keira_home"}   # whose day may be the one at the farm
+HOME_DAY = {KING: "ds_king_home", "Lumina": "ds_lumina_home", "Rock": "ds_rock_home", "Muffy": "ds_muffy_home", "Griffin": "ds_griffin_home", "Carter": "ds_carter_home", "Flora": "ds_flora_home", "Keira": "ds_keira_home", "Leia": "ds_leia_home"}   # whose day may be the one at the farm
 
 
 def rom_day(rom, at):
@@ -1410,7 +1463,7 @@ def work_day(rom, name, home):
 
 def routines_header(rom, talks):
     out, all_days, fests = ["static int ds_king_home(const u8 *g);\nstatic int ds_lumina_home(const u8 *g);\nstatic int ds_rock_home(const u8 *g);\n"
-                            "static int ds_rock_lumina(const u8 *g);\nstatic int ds_muffy_bar(const u8 *g);\nstatic int ds_griffin_bar(const u8 *g);\nstatic int ds_ruby_inn(const u8 *g);\nstatic int ds_dig_tent(const u8 *g, int carter);\nstatic int ds_muffy_home(const u8 *g);\nstatic int ds_carter_home(const u8 *g);\nstatic int ds_flora_home(const u8 *g);\nstatic int ds_keira_home(const u8 *g);\nstatic int ds_off(const u8 *g);\nstatic int ds_griffin_home(const u8 *g);\n"], days(), festival_days()
+                            "static int ds_rock_lumina(const u8 *g);\nstatic int ds_muffy_bar(const u8 *g);\nstatic int ds_griffin_bar(const u8 *g);\nstatic int ds_ruby_inn(const u8 *g);\nstatic int ds_leia_sea(const u8 *g);\nstatic int ds_dig_tent(const u8 *g, int carter);\nstatic int ds_muffy_home(const u8 *g);\nstatic int ds_carter_home(const u8 *g);\nstatic int ds_flora_home(const u8 *g);\nstatic int ds_keira_home(const u8 *g);\nstatic int ds_leia_home(const u8 *g);\nstatic int ds_off(const u8 *g);\nstatic int ds_griffin_home(const u8 *g);\n"], days(), festival_days()
     wife = re.search(r"goddess_days\[2\] = \{ 0, (0x[0-9a-f]+) \}", (places.ROOT / "build/obj/husband_data.h").read_text())[1]
     for who, (name, place, _, _) in enumerate(PEOPLE):
         theirs = [(j, day) for n, j, day in fests if n == name]
@@ -1418,7 +1471,8 @@ def routines_header(rom, talks):
         own = len(all_days[name])                # dry, rain (and Lumina's Saturday)
         home = name in HOME_DAY                  # married: the wives' day at home (the Goddess's: by the table till 11:00 and from 18:00, the kitchen
         at_home = wife if home else None         # between, in bed from 20:00), the husbands' too (Seth, 2026-12-28; before, the Kappa's: the kitchen all day)
-        works = [work_day(rom, name, int(wife, 16))] if name in ("Carter", "Flora") else []      # and at the dig site
+        pond = [[(0, (FARM, *leia_married.POND, DOWN))]] if name == "Leia" else []      # (Leia's home: the pond, day and night)
+        works = pond + ([work_day(rom, name, int(wife, 16))] if name in ("Carter", "Flora") else [])      # and at the dig site
         for r, day in enumerate(list(all_days[name]) + [day for _, day in theirs] + works, 1):
             paths = []
             for i, (t, at) in enumerate(day):
@@ -1442,12 +1496,13 @@ def routines_header(rom, talks):
         if name == "Muffy": tests += f" if (ds_muffy_bar(g)) return 5; if (ds_weekday(g) == {WEDNESDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"   # (rain: 4)
         if name == "Carter": tests += f" if (ds_dig_tent(g, 1)) return 5; if (ds_weekday(g) == {SUNDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"     # the Blue Bar
         if name == "Flora": tests += f" if (ds_dig_tent(g, 0)) return 5; if (ds_weekday(g) == {TUESDAY}) return *(const u32 *)(g + 8) ? 4 : 3;"     # her day off
+        if name == "Leia": tests += " if (ds_leia_sea(g)) return 3;"
         if name == "Ruby": tests += " if (ds_ruby_inn(g)) return 3;"
         if name == "Griffin": tests += f" if (ds_griffin_bar(g)) return 4; if (ds_weekday(g) == {WEDNESDAY}) return 3;"
-        if home: tests = f" if ({HOME_DAY[name]}(g)) return {f'ds_off(g) ? {last} : {n}' if works else last};" + tests
+        if home: tests = f" if ({HOME_DAY[name]}(g)) return {n if pond else f'ds_off(g) ? {last} : {n}' if works else last};" + tests
         out.append(f"static u32 ds_select_{who}(const u8 *g) {{ u32 d = g[0x11] & 0x7F;{tests} return ds_select(g); }}\n")
     out.append(f"#define DS_DIG_SITE {SITE}\n#define DS_DIG_CHANCE {DIG_CHANCE}\n")
-    out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select_{w}, {len(all_days[p[0]]) + 1 + sum(n == p[0] for n, _, _ in fests) + (p[0] in HOME_DAY) + (p[0] in ("Carter", "Flora"))}, days_{w} }}" for w, p in enumerate(PEOPLE)) + "};\n")
+    out.append("static const Routines ds_routines[DS_PEOPLE] = {" + ", ".join(f"{{ ds_select_{w}, {len(all_days[p[0]]) + 1 + sum(n == p[0] for n, _, _ in fests) + (p[0] in HOME_DAY) + (p[0] in ("Carter", "Flora", "Leia"))}, days_{w} }}" for w, p in enumerate(PEOPLE)) + "};\n")
     out.append("const u8 ds_festival[DS_FESTIVALS] = {" + ", ".join(str(f[2] | (f[3] - 1) << 2) for f in FESTIVALS) + "};\n")
     out.append("static const u16 ds_talk[DS_PEOPLE] = {" + ", ".join(map(str, talks)) + "};\n")
     out.append("static const u8 ds_place[DS_PEOPLE] = {" + ", ".join(str(p[1]) for p in PEOPLE) + "};\n")
@@ -1463,6 +1518,7 @@ def routines_header(rom, talks):
 # Ruby or Muffy): ours too, and More Friends' Gourmet and Kappa (special.py). On horseback it is another list, without people
 SOLID_LIST, SOLID_COUNT, SOLID_AT, SOLID_N = 0xF0E88, 0x2CED8, 0x2CEE4, 60
 CARTER_UPDATE = 0xE6C94                          # slot 15 of Pastor Carter's own table (080E6C58): 08034F00
+PLACE_SONG = 0x1DB58                             # FoMT starts the music of the place the farmer is in
 SOLID_TOO = (94, 95, 96, 97, 98)
 def solid(rom, space):
     old = struct.unpack_from(f"<{SOLID_N}I", rom, SOLID_LIST); assert old[:35] == tuple(range(1, 36)) and not set(old) & set(SOLID_TOO)
@@ -1471,6 +1527,7 @@ def solid(rom, space):
     struct.pack_into("<H", rom, SOLID_COUNT, 0x2300 | SOLID_N + len(SOLID_TOO)); struct.pack_into("<I", rom, SOLID_AT, at)
 
 
+BOTTLE_CAUGHT = 0xA4288                          # fishing (080A3F4C): the bottle's own test, whether one was caught before
 PUPPY_JUMP = 0x37BB8                             # husband.py's: puppy_hook behind ldr r3, [pc] / bx r3
 ANIM_JUMP, FRAME_JUMP = 0x5E760, 0x5E790         # build.py's: anim_data_hook, frame_data_hook, the same way
 NAME_FUNC = 0x9FE3C                              # 0809FE3C: a name by number, 0-42
@@ -1481,10 +1538,13 @@ def hatch(rom):
     """pressing A at the lab's hatch: down to the basement once Daryl is a friend, else his word about touching things"""
     first_face = struct.unpack_from("<H", rom, FACES_PACK - 0x08000000)[0]
     name = [p[0] for p in PEOPLE].index("Daryl"); face = first_face + faces_used().index(("Daryl", 0))
-    return f"""    const NO = "{fomt_text(dstext.strings(1121), [HATCH_NO])}"
+    names = [p[0] for p in PEOPLE]
+    consts, down = leia.down(interiors.down_hatch(), lambda n, e: first_face + faces_used().index((n, e)), lambda n: NAME + names.index(n), lambda n: PEOPLE[names.index(n)][1])
+    return f"""{consts}    const NO = "{fomt_text(dstext.strings(1121), [HATCH_NO])}"
+    var var_6, var_7, var_8
     if Func07F({RECORD["Daryl"]}) >= {HATCH_FRIENDS}
     {{
-{interiors.down_hatch()}    }}
+{down}    }}
     else
     {{
         TalkOpen()
@@ -1569,10 +1629,13 @@ def add_people(rom, b):
     DIG_FEATHERS = [b.script(bar.feather(n, *who)) for n in ("Carter", "Flora")]
     global KEIRA_FEATHER
     KEIRA_FEATHER = b.script(keira_married.feather(who[0], who[1](keira.NAME)))
+    global LEIA_FEATHER
+    LEIA_FEATHER = b.script(leia_married.feather(who[0], who[1]))
     k = names.index("Lumina")                                             # her wedding, their life: the Goddess's, with her
     m, g = names.index("Muffy"), names.index("Griffin")                   # or Muffy (Seth, 2026-12-26, phase 3)
     f, c = names.index("Flora"), names.index("Carter")                    # or Flora (Seth, 2026-12-30)
     p = names.index("Keira")                                              # or Keira (the same day)
+    a = names.index("Leia")                                               # or Leia (the same day)
     lumina_wife.add(b, rom, dict(faces={56: face("Lumina", 0), 57: face("Lumina", 1), 58: face("Lumina", 3)}, title=NAME + k, place=PEOPLE[k][1],
                             stand=ANIM + 8 * k, walk=ANIM + 8 * k + 4, bed=LUMINA_BED,
                          change=lambda n, src: bar_married.church(src, "Lumina", face("Romana", 0), NAME + names.index("Romana"), face("Lumina", 1)) if n == "wedding"
@@ -1590,7 +1653,10 @@ def add_people(rom, b):
                          else bar_married.bedtime(src) if n == "bed" else src),
                     dict(faces={56: face("Keira", 0), 57: face("Keira", 1), 58: face("Keira", 3)}, title=NAME + p, place=PEOPLE[k][1],
                          stand=ANIM + 8 * p, walk=ANIM + 8 * p + 4, bed=KEIRA_ASLEEP, of=keira_married, person=RECORD["Keira"],
-                         change=lambda n, src: keira_married.change(n, src, face, who[1])))
+                         change=lambda n, src: keira_married.change(n, src, face, who[1])),
+                    dict(faces={56: face("Leia", 0), 57: face("Leia", 1), 58: face("Leia", 3)}, title=NAME + a, place=PEOPLE[k][1],
+                         stand=ANIM + 8 * a, walk=ANIM + 8 * a + 4, bed=LEIA_ASLEEP, of=leia_married, person=RECORD["Leia"],
+                         change=lambda n, src: leia_married.change(n, src, face, who[1])))
     wedding_guests.carter(b)
     duck_festival.wife(b, PEOPLE[k][1], NAME + k, lambda e: face("Lumina", e))
     chokers = {}
@@ -1599,6 +1665,7 @@ def add_people(rom, b):
         text = valley.body(i, kind, to); assert text.endswith("}\n")
         head, body = lumina.choker(*who, text[:-2]); b.scripts[n] = head + body + "}\n"; chokers[n] = (head, body)
     extra = bar.add(b, *who); extra["inn"] += dig_events.add(b, *who)   # and Flora's and Carter's (Seth, 2026-12-29): dig_events.py
+    leia.add(b, *who)                                                     # and Leia's (Seth, 2026-12-30)
     #                                           # Muffy's and Griffin's (Seth, 2026-12-25): bar.py
     rock.add(b, *who, chokers, {k: bar.chained(v) for k, v in extra.items()})   # Rock's (Seth, 2026-12-23): rock.py
     b.wraps[358] = (bar.DATE_FLAG, b.script(bar.date(*who, "MOVED(358)")))   # Muffy's yellow: the boy out of the farmhouse
@@ -1607,8 +1674,8 @@ def add_people(rom, b):
     said = ((bar_married.CHOSEN_FLAG, rock.CHOSEN_FLAG, dig_married.CHOSEN_FLAG, None), (bar_married.LEAVING, rock.LEAVING, dig_married.LEAVING, king_scenes.LEAVING),
             (face("Griffin", 0), face("Rock", 0), face("Carter", 0), king_face(rom)), [NAME + names.index(n) for n in ("Griffin", "Rock", "Carter", KING)])
     b.wrap(358, bar_married.WIFE_FLAG, b.script(king_scenes.leaving(      # and the boy, from his wife (the Goddess spoke; the bath: 341's copies)
-        bar_married.WIFE_FLAG, (bar_married.CHOSEN_FLAG, dig_married.CHOSEN_FLAG, keira_married.CHOSEN_FLAG, None), (*("\\xFF),\\r\\nwhere are you going?\\x05",) * 2, keira_married.LEAVING, "\\xFF),\\r\\nwhere are you going?\\x05"), (face("Muffy", 0), face("Flora", 0), face("Keira", 0), face("Lumina", 0)),
-        (NAME + names.index("Muffy"), NAME + names.index("Flora"), NAME + p, NAME + names.index("Lumina")), "MOVED(358)", False, (372,))))
+        bar_married.WIFE_FLAG, (bar_married.CHOSEN_FLAG, dig_married.CHOSEN_FLAG, keira_married.CHOSEN_FLAG, leia_married.CHOSEN_FLAG, None), (*("\\xFF),\\r\\nwhere are you going?\\x05",) * 2, keira_married.LEAVING, leia_married.LEAVING, "\\xFF),\\r\\nwhere are you going?\\x05"), (face("Muffy", 0), face("Flora", 0), face("Keira", 0), face("Leia", 0), face("Lumina", 0)),
+        (NAME + names.index("Muffy"), NAME + names.index("Flora"), NAME + p, NAME + a, NAME + names.index("Lumina")), "MOVED(358)", False, (372,))))
     b.wrap(983, CHOSEN_FLAG, b.script(town_husband.fall(CHOSEN_FLAG, [(bar_married.CHOSEN_FLAG, griffins[town_husband.FALL]), (rock.CHOSEN_FLAG, rocks[town_husband.FALL]), (dig_married.CHOSEN_FLAG, carters[town_husband.FALL])], "MOVED(983)")))
     b.wrap(343, CHOSEN_FLAG, b.script(town_husband.bed(CHOSEN_FLAG, list(zip(said[0], ("Griffin", "Rock", "Carter", "King"), said[2], said[3])), PEOPLE[names.index(KING)][1], "MOVED(343)")))
     for here, night in ((358, False), (341, True)):                       # out of the house while he waits for her answer
@@ -1672,6 +1739,9 @@ def install(rom, space, talks):
         res[who] = (lumina_n + run[0], len(run))
     run = [i for i, (n, _) in enumerate(faces_used()) if n == keira.NAME]; assert run == list(range(run[0], run[0] + len(run)))
     res[keira.NAME] = (lumina_n + run[0], len(run))
+    run = [i for i, (n, _) in enumerate(faces_used()) if n == leia.NAME]; assert run == list(range(run[0], run[0] + len(run)))
+    res[leia.NAME] = (lumina_n + run[0], len(run))
+    assert leia.REC == RECORD[leia.NAME] and leia.PLACE == dict((p[0], p[1]) for p in PEOPLE)[leia.NAME]
     import special
     assert rock.STORE > special.LAST and rock.STORE + 2 <= 1074                                    # STORE's last 3, after special.py's
     n_faces = add_faces(rom, space)
@@ -1695,7 +1765,7 @@ def install(rom, space, talks):
     old["OLD_WIFE_SELECT"] = places.u32(rom, wife_select); assert old["OLD_WIFE_SELECT"] == husband["goddess_select"] | 1
     code_at = places.BASE + ((len(space.data) + 15) & ~15)
     defs = [f"-D{k}={v:#x}" for k, v in old.items()] + [f"-DDS_ANIM={ANIM}", f"-DDS_FRAME={FRAME:#x}", f"-DSWINGS={sword_swing.ANIMS}", f"-DSWING_FRAMES={sword_swing.FRAMES}", f"-DSWORD={sword.TOOL}", f"-DDS_NAME={NAME}",
-            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_KING_STORE={KING_STORE}", f"-DDS_RESIDENTS={RESIDENTS_STORE}", f"-DDS_RESIDENTS_END={RESIDENTS_END}", f"-DDS_TAIL={savetail.STORE_AT}", f"-DDS_TAIL_AT={savetail.SIZE:#x}", f"-DDS_KING_FACE={king_n}", f"-DDS_LUMINA_FACE={lumina_n}", f"-DDS_LUMINA_FLAG={lumina.FLAG}", f"-DDS_EVENTS_FLAG={lumina.EVENTS_FLAG}", f"-DDS_VISIT_FLAG={lumina.VISIT_FLAG}", f"-DDS_SCENE_FLAG={lumina.SCENE_FLAG}", f"-DDS_AGAIN_FLAG={lumina.AGAIN_FLAG}", f"-DDS_LUMINA_FEATHER={LUMINA_FEATHER}", f"-DDS_ROCK_FEATHER={ROCK_FEATHER}", f"-DDS_MUFFY_FEATHER={BAR_FEATHERS[0]}", f"-DDS_GRIFFIN_FEATHER={BAR_FEATHERS[1]}", f"-DDS_CARTER_FEATHER={DIG_FEATHERS[0]}", f"-DDS_FLORA_FEATHER={DIG_FEATHERS[1]}", f"-DDS_KEIRA_FEATHER={KEIRA_FEATHER}", f"-DDS_COUNTER_FEATHER={BAR_FEATHERS[2]}", f"-DDS_BAR={BAR}", f"-DDS_BEACH={BEACH}", f"-DDS_COUNTER_ROW={COUNTER_ROWS[0]}", f"-DDS_COUNTER_ROWS={len(COUNTER_ROWS)}", f"-DDS_WEDDING_FLAG={rock.WEDDING_FLAG}", f"-DDS_ROCK_CHOSEN_FLAG={rock.CHOSEN_FLAG}", f"-DDS_LUMINA_FACES={lumina_faces}", f"-DDS_ROCK_FACE={rock_n}", f"-DDS_ROCK_FACES={len(rock_faces)}", f"-DDS_ROCK_STORE={rock.STORE}", f"-DDS_ROCK_EVENTS_FLAG={rock.EVENTS_FLAG}", f"-DDS_ROCK_RIVAL_FLAG={rock.RIVAL_FLAG}", f"-DDS_MUFFY_FACE={res['Muffy'][0]}", f"-DDS_MUFFY_FACES={res['Muffy'][1]}", f"-DDS_GRIFFIN_FACE={res['Griffin'][0]}", f"-DDS_GRIFFIN_FACES={res['Griffin'][1]}",  f"-DDS_CARTER_FACE={res['Carter'][0]}", f"-DDS_CARTER_FACES={res['Carter'][1]}", f"-DDS_FLORA_FACE={res['Flora'][0]}", f"-DDS_FLORA_FACES={res['Flora'][1]}", f"-DDS_KEIRA_FACE={res[keira.NAME][0]}", f"-DDS_KEIRA_FACES={res[keira.NAME][1]}", f"-DDS_RES_EVENTS_FLAG={bar.EVENTS_FLAG}", f"-DDS_RES_RIVAL_FLAG={bar.RIVAL_FLAG}", f"-DDS_RES_DATE_FLAG={bar.DATE_FLAG}", *king_defines(), f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_EXTRA={EXTRA}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
+            f"-DDS_RECORDS={RECORDS:#x}", f"-DDS_STORE={STORE_AT}", f"-DDS_KING_STORE={KING_STORE}", f"-DDS_RESIDENTS={RESIDENTS_STORE}", f"-DDS_RESIDENTS_END={RESIDENTS_END}", f"-DDS_TAIL={savetail.STORE_AT}", f"-DDS_TAIL_AT={savetail.SIZE:#x}", f"-DDS_KING_FACE={king_n}", f"-DDS_LUMINA_FACE={lumina_n}", f"-DDS_LUMINA_FLAG={lumina.FLAG}", f"-DDS_EVENTS_FLAG={lumina.EVENTS_FLAG}", f"-DDS_VISIT_FLAG={lumina.VISIT_FLAG}", f"-DDS_SCENE_FLAG={lumina.SCENE_FLAG}", f"-DDS_AGAIN_FLAG={lumina.AGAIN_FLAG}", f"-DDS_LUMINA_FEATHER={LUMINA_FEATHER}", f"-DDS_ROCK_FEATHER={ROCK_FEATHER}", f"-DDS_MUFFY_FEATHER={BAR_FEATHERS[0]}", f"-DDS_GRIFFIN_FEATHER={BAR_FEATHERS[1]}", f"-DDS_CARTER_FEATHER={DIG_FEATHERS[0]}", f"-DDS_FLORA_FEATHER={DIG_FEATHERS[1]}", f"-DDS_KEIRA_FEATHER={KEIRA_FEATHER}", f"-DDS_LEIA_FEATHER={LEIA_FEATHER}", f"-DDS_COUNTER_FEATHER={BAR_FEATHERS[2]}", f"-DDS_BAR={BAR}", f"-DDS_BEACH={BEACH}", f"-DDS_COUNTER_ROW={COUNTER_ROWS[0]}", f"-DDS_COUNTER_ROWS={len(COUNTER_ROWS)}", f"-DDS_WEDDING_FLAG={rock.WEDDING_FLAG}", f"-DDS_ROCK_CHOSEN_FLAG={rock.CHOSEN_FLAG}", f"-DDS_LUMINA_FACES={lumina_faces}", f"-DDS_ROCK_FACE={rock_n}", f"-DDS_ROCK_FACES={len(rock_faces)}", f"-DDS_ROCK_STORE={rock.STORE}", f"-DDS_ROCK_EVENTS_FLAG={rock.EVENTS_FLAG}", f"-DDS_ROCK_RIVAL_FLAG={rock.RIVAL_FLAG}", f"-DDS_MUFFY_FACE={res['Muffy'][0]}", f"-DDS_MUFFY_FACES={res['Muffy'][1]}", f"-DDS_GRIFFIN_FACE={res['Griffin'][0]}", f"-DDS_GRIFFIN_FACES={res['Griffin'][1]}",  f"-DDS_CARTER_FACE={res['Carter'][0]}", f"-DDS_CARTER_FACES={res['Carter'][1]}", f"-DDS_FLORA_FACE={res['Flora'][0]}", f"-DDS_FLORA_FACES={res['Flora'][1]}", f"-DDS_LEIA_K={[q[0] for q in PEOPLE].index(leia.NAME)}", f"-DDS_DARYL_K={[q[0] for q in PEOPLE].index(leia_married.FAMILY)}", f"-DDS_LEIA_FACE={res[leia.NAME][0]}", f"-DDS_LEIA_FACES={res[leia.NAME][1]}", f"-DDS_LEIA_EVENTS_FLAG={leia.EVENTS_FLAG}", f"-DDS_LEIA_HUMAN_FLAG={leia.HUMAN_FLAG}", f"-DDS_KEIRA_FACE={res[keira.NAME][0]}", f"-DDS_KEIRA_FACES={res[keira.NAME][1]}", f"-DDS_RES_EVENTS_FLAG={bar.EVENTS_FLAG}", f"-DDS_RES_RIVAL_FLAG={bar.RIVAL_FLAG}", f"-DDS_RES_DATE_FLAG={bar.DATE_FLAG}", *king_defines(), f"-DDS_FIRST={PEOPLE[0][1]}", f"-DDS_EXTRA={EXTRA}", f"-DDS_FESTIVAL_ID={FESTIVAL_ID}", f"-DDS_FESTIVALS={len(FESTIVALS)}", f"-DDS_BOX_Y={BOX[1] & 255:#x}", f"-DDS_BOX_X={BOX[0] & 511:#x}"]
     run("arm-none-eabi-gcc", "-mcpu=arm7tdmi", "-mthumb", "-Os", "-Wall", "-ffreestanding", "-nostdlib", f"-I{d}", *defs,
         f"-Wl,-Ttext={code_at:#x},-e,0,--build-id=none", places.ROOT / "mod/ds/asm/people.c", "-lgcc", "-o", d / "people.elf")
     run("arm-none-eabi-objcopy", "-O", "binary", d / "people.elf", d / "people.bin")
@@ -1710,5 +1780,11 @@ def install(rom, space, talks):
     struct.pack_into("<I", rom, SCENE_END, sym["ds_end"] | 1)
     struct.pack_into("<HHI", rom, BIRTHDAY_FUNC, 0x4B00, 0x4718, sym["ds_birthday_hook"] | 1)
     struct.pack_into("<I", rom, CARTER_UPDATE, sym["ds_carter_update"] | 1)
+    assert rom[PLACE_SONG:PLACE_SONG + 8] == bytes.fromhex("30b583b0051c6846")
+    struct.pack_into("<HHI", rom, PLACE_SONG, 0x4B00, 0x4718, sym["ds_song_hook"] | 1)
+    # the sea's Message in a Bottle (people.c's ds_bottle): ldr r3, [pc, #4] / bl 080D3918 (bx r3) / b past / .word, for the count of those caught
+    assert rom[BOTTLE_CAUGHT:BOTTLE_CAUGHT + 8] == bytes.fromhex("b22080014844" "0321") and rom[0xD3918:0xD391A] == b"\x18\x47"
+    bl = 0xD3918 - (BOTTLE_CAUGHT + 2) - 4
+    struct.pack_into("<HHHHI", rom, BOTTLE_CAUGHT, 0x4B01, 0xF000 | bl >> 12 & 0x7FF, 0xF800 | bl >> 1 & 0x7FF, 0xE001, sym["ds_bottle"] | 1)
     solid(rom, space)
     print(f"people: {', '.join(p[0] for p in PEOPLE)}; {len(anims)} animations, {len(tiles)} frames, {n_faces} portraits, {len((d / 'people.bin').read_bytes())} bytes")

@@ -10,6 +10,10 @@ ROCKS, MUFFYS = 3, 4                             # people.c: held as 1 is
 DIGGERS = 6                                      # Carter's and Flora's (dig_married.wedding; Seth, 2026-12-30)
 TOLD_FLORA, TOLD_CARTER = 7, 8                   # nor these: in the tent, the other told that Flora, or Carter, marries the farmer (dig_married.feather_yes)
 WALKED = 5                                       # and no wedding: Flora walked home to the tent (dig_events.IN_TENT; Seth, 2026-12-30)
+# nor these: Leia's heart events (leia.TOLD; Seth, 2026-12-31: "characters comment on the event if spoken to before the player leaves the area"):
+# her black by the answer, her purple (Daryl's too), her blue by the answer, and her wish to be human (Daryl's: she has gone down)
+KIND, ACCUSED, BARGED, TASTED, REFUSED, HUMAN = range(9, 15)
+TOLD_DARYL = 15                                  # in the lab, Daryl told that she marries the farmer (leia_married.tell; Seth, 2026-12-31)
 END = lambda which, i: f"{i}Proc03F({lumina.AGAIN_FLAG}, {which})\n"
 IS = lambda which: f"Func03E({lumina.AGAIN_FLAG}) == {which}"
 ME = b"\xff$"                                    # the farmer's name
@@ -38,6 +42,18 @@ LINES = {                                        # name: {wedding: (text, expres
                DIGGERS: (b"Hahahaha! My greatest discovery was beside me all along!\x05\x0cThank you for coming, " + ME + b"!\x05", 4),
                TOLD_FLORA: (b"Flora, a bride... It feels like she was my student only yesterday.\x05\x0cMake her happy, " + ME + b". That's an order from her professor!\x05", 0),
                TOLD_CARTER: (b"Me, a groom! I've dug up a lot of things in my life, but never a surprise like this!\x05\x0cI'll make you happy, " + ME + b".\x05", 4)}}
+
+LINES["Daryl"] = {
+    BARGED: (b"A town at the bottom of the sea! Wheeeew! What a discovery!\x05\x0cAnd I'd never experiment on Leia! Who would do the cooking?\x05", 1),
+    HUMAN: (b"Make her a human, she says! Wheeeew! Not even I can do that!\x05\x0cYou didn't hear me say that, " + ME + b". I'm still a genius!\x05", 2),
+    TOLD_DARYL: (b"Leia, a bride... Hmmm. I need to study this emotion.\x05\x0cThat pond of yours had better be deep enough, " + ME + b"!\x05", 0)}
+LINES["Leia"] = {
+    KIND: (b"I made a new friend! I'm so happy I washed up here.\x05\x0cCome and see me again, " + ME + b". I'm always in the tub!\x05", 1),
+    ACCUSED: (b"Hmph! Daryl would never hurt me. You don't know him at all!\x05", 2),
+    BARGED: (b"You came running to save me, " + ME + b"? Hee hee! How brave!\x05\x0cDaryl forgets to eat when he's busy. I'll grill him a fish later.\x05", 1),
+    TASTED: (b"You ate it all! Daryl never says if it's good or not.\x05\x0cI'd better get back in the water. My scales are drying out!\x05", 1),
+    REFUSED: (b"Hmph! My cooking is exquisite! Daryl eats it every day!\x05\x0cDon't come crying to me when you're hungry!\x05", 2),
+    TOLD_DARYL: (b"Did you see Daryl's face? He was surprised, but he was happy, too!\x05\x0cI can't wait to live in your pond, " + ME + b"!\x05", 4)}
 
 
 def talk(name, where, const, say_):

@@ -86,6 +86,15 @@ class Builder:
     def install(s, rom): install(rom, s.space, s.maps, s.scripts, s.like, s.changed, s.anims, s.extra, s.raw, s.wraps)
 
 
+def no_empty_boxes(text):
+    """a script without the boxes opened and closed again with nothing said in them, which flash up (Seth, 2026-12-31, Leia's purple
+    event: "I caught a glimps of an empty text box popping up and closing"): a line without a speaker gets a box of its own, and
+    the one before it may have been opened just for it (bar.py's and rock.py's say)"""
+    n = 1; count = 0
+    while n:
+        text, n = re.subn(r"(?m)^[ \t]*TalkOpen\(\)\s+(?:(?:Proc02D|Proc030|Proc032)\(\w+\)\s+)*TalkClose\(\)[ \t]*\n", "", text); count += n
+    return text, count
+
 def install(rom, space, maps, scripts, like, changed=None, anims=None, extra=(), raw=None, wraps=None):
     """maps: [record] four per place (spring, summer, fall, winter); like: for each place, the game's own location whose music
     it plays; changed: {map number: record} for the game's own maps; scripts: {number: body}, numbers from romance.COUNT;
@@ -103,9 +112,11 @@ def install(rom, space, maps, scripts, like, changed=None, anims=None, extra=(),
     old = u32(rom, SCRIPT_TABLE_REFS[0]) - 0x08000000; n = romance.COUNT
     table = bytearray(rom[old:old + 4 * n]); assert len(scripts) == 0 or min(scripts) == n
     moved = {f"MOVED({k})": str(n + len(scripts) + i) for i, k in enumerate(wraps or {})}   # a wrapping script's way on to
+    empty = {}
     for k in range(n, n + len(scripts)):                                  # the one it wraps (lumina.py's morning visit)
-        text = re.sub(r"MOVED\(\d+\)", lambda m: moved[m[0]], scripts[k])
+        text = re.sub(r"MOVED\(\d+\)", lambda m: moved[m[0]], scripts[k]); text, empty[k] = no_empty_boxes(text)
         table += struct.pack("<I", space.put((raw or {})[k] if k in (raw or {}) else romance.compile_text(HEAD.format(k) + text + "}\n")))
+    print('empty talk boxes taken out of', {k: v for k, v in empty.items() if v})
     for k, (flag, other) in (wraps or {}).items():                       # the script itself goes on under a new number
         assert k < n and other >= n; moved = len(table) // 4; table += table[4 * k:4 * k + 4]
         assert moved == n + len(scripts) + list(wraps).index(k)

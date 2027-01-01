@@ -5,12 +5,14 @@ HMDS asks its engine (script call 0x80, 020B6960) for a reaction category: a few
 pieces of jewellery 10, the four beauty things 11, Perfume 12), the rest from a table of 138 people to a row
 (0219B7F0, a byte per row and person). Rows run in the order of the item names (message/itemmsgE.bin) but for a few
 names that have none; ROWS says which row a name has. Lumina is person 7 (column 5), Romana 5 (3), Sebastian 6 (4),
-Daryl 22 (20), Leia 49 (47)."""
+Daryl 22 (22), Leia 49 (50),
+Keira 50 (51): the jump table at 020B621C, a branch per person from 020B622C. (Until 2026-12-30 Daryl was read from 20 and Leia
+from 47, others' columns: she hated fish, her favourite.)"""
 import re, struct
 from . import nds
 
 TABLE, PEOPLE = 0x0219B7F0, 138                      # the table: a row of PEOPLE bytes per item
-COLUMN = {"Lumina": 5, "Romana": 3, "Sebastian": 4, "Daryl": 20, "Leia": 47, "Carter": 11, "Flora": 12, "Keira": 51}  # (HMDS's own person numbers 7, 5, 6, 22, 49: 020B621C)
+COLUMN = {"Lumina": 5, "Romana": 3, "Sebastian": 4, "Daryl": 22, "Leia": 50, "Carter": 11, "Flora": 12, "Keira": 51}  # (020B621C's answers for HMDS's persons 7, 5, 6, 22, 49, -, -, 50)
 JEWELLERY, BEAUTY, PERFUME = 10, 11, 12             # 020B6960's own rule, before the table
 RULE = {"Bracelet": JEWELLERY, "Choker": JEWELLERY, "Earrings": JEWELLERY, "Brooch": JEWELLERY,
         "Dress": BEAUTY, "Facial Pack": BEAUTY, "Skin Lotion": BEAUTY, "Sun Block": BEAUTY, "Perfume": PERFUME}

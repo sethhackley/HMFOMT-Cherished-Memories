@@ -5,7 +5,7 @@ wraps) so that, Lumina chosen, a copy plays instead: the same scene made by godd
 where it has them: her married talk, script 1226, and its wedding, 216) and her look, portraits and name."""
 import re, sys
 import goddess, romance
-from . import dstext, heart, keira_married, naming, places
+from . import dstext, heart, keira_married, leia_married, naming, places
 
 ROOT = places.ROOT
 
@@ -111,7 +111,7 @@ def clinic(sid, lines):
 # The birth (Seth, 2026-12-26: "like the harvest goddess's rather than the mineral town girls"): as Popuri's (FoMT's 659), not the
 # Goddess's, who is up by the bed when he wakes: he paces outside with one of hers (Lillia there; Griffin, Romana), she calls
 # from the bed, then the Doctor, Elli and her kin by the bed. {her: {its line: hers}}
-BIRTH, BIRTH_KIN = 659, {"Lumina": "Romana", "Muffy": "Griffin", "Flora": "Carter", "Keira": "Flora"}
+BIRTH, BIRTH_KIN = 659, {"Lumina": "Romana", "Muffy": "Griffin", "Flora": "Carter", "Keira": "Flora", "Leia": "Daryl"}
 BIRTH_LINES = {
     "Lumina": {0: r"It won't be long now.\x05", 1: r"I can't... It hurts...!\x05", 3: r"Calm yourself, dear.\r\nShe is stronger than she\r\nlooks.\x05",
                4: r"It hurts...!!\x05", 5: r"\xFF)...!\x05", 7: r"A great-grandchild...\r\nI've lived to see the day.\x05",
@@ -143,7 +143,7 @@ def birth(who, faces, title):
     for f in (faces[0], faces[0], faces[1]): src = src.replace("Proc030(15)", f"Proc030({f})", 1)
     src = re.sub(r"(?m)^( *SetEntityPosition\(1, .*, (\d)\)\n *SetEntityAnim\(1, \d+\)\n)", r"\1    SetEntityFacing(1, \2)\n", src)
     src = re.sub(r"\b(SetEntityPosition|SetEntityAnim|Proc02D|Proc083|Proc08A)\(3\b", r"\1(31", src); assert not re.search(r"(?<!034)(?<!035)\(3\b", src)
-    for n, t in (BIRTH_LINES | {"Keira": keira_married.BIRTH_LINES})[who].items():
+    for n, t in (BIRTH_LINES | {"Keira": keira_married.BIRTH_LINES, "Leia": leia_married.BIRTH_LINES})[who].items():
         assert all(len(l) <= 28 for l in re.sub(r"\\x05|\\x0C|\\x81|#", "", t.replace(r"\x0C", r"\r\n").replace("|", r"\r\n")).split(r"\r\n")), t
         src, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', src); assert k == 1, n
     return src
@@ -173,7 +173,7 @@ def fall(who):
     for old, new, n in (("SetEntityAnim(31, 559)", f"SetEntityAnim(31, {goddess.STAND})", 2), ("Proc03F(215, ", "Proc03F(380, ", 2),
                         ("Proc030(10)", "Proc030(58)", 2), ("Proc030(9)", "Proc030(58)", 2), ("Proc030(8)", "Proc030(57)", 2)):
         assert src.count(old) == n, (old, src.count(old)); src = src.replace(old, new)
-    for n, t in (FALL_LINES | {"Keira": keira_married.FALL_LINES})[who].items():
+    for n, t in (FALL_LINES | {"Keira": keira_married.FALL_LINES, "Leia": leia_married.FALL_LINES})[who].items():
         parts_ok("fall", t); src, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', src); assert k == 1, n
     return src
 
@@ -205,7 +205,7 @@ def steps(who):
     for old, new, n in (("SetEntityAnim(31, 559)", f"SetEntityAnim(31, {goddess.STAND})", 1), ("Proc03F(205, ", "Proc03F(379, ", 1),
                         ("Proc030(7)", "Proc030(57)", 2), ("Proc030(8)", "Proc030(57)", 3)):
         assert src.count(old) == n, (old, src.count(old)); src = src.replace(old, new)
-    for n, t in (STEPS_LINES | {"Keira": keira_married.STEPS_LINES})[who].items():
+    for n, t in (STEPS_LINES | {"Keira": keira_married.STEPS_LINES, "Leia": leia_married.STEPS_LINES})[who].items():
         parts_ok("steps", t); src, k = re.subn(rf'(?m)^    const MESSAGE_{n} = ".*"$', lambda m: f'    const MESSAGE_{n} = "{t}"', src); assert k == 1, n
     for old, new in staging.edits(31): assert src.count(old) == 1, old; src = src.replace(old, new)
     return town_husband.held(src)
@@ -233,7 +233,7 @@ def sources(of=None, change=None):
     try: out[romance.GODDESS, "talk"] = goddess.talk(romance.GODDESS, romance.GODDESS_NAMED)
     finally: goddess.TEXT.clear(); goddess.TEXT.update(keep)
     news = next(k for k in out if k[1] == "news")
-    if hasattr(of, "clinic_lines"): out[news] = clinic(news[0], of.clinic_lines())     # (Keira's: at home, as the Goddess's)
+    if hasattr(of, "clinic_lines"): out[news] = clinic(news[0], of.clinic_lines())     # (Keira's and Leia's: at home, as the Goddess's)
     who = "Lumina" if of is sys.modules[__name__] else getattr(of, "WHO", "Muffy"); out[866, "fall"] = fall(who); out[864, "steps"] = steps(who)
     for (sid, name), src in out.items():
         lines = {**{k: v for k, v in hers.items() if goddess.TEXT.get(k) != v}, **of.scene_lines().get(name, {})}
@@ -340,18 +340,18 @@ def facing(src, place, stand):
 MOVES = re.compile(r"(?m)^( *)(Proc016\(.*\)\n(?: *Proc06B\(\)\n)?)")
 
 
-def add(b, rom, hers, muffy, flora, keira):
-    """b: places.Builder; the Goddess's scripts wrapped (bar_married.WIFE_FLAG: the boy's is Lumina, Muffy, Flora or Keira): hers, muffy,
-    flora and keira: each skin()'s arguments (faces .. bed), all but Lumina's with "of", "change" and "person" besides"""
+def add(b, rom, hers, muffy, flora, keira, leia):
+    """b: places.Builder; the Goddess's scripts wrapped (bar_married.WIFE_FLAG: the boy's is Lumina, Muffy, Flora, Keira or Leia): hers, muffy,
+    flora, keira and leia: each skin()'s arguments (faces .. bed), all but Lumina's with "of", "change" and "person" besides"""
     from . import bar_married, dig_married
     others = []
-    for how in (muffy, flora, keira):
+    for how in (muffy, flora, keira, leia):
         of, change, person = (how.pop(k) for k in ("of", "change", "person")); others.append((of, sources(of, change), dict(how, person=person)))
     change_ = hers.pop("change")
     body = lambda src: src[src.index("{\n", src.index("script ")) + 2:src.rindex("}")]
     lumina_ = sources(change=change_); assert all(lumina_.keys() == s.keys() for _, s, _ in others)
-    pick = lambda l, m, f, k: b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({m})\n    }}\n    else if Func03E({dig_married.CHOSEN_FLAG}) == 1\n"
-                                    f"    {{\n        Proc038({f})\n    }}\n    else if Func03E({keira_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({k})\n    }}\n    else\n    {{\n        Proc038({l})\n    }}\n")
+    pick = lambda l, m, f, k, a: b.script(f"    if Func03E({bar_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({m})\n    }}\n    else if Func03E({dig_married.CHOSEN_FLAG}) == 1\n"
+                                    f"    {{\n        Proc038({f})\n    }}\n    else if Func03E({keira_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({k})\n    }}\n    else if Func03E({leia_married.CHOSEN_FLAG}) == 1\n    {{\n        Proc038({a})\n    }}\n    else\n    {{\n        Proc038({l})\n    }}\n")
     for key in lumina_:
         # Muffy (or Flora) is in Lumina's place outside the valley only from a frame or so after a place is made (people.c's
         # ds_guests): a moment after each move, as the King's (king_scenes.source)

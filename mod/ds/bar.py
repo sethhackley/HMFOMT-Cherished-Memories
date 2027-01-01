@@ -55,6 +55,7 @@ class Game:
     def __init__(s, is_cute):
         s.cute = is_cute
         s.WHO = {25: "Griffin", 3: "Muffy", 17: "Ruby", 19: "Hardy", 15: "Vesta", 46: "Pastor Carter", 45: "Harvest Goddess"} if is_cute else {3: "Muffy", 25: "Griffin", 40: "Kai", 17: "Ruby"}
+        if not is_cute: s.WHO.update({22: "Daryl", 49: "Leia"})            # (leia.py)
         s.WHO.update({13: "Carter", 14: "Flora"})                          # the archaeologist and his assistant (dig_events.py)
         s.WARP, s.LOVE, s.CAMERA, s.CAMERA_WAIT = (0x5B, 0x98, 0x5D, 0x5E) if is_cute else (0x4E, 0x8B, 0x50, 0x51)
         s.POSE = 0x23 if is_cute else 0x22
@@ -262,7 +263,7 @@ def stage(sc, lo, hi, who, i, opened=False, keep=False, fix=None, cut=(), var=No
             out.append(f"{i}Proc017({X(a[0])}, {Y(a[1])}, {a[2]})\n")
         elif c == g.CAMERA_WAIT and here:
             out.append(f"{i}Proc018()\n")
-        elif c == g.LOVE and len(a) == 2 and g.WHO.get(a[0]) in ("Muffy", "Griffin", "Carter", "Flora"):
+        elif c == g.LOVE and len(a) == 2 and g.WHO.get(a[0]) in ("Muffy", "Griffin", "Carter", "Flora", "Leia"):
             out.append(lumina.loves(sc.face(g.WHO[a[0]], 0), a[1], i))
     shown(); settle()
     if not keep: close()
@@ -309,7 +310,7 @@ def plan(sc, steps, who, i, opened=False, var=None, where=None):
     return out, where
 
 
-NUM = {"Griffin": 25, "Muffy": 3, "Ruby": 17, "Hardy": 19, "Vesta": 15, "Kai": 40, "Carter": 13, "Flora": 14}     # both DS games' numbers
+NUM = {"Griffin": 25, "Muffy": 3, "Ruby": 17, "Hardy": 19, "Vesta": 15, "Kai": 40, "Carter": 13, "Flora": 14, "Daryl": 22, "Leia": 49}     # both DS games' numbers (Daryl's and Leia's: HMDS's)
 
 
 def cast(place, *names, **ents):
